@@ -93,6 +93,8 @@ func _process(delta: float) -> void:
 
 
 func _feed(left: float) -> void:
+	if _speed < 0.4 and randf() < 0.12 and left < 0.8:
+		Gore.here.sound("sounds/drip_%d.wav" % (randi() % 3), global_position, -6.0, randf_range(0.8, 1.2))
 	var out := _out
 	var from := global_position + Vector3(out.x, 0, out.z) * randf_range(0.02, 0.3) * left
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, Ragdoll.WORLD))

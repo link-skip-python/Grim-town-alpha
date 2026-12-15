@@ -232,6 +232,8 @@ func _shoot_pistol(from: Vector3, dir: Vector3) -> void:
 	var stain := 0.0
 	for pair: Array in hurt:                # goes right through, and on to whatever is behind
 		for hit: Dictionary in pair[1]:
+			if hit.group == 0:          # no two heads break the same way
+				hit.burst = [0, 0, 1, 2, 2, 3].pick_random()
 			pair[0].shot(hit, dir)
 	if wall:
 		_impact(wall.position, wall.normal)

@@ -7,6 +7,7 @@ var aim := Vector3.FORWARD           # where they look, in the world
 var ready_amount := 0.0              # 0: pointed at the ground, 1: at what they look at
 var up_amount := 0.0                 # hands up
 var amount := 1.0                    # 0 leaves the arms to the animation
+var body: Body
 var gun: Node3D                      # moves along with the right hand
 var kick := 0.0
 
@@ -22,6 +23,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	_turn(s, "chest", Basis(left, -pitch * 0.35 * amount))
 	_turn(s, "head", Basis(left, -pitch * 0.35))
 	if amount < 0.01:
+		body.keep_pose()
 		return
 	var dir := flat.rotated(left, -lerpf(-0.95, pitch, ready_amount)).normalized()
 	var top := dir.cross(left).normalized()
@@ -38,6 +40,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	left_at = left_at.lerp(shoulder_l + high + left * 0.16, up_amount)
 	_reach(s, "_R", right_at, (-Vector3.UP * 0.8 - left * 0.6).lerp(-left - flat * 0.2, up_amount))
 	_reach(s, "_L", left_at, (-Vector3.UP * 0.8 + left * 0.5).lerp(left - flat * 0.2, up_amount))
+	body.keep_pose()
 	if gun and gun.visible:
 		var hand := s.get_bone_global_pose(s.find_bone("hand_R"))
 		var palm := hand * Vector3(0, -0.07, 0.015)

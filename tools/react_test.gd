@@ -45,7 +45,8 @@ func _ready() -> void:
 		var c := hit.middle_of()
 		var f := hit.body.pose()[0].basis.z
 		var tick := Engine.get_physics_frames()
-		hit.shot(hit.body.trace(c + f * 2.0, -f, 4.0)[0], -f)
+		var beside := f.cross(Vector3.UP) * 0.08          # through the middle goes the spine: they would fall
+		hit.shot(hit.body.trace(c + beside + f * 2.0, -f, 4.0)[0], -f)
 		while not hit.state in [Npc.State.FLEE, Npc.State.COWER] and Engine.get_physics_frames() - tick < 120:
 			await get_tree().physics_frame
 		times.append((Engine.get_physics_frames() - tick) * 1000.0 / Engine.physics_ticks_per_second)

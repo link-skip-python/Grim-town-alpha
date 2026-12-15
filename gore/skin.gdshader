@@ -11,6 +11,7 @@ uniform vec4 wound_a[16];                  // where a shot went in, and the size
 uniform vec4 wound_b[16];                  // where it came out
 uniform vec4 flow[16];                    // which way is down for it, and how long it has been bleeding
 uniform vec4 cuts[5];                      // head, arms, legs: everything beyond this plane is gone
+uniform vec4 waist = vec4(0.0);             // torn in half: beyond this plane only the arms are left
 uniform vec4 keep = vec4(0.0, 0.0, 0.0, -1.0);   // a severed limb: only what is beyond this plane
 uniform float blood : hint_range(0, 1) = 0.0;
 uniform float soot : hint_range(0, 1) = 0.0;
@@ -68,6 +69,14 @@ void fragment() {
 			raw = max(raw, smoothstep(-0.007, -0.001, beyond));
 			wet = max(wet, smoothstep(-0.16, -0.02, beyond + (wide - 0.5) * 0.16));
 		}
+	}
+	if (waist != vec4(0.0) && limbs.x + limbs.y < 0.3 && head < 0.5) {
+		float beyond = dot(rest, waist.xyz) - waist.w + ragged * 1.5;
+		if (beyond > 0.0) {
+			discard;
+		}
+		raw = max(raw, smoothstep(-0.010, -0.001, beyond));
+		wet = max(wet, smoothstep(-0.22, -0.03, beyond + (wide - 0.5) * 0.2));
 	}
 	float kept = dot(rest, keep.xyz) - keep.w + ragged;
 	if (kept < 0.0) {

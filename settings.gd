@@ -12,12 +12,13 @@ const PRESETS := {        # blood, wounds, brains, limbs
 	Level.FULL: [true, true, true, true],
 }
 
-const KEYS := ["blood", "wounds", "brains", "limbs", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["blood", "wounds", "brains", "limbs", "screen_blood", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
 
 var blood := true         # sprays, stains and puddles
 var wounds := true        # bullet holes that you can see through
 var brains := true        # headshots
 var limbs := true         # limbs come off, bodies burst open
+var screen_blood := true  # drops on the screen
 var volume := 0.8
 var screams := 0.8
 var mouse := 1.0

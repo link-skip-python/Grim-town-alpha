@@ -41,7 +41,6 @@ func _ready() -> void:
 		if set_ == "m":
 			for m in all:
 				var anim: AnimationPlayer = m.find_child("AnimationPlayer", true, false)
-				Person.teach_to_dance(anim)
 				anim.play("moves/dance")
 			cam.fov = 40
 			cam.look_at_from_position(Vector3(0, 1.1, 3.6), Vector3(0, 0.95, 0))

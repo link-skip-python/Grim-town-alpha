@@ -6,12 +6,15 @@ const LAYER := 32               # loose pieces
 const MAX_DECALS := 220
 const MAX_PIECES := 150
 
+signal splashed(drops: int)        # blood hits the eyes of whoever is looking
+
 static var here: Gore
 
 var _mute := false
 var _layer := 0
 
 var _decals: Array[Node3D] = []
+var _walkers := {}
 var _pieces: Array[RigidBody3D] = []
 var _splats: Array[Texture2D] = []
 static var _soft: PhysicsMaterial
@@ -95,6 +98,9 @@ func clear() -> void:
 	for p in _pieces:
 		if is_instance_valid(p):
 			p.queue_free()
+	for node in get_children():
+		if node is Half:
+			node.queue_free()
 	_decals.clear()
 	_pieces.clear()
 
@@ -145,6 +151,11 @@ func spray(at: Vector3, dir: Vector3, amount: float, reach := 3.5) -> void:
 	mist.damping_max = 4.0
 	_puffs(mist, "smoke_04", 0.16 + 0.14 * amount, Color(0.34, 0.01, 0.01, 0.55), false)
 
+	var eyes := get_viewport().get_camera_3d()
+	if eyes and not _mute:                # in your face
+		var to := eyes.global_position - at
+		if to.length() < 2.6 and to.normalized().dot(dir.normalized()) > -0.35 and to.normalized().dot(eyes.global_basis.z) > 0.2:
+			splashed.emit(int((2.7 - to.length()) * 3.5 * amount))
 	for i in int(1 + 3 * amount):       # on whatever is behind, then on the ground
 		var away := (dir + Vector3(randfn(0, 0.22), randfn(-0.05, 0.22), randfn(0, 0.22))).normalized()
 		if not _stain_along(at, away, reach, randf_range(0.18, 0.5) * (0.7 + 0.5 * amount)):
@@ -183,6 +194,7 @@ func stain(at: Vector3, normal: Vector3, size: float, picture := "") -> Node3D:
 		film.set_shader_parameter("shape", look)
 		film.set_shader_parameter("bumps", load(look.resource_path.replace(".png", "_normal.png")))
 		film.set_shader_parameter("seed", randf() * 9.0)
+		film.set_shader_parameter("born", fmod(Time.get_ticks_msec() / 1000.0, 3600.0))
 		var m := MeshInstance3D.new()
 		m.mesh = PlaneMesh.new()
 		m.mesh.size = Vector2.ONE
@@ -204,12 +216,43 @@ func stain(at: Vector3, normal: Vector3, size: float, picture := "") -> Node3D:
 	if not mark is Decal:           # spreads as it lands
 		var full := mark.scale
 		mark.scale = Vector3(full.x * 0.3, 1, full.z * 0.3)
-		if picture != "pool":
+		if picture not in ["pool", "step"]:
 			mark.create_tween().tween_property(mark, "scale", full, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_decals.append(mark)
 	if _decals.size() > MAX_DECALS:
 		_decals.pop_front().queue_free()
 	return mark
+
+
+## Somebody walks: blood that they step in leaves about ten footprints, each lighter than the last.
+func walk(who: Node3D, yaw: float) -> void:
+	var at := who.global_position
+	var steps: Dictionary = _walkers.get_or_add(who.get_instance_id(), {"last": at, "left": 0, "side": 1.0})
+	if steps.last.distance_squared_to(at) < 0.42:
+		return
+	var far: float = steps.last.distance_to(at)
+	steps.last = at
+	if far > 3.0 or not Settings.blood:
+		return
+	for mark in _decals:
+		if is_instance_valid(mark) and mark is MeshInstance3D and mark.scale.x > 0.28 and mark.global_basis.y.y > 0.9 and not mark.has_meta("step") \
+				and Vector2(mark.global_position.x - at.x, mark.global_position.z - at.z).length() < mark.scale.x * 0.36:
+			if steps.left < 9:
+				sound("sounds/step_wet.wav", at, -8.0, randf_range(0.9, 1.15))
+			steps.left = 10
+			return
+	if steps.left <= 0:
+		return
+	steps.side = -steps.side
+	var forward := Vector3(-sin(yaw), 0, -cos(yaw))
+	var right := Vector3(-forward.z, 0, forward.x)
+	var spot: Vector3 = at + right * 0.10 * steps.side
+	var mark := stain(Vector3(spot.x, Town.height_at(spot) + 0.002, spot.z), Vector3.UP, 0.3, "step")
+	mark.set_meta("step", true)
+	mark.scale = Vector3.ONE * 0.3
+	mark.global_basis = Basis(right * -1.0, Vector3.UP, -forward).scaled_local(Vector3(0.3 * steps.side, 1, 0.3))
+	(mark.material_override as ShaderMaterial).set_shader_parameter("amount", steps.left / 11.0)
+	steps.left -= 1
 
 
 ## How large a stain can be here without sticking out over an edge.
@@ -287,6 +330,40 @@ func chunks(kind: String, count: int, at: Vector3, dir: Vector3, speed: float, s
 			piece.max_contacts_reported = 1
 			piece.body_entered.connect(func(_body: Node) -> void:
 				_stain_along(piece.global_position, Vector3.DOWN, 0.4, randf_range(0.08, 0.2)), CONNECT_ONE_SHOT)
+
+
+func eye(at: Vector3, velocity: Vector3) -> void:
+	var piece := RigidBody3D.new()
+	piece.collision_layer = LAYER
+	piece.collision_mask = Ragdoll.WORLD
+	piece.mass = 0.03
+	piece.angular_damp = 1.0
+	piece.continuous_cd = true
+	var shape := CollisionShape3D.new()
+	shape.shape = SphereShape3D.new()
+	shape.shape.radius = 0.0125
+	piece.add_child(shape)
+	for part: Array in [[0.0125, Vector3.ZERO, Color(0.85, 0.80, 0.76)], [0.0066, Vector3(0, 0, 0.0068), Color(0.16, 0.22, 0.2)], [0.0035, Vector3(0, 0, 0.0102), Color(0.01, 0.01, 0.01)]]:
+		var m := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = part[0]
+		ball.height = part[0] * 2.0
+		ball.radial_segments = 20
+		ball.rings = 10
+		m.mesh = ball
+		m.position = part[1]
+		var look := StandardMaterial3D.new()
+		look.albedo_color = part[2]
+		look.roughness = 0.12
+		m.material_override = look
+		m.layers = 2
+		piece.add_child(m)
+	add_child(piece)
+	piece.global_position = at
+	piece.reset_physics_interpolation()
+	piece.linear_velocity = velocity
+	piece.angular_velocity = Vector3(randfn(0, 12), randfn(0, 12), randfn(0, 12))
+	add_piece(piece)
 
 
 ## A trail of blood behind a flying limb.

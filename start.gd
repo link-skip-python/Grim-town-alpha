@@ -189,7 +189,7 @@ func _settings(back: Callable) -> void:
 		level.select(Settings.level())
 		for key: String in checks:
 			checks[key].set_pressed_no_signal(Settings.get(key))
-	for item: Array in [["blood", "Blood and puddles"], ["wounds", "See-through bullet holes"], ["brains", "Brains fly out"], ["limbs", "Limbs come off, insides show"]]:
+	for item: Array in [["blood", "Blood and puddles"], ["wounds", "See-through bullet holes"], ["brains", "Brains fly out"], ["limbs", "Limbs come off, insides show"], ["screen_blood", "Blood on the screen"]]:
 		var check := CheckButton.new()
 		checks[item[0]] = check
 		_row(box, "     " + item[1], check)

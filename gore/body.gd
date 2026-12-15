@@ -28,6 +28,7 @@ static var _inside := {}          # "insides_m" ... -> {part: Mesh}
 var skeleton: Skeleton3D
 var mesh: MeshInstance3D
 var avatar: String
+var bent: Array[Transform3D] = []       # where a modifier has put the bones this frame (in the skeleton)
 var doll: Ragdoll                 # set while the body is limp
 var cut := {}                     # limb -> bone that broke
 
@@ -44,6 +45,7 @@ var _organs: Array[ShaderMaterial] = []
 var _head_inside: Node3D
 var _head_open := false
 var _torso_open := false
+var waist := Vector4.ZERO         # torn in half: everything beyond this plane is gone, except the arms
 
 
 func setup(body: Node3D, p_avatar: String) -> void:
@@ -74,6 +76,7 @@ func heal() -> void:
 	_organs.clear()
 	_head_inside = null
 	_torso_open = false
+	waist = Vector4.ZERO
 	_blood = 0.0
 	_soot = 0.0
 	cut.clear()
@@ -147,8 +150,15 @@ func pose() -> Array[Transform3D]:
 		elif doll and parent >= 0:
 			out.append(out[parent] * skeleton.get_bone_rest(b))
 		else:
-			out.append(place * skeleton.get_bone_global_pose(b))
+			out.append(place * (bent[b] if bent else skeleton.get_bone_global_pose(b)))
 	return out
+
+
+## Called at the end of a modifier: shots have to find the bones where they are seen.
+func keep_pose() -> void:
+	bent.resize(skeleton.get_bone_count())
+	for b in bent.size():
+		bent[b] = skeleton.get_bone_global_pose(b)
 
 
 ## Every part of the body the ray goes through, nearest first. Each is a dictionary:
@@ -188,6 +198,8 @@ func trace(from: Vector3, dir: Vector3, reach: float) -> Array:
 
 func _is_gone(at: Vector3, b: int) -> bool:
 	var limb: int = GROUPS[skeleton.get_bone_name(b)]
+	if waist != Vector4.ZERO and limb not in [0, 1, 2] and _beyond(at, waist):
+		return true
 	return limb >= 0 and _beyond(at, _planes[limb])
 
 
@@ -434,6 +446,7 @@ func _set_wounds(m: ShaderMaterial) -> void:
 	if not _wound_a.is_empty():
 		m.set_shader_parameter("wound_a", _wound_a.duplicate())
 		m.set_shader_parameter("wound_b", _wound_b.duplicate())
+	m.set_shader_parameter("waist", waist)
 	m.set_shader_parameter("cuts", _planes.duplicate())     # arrays are shared, and these change
 	if not m in _organs:
 		if not _flow.is_empty():
@@ -554,7 +567,150 @@ func break_torso(at: Vector3, second: Vector3) -> void:
 	_organ(lower, "spine_low", 0.0, 0.4)
 	_organ(lower, "belly", 0.1, 0.4)
 	_organ(_attach("pelvis"), "pelvis", 0.0, 0.4)
+	_guts(lower, second + Vector3(0, 0, -0.03), 2, skeleton.global_basis * Vector3(0, 0.3, 1.2))
 	_update()
+
+
+## A few strips of torn clothing around a place where something came off.
+func _rags(holder: Node3D, ring: Dictionary, count: int) -> void:
+	var a: Array = _shape().surfaces[0].arrays
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var cloth: Texture2D = _shape().surfaces[0].material.albedo_texture
+	for i in count:
+		var k := randi() % 36
+		var dir: Vector3 = ring.side * cos(TAU * k / 36) + ring.up * sin(TAU * k / 36)
+		var at: Vector3 = ring.center + dir * ring.radii[k] * 1.01
+		var best := 0
+		for v in range(0, verts.size(), 3):
+			if verts[v].distance_squared_to(at) < verts[best].distance_squared_to(at):
+				best = v
+		_extra.append(Strand.rag(Gore.here, holder, at, randf_range(0.09, 0.24), cloth, uvs[best]))
+
+
+## What was added to parts that are gone now.
+func _drop_extras(bones: Array) -> void:
+	for node in _extra:
+		if is_instance_valid(node) and node is BoneAttachment3D and node.bone_name in bones:
+			node.queue_free()
+
+
+func _guts(holder: Node3D, at: Vector3, count: int, push: Vector3, other: Node3D = null) -> void:
+	if Strand._awake > Strand.MAX_AWAKE:
+		count = 1
+	for i in count:
+		var from := at + Vector3(randf_range(-0.06, 0.06), randf_range(-0.01, 0.02), randf_range(-0.03, 0.05))
+		_extra.append(Strand.gut(Gore.here, holder, from, randf_range(0.45, 1.3), push * randf_range(0.5, 1.2), other if i % 2 == 0 else null, from))
+
+
+# -- torn in half ------------------------------------------------------------------------------------------
+
+## [height at rest, tilt] of a tear through the belly.
+func plan_waist() -> Vector4:
+	var n := Vector3(randf_range(-0.22, 0.22), -1, randf_range(-0.15, 0.15)).normalized()
+	var at := rest_of("spine").lerp(rest_of("chest"), randf_range(0.0, 0.35))
+	return Vector4(n.x, n.y, n.z, n.dot(at))
+
+
+## Torn apart at the waist. This body keeps the upper part; the legs are returned as a body of their own.
+func halve(plane: Vector4, velocity: Vector3, now: Array[Transform3D]) -> Half:
+	if waist != Vector4.ZERO or not Settings.limbs:
+		return null
+	var half := Half.of(self, plane, now, velocity)
+	waist = plane
+	_drop_extras(["pelvis", "thigh_L", "thigh_R", "shin_L", "shin_R", "foot_L", "foot_R"])
+	if doll:
+		doll.keep_only(["spine", "chest", "head", "upper_arm_L", "upper_arm_R", "forearm_L", "forearm_R"])
+	var n := Vector3(plane.x, plane.y, plane.z)
+	var at := rest_of("spine") + n * (plane.w - n.dot(rest_of("spine")))
+	var ring := _cross_section(-1, at, n)
+	var holder := _attach("spine")
+	_cap(holder, at, n, ring, 2.6)
+	_rags(holder, ring, 5)
+	var low := half.body._attach("pelvis")
+	_guts(holder, ring.center, 4, (velocity + Vector3.UP).limit_length(3.0), low)
+	half.body._guts(low, ring.center + Vector3(0, 0.02, 0), 2, (velocity + Vector3.UP * 2.0).limit_length(3.0))
+	_pour(skeleton.find_bone("spine"), ring.center, n, 3.0, 12.0)
+	_blood = maxf(_blood, 0.3)
+	_update()
+	return half
+
+
+func take_lower(from: Body, plane: Vector4) -> void:
+	_wound_a = from._wound_a.duplicate()
+	_wound_b = from._wound_b.duplicate()
+	_flow = from._flow.duplicate()
+	_wound_bone = from._wound_bone.duplicate()
+	_soot = from._soot
+	_blood = maxf(from._blood, 0.3)
+	for limb in 5:
+		_planes[limb] = from._planes[limb] if limb > 2 else Vector4(0, 0, 0, -1)
+	waist = -plane
+	var n := -Vector3(plane.x, plane.y, plane.z)
+	var at := rest_of("spine") + n * (-plane.w - n.dot(rest_of("spine")))
+	var ring := _cross_section(-1, at, n)
+	var holder := _attach("pelvis")
+	_cap(holder, at, n, ring, 2.6)
+	_rags(holder, ring, 4)
+	for limb in [3, 4]:
+		if from.cut.has(limb):
+			var bone: String = from.cut[limb]
+			cut[limb] = bone
+			var p := _planes[limb]
+			var out := Vector3(p.x, p.y, p.z)
+			var start := rest_of(bone)
+			var end := start + (rest_of(CUTS[bone][1]) - start) * float(CUTS[bone][2])
+			_cap(_attach(bone), end, out, _cross_section(limb, end, out), CUTS[bone][3])
+	_pour(skeleton.find_bone("pelvis"), ring.center, n, 2.5, 10.0)
+	_update()
+
+
+# -- heads and bones ---------------------------------------------------------------------------------------
+
+## What a shot does to a head, different every time: 0 a hole, 1 the crown comes off, 2 a side of the face is
+## gone, 3 nothing is left of it.
+func burst(how: int, hit: Dictionary) -> void:
+	if cut.has(0) or not Settings.brains:
+		return
+	var head := rest_of("head")
+	var bone := skeleton.find_bone("head")
+	match how:
+		1:
+			var at := head + Vector3(randf_range(-0.02, 0.02), 0.175, randf_range(-0.02, 0.03))
+			_add_wound(at, 0.07, at, 0.07, bone)
+			_crater("head", at, 0.07)
+			_pour(bone, at, Vector3.UP, 2.5, 9.0)
+		2:
+			var at: Vector3 = hit.b.lerp(head + Vector3(signf(hit.b.x) * 0.05, 0.07, 0.07), 0.6)
+			_add_wound(at, 0.058, at, 0.058, bone)
+			_crater("head", at, 0.058)
+		3:
+			var now := pose()
+			var place := now[bone] * Vector3(0, 0.1, 0)
+			var piece := sever("neck", Vector3.ZERO, now)
+			if piece:
+				piece.queue_free()
+			for side: float in [-1.0, 1.0]:
+				Gore.here.eye(place + now[bone].basis * Vector3(side * 0.03, 0, 0.07), now[bone].basis * Vector3(side * 0.6, 0.6, 1.0) * randf_range(1.5, 4.0))
+			Gore.here.chunks("skull", 12, place, Vector3.UP, 4.0, 1.0)
+			Gore.here.chunks("brain", 16, place, Vector3.UP * 0.6, 4.5, 1.0)
+			Gore.here.chunks("meat", 5, place, Vector3.UP * 0.4, 3.0, 1.0, 0.8)
+			Gore.here.spray(place, Vector3.UP, 2.5, 5.0)
+			return
+	_show_head()
+	_update()
+
+
+## A splintered end that sticks out of the skin at a place on the body at rest.
+func bone_end(bone: String, at: Vector3, out: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = parts("bits").bone
+	var y := (out + Vector3(randfn(0, 0.3), randfn(0, 0.5), randfn(0, 0.3))).normalized()
+	var x := y.cross(Vector3.BACK if absf(y.z) < 0.8 else Vector3.RIGHT).normalized()
+	m.transform = Transform3D(Basis(x, y, x.cross(y)).scaled_local(Vector3(0.75, randf_range(1.0, 1.8), 0.75)), at - y * 0.012)
+	m.material_override = Gore.wet(0.26)
+	m.layers = 2
+	_attach(bone).add_child(m)
 
 
 # -- limbs coming off --------------------------------------------------------------------------------------
@@ -583,12 +739,17 @@ func sever(bone: String, velocity: Vector3, now: Array[Transform3D] = pose()) ->
 	rest.transform = piece.global_transform.affine_inverse() * now[b] * skeleton.get_bone_global_rest(b).affine_inverse()
 	piece.add_child(rest)
 	_cap(rest, at, -n, ring, CUTS[bone][3])
+	if limb != 0:
+		_rags(_attach(bone), ring, 3)
+		_rags(rest, ring, 2)
 	if limb == 0 and _head_inside:
 		var inside := _head_inside
 		_head_inside = null
 		inside.reparent(piece, false)
 		var h := skeleton.find_bone("head")
 		inside.transform = piece.global_transform.affine_inverse() * now[h]
+	if limb == 0:                   # holes through the head go with it
+		_drop_extras(["head"])
 	piece.linear_velocity = velocity
 	piece.angular_velocity = Vector3(randfn(0, 7), randfn(0, 7), randfn(0, 7))
 	if doll:
@@ -731,6 +892,8 @@ func _loose(bone: String, limb: int, plane: Vector4, now: Array[Transform3D]) ->
 ## The outline of the limb where a plane cuts it: {center, radii} (36 directions).
 func _cross_section(limb: int, at: Vector3, n: Vector3) -> Dictionary:
 	var points := PackedVector3Array()
+	if limb < 0:
+		return _ring(_waist_points(at, n), at, n)
 	for surface: Dictionary in _shape().surfaces:
 		if surface.hair:
 			continue
@@ -747,6 +910,28 @@ func _cross_section(limb: int, at: Vector3, n: Vector3) -> Dictionary:
 				var dj := n.dot(verts[j] - at)
 				if di * dj < 0.0 and custom[i * 4 + lane] > 0.3:
 					points.append(verts[i].lerp(verts[j], di / (di - dj)))
+	return _ring(points, at, n)
+
+
+## Where the plane cuts through the torso, but not the arms that hang beside it.
+func _waist_points(at: Vector3, n: Vector3) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	var a: Array = _shape().surfaces[0].arrays
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var limbs: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM1]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	for t in range(0, index.size(), 3):
+		for k in 3:
+			var i := index[t + k]
+			var j := index[t + (k + 1) % 3]
+			var di := n.dot(verts[i] - at)
+			var dj := n.dot(verts[j] - at)
+			if di * dj < 0.0 and limbs[i * 4] + limbs[i * 4 + 1] < 0.1:
+				points.append(verts[i].lerp(verts[j], di / (di - dj)))
+	return points
+
+
+func _ring(points: PackedVector3Array, at: Vector3, n: Vector3) -> Dictionary:
 	var side := n.cross(Vector3.BACK if absf(n.z) < 0.8 else Vector3.RIGHT).normalized()
 	var up := n.cross(side)
 	var low := Vector2(INF, INF)

@@ -247,6 +247,8 @@ func boom(at: Vector3, normal: Vector3) -> void:
 	for piece: Node in Gore.here.get_children():       # what is already lying around
 		if piece is RigidBody3D and piece.global_position.distance_to(at) < 6.0:
 			piece.apply_central_impulse(((piece.global_position - at).normalized() + Vector3.UP * 0.6) * piece.mass * 7.0)
+	if player.global_position.distance_to(at) < 5.0:
+		Gore.here.splashed.emit(5)
 	player.shake(0.09 / (1.0 + player.global_position.distance_to(at) * 0.12))
 	await get_tree().create_timer(Npc.SEES, false, true).timeout
 	Gore.here.sound("sounds/crowd.mp3", at, -4.0, 1.0, &"Screams")
@@ -350,6 +352,9 @@ func _hud() -> void:
 	_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_red)
 	_red.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var drops := ScreenBlood.new()
+	layer.add_child(drops)
+	Gore.here.splashed.connect(drops.splash)
 	_state = _text(layer, Control.PRESET_CENTER_BOTTOM, 30)
 	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_state.position.y -= 110

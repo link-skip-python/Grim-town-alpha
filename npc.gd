@@ -12,6 +12,12 @@ const HEARS := 0.16
 const SEES := 0.25
 const SOUND_SPEED := 343.0
 
+const WALKS := {
+	"female": ["walk_graceful", "walk_shy", "walk_casual", "walk_plain", "walk_quick", "walk_lavish", "walk_careful", "walk_plain"],
+	"male": ["walk_casual", "walk_cool", "walk_macho", "walk_plain", "walk_stern", "walk_strong", "walk_teen", "walk_quick", "walk_sad", "walk_old"],
+}
+const RUNS := ["run_a", "run_b", "run_c", "run_d", "run_scared"]
+
 const LINES := {
 	"Business": ["Late for a meeting. Again.", "Have you seen a good coffee place?", "I should have worn other shoes."],
 	"Construction": ["That building? Built it myself. Mostly.", "Measure twice, cut once.", "Break time is the best time."],
@@ -52,6 +58,13 @@ var _upright: Array[Transform3D] = []      # the last pose before going limp
 var _upright_at := 0
 var net_id := 0                # how the PCs call them when they talk about them
 var told_at := 0.0
+var wounded := ""              # how they still move: "", "limp", "drag_leg", "hold_belly" or "crawl"
+var bleeding := 0.0            # seconds until they have lost too much blood
+var _shot_by := 1
+var _next_ooze := 0.0
+var _worst: Array = []         # [bone, place, out] of the wound that bleeds most
+var _low := LowCrawl.new()
+var _gaits := {}               # "walk" ... -> [animation, its speed over the ground]
 var _track := NetTrack.new()   # where the host says they are
 var _life := 0                 # counts newcomers, so that old timers leave them alone
 
@@ -87,6 +100,14 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	body.setup(model, info.name if clothes == info.name else info.name + "+" + clothes)
 	body.skeleton.add_child(_blend)
 	_blend.active = false
+	_low.body = body
+	body.skeleton.add_child(_low)
+	var speeds := Person.moves()
+	var walk: String = WALKS[info.sex].pick_random()
+	var run: String = RUNS.pick_random()
+	_gaits = {"walk": ["moves/" + walk, speeds[walk]], "run": ["moves/" + run, speeds[run]], "idle": ["idle", 1.0]}
+	for hurt_: String in ["limp", "drag_leg", "hold_belly", "crawl"]:
+		_gaits[hurt_] = ["moves/" + hurt_, speeds[hurt_]]
 	_pitch = randf_range(0.9, 1.12)
 	_voice = AudioStreamPlayer3D.new()
 	_voice.unit_size = 9.0
@@ -129,17 +150,23 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	add_child(_label)
 
 	_stroll()
-	_play(_gait)
+	_play(_gaits[_gait][0])
 	_anim.seek(randf() * _anim.current_animation_length)
 
 
 func _physics_process(delta: float) -> void:
+	_low.want = body.doll == null and _anim.assigned_animation == "moves/crawl"
+	_low.holding = body.doll == null and _anim.assigned_animation == "moves/hold_belly"
 	if Net.joined:
 		_follow(delta)
 		return
 	if state == State.DEAD:
 		return
 	_timer -= delta
+	if bleeding > 0.0:
+		_lose_blood(delta)
+		if state == State.DEAD:
+			return
 	if state == State.STUNNED:
 		if _twitch > 0.0:
 			_twitch -= delta
@@ -149,7 +176,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if state == State.GETUP:
 		if _timer < 0.0:
-			_shape.disabled = false
+			_shape.disabled = wounded == "crawl"
 			_agent.avoidance_enabled = true
 			_anim.speed_scale = 1.0
 			_run_away()
@@ -230,6 +257,7 @@ func _move(wish: Vector3, delta: float) -> void:
 	pos.z = on_mesh.z
 	pos.y = lerpf(global_position.y, game.ground_height(pos), 1.0 - exp(-14.0 * delta))
 	global_position = pos
+	Gore.here.walk(self, rotation.y)
 
 	var speed := velocity.length()
 	var dir := Vector3.ZERO
@@ -246,8 +274,8 @@ func _move(wish: Vector3, delta: float) -> void:
 		_play("wave")
 	elif state == State.COWER:
 		_play("cower")
-	elif speed > (0.2 if _anim.assigned_animation == _gait else 0.4):
-		_play(_gait, speed / float(info[_gait + "_speed"]))
+	elif speed > (0.2 if _anim.assigned_animation == _gaits[_gait][0] else 0.4) or wounded == "crawl":
+		_play(_gaits[_gait][0], speed / float(_gaits[_gait][1]))
 	elif _talking:
 		_play("talk")
 	else:
@@ -264,8 +292,7 @@ func _stroll() -> void:
 	state = State.WALK
 	_talking = false
 	_face = Vector3.ZERO
-	_gait = "walk"
-	_speed = info[_gait + "_speed"] * randf_range(0.92, 1.06)
+	_pick_gait("walk")
 	_agent.target_position = game.random_place()
 	_stuck_time = 0.0
 	_stuck_pos = global_position
@@ -278,10 +305,12 @@ func _arrived() -> void:
 			start_chat(true)
 			partner.start_chat(false)
 	elif state == State.FLEE:
-		if _timer > 0:
+		if _timer > 0 or wounded:
 			_run_away()
 		else:
 			_stroll()
+	elif wounded:
+		_run_away()
 	elif randf() < 0.55:
 		state = State.IDLE
 		_timer = randf_range(2.5, 8.0)
@@ -306,14 +335,13 @@ func _check_stuck(delta: float) -> void:
 # -- chatting with each other ------------------------------------------------------------------
 
 func can_chat() -> bool:
-	return chat_cooldown < 0 and state in [State.WALK, State.IDLE]
+	return chat_cooldown < 0 and not wounded and state in [State.WALK, State.IDLE]
 
 
 func meet(other: Npc, place: Vector3) -> void:
 	partner = other
 	state = State.MEET
-	_gait = "walk"
-	_speed = info.walk_speed
+	_pick_gait("walk")
 	_timer = 9.0
 	_stuck_time = 0.0
 	_stuck_pos = global_position
@@ -350,7 +378,7 @@ func end_chat() -> void:
 # -- the player --------------------------------------------------------------------------------
 
 func player_near() -> void:
-	if _wave_cooldown < 0 and state in [State.WALK, State.IDLE]:
+	if _wave_cooldown < 0 and not wounded and state in [State.WALK, State.IDLE]:
 		_wave_cooldown = randf_range(25.0, 60.0)
 		if randf() < 0.6:
 			_react(SEES, func() -> void:
@@ -405,7 +433,7 @@ func panic() -> void:
 		_show("_say", [""])
 	_talking = false
 	_face = Vector3.ZERO
-	if state == State.COWER or (state != State.FLEE and randf() < 0.25):
+	if not wounded and (state == State.COWER or (state != State.FLEE and randf() < 0.25)):
 		state = State.COWER
 		_timer = randf_range(6.0, 12.0)
 	else:
@@ -416,8 +444,7 @@ func panic() -> void:
 
 func _run_away() -> void:
 	state = State.FLEE
-	_gait = "run"
-	_speed = info.run_speed * randf_range(1.0, 1.2)
+	_pick_gait("run")
 	var away: Vector3 = game.nearest_player(global_position)
 	var best := global_position
 	for i in 6:     # of a few random places, the one farthest from the gun
@@ -487,6 +514,8 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 	var gore := Gore.here
 	if hit.group == 0:
 		body.pierce(hit, 0.013, 0.046 if Settings.brains else 0.02)
+		if hit.get("burst", 0) > 0:
+			body.burst(hit.burst, hit)
 		gore.spray(hit.to, dir, 1.5)
 		gore.spray(hit.from, -dir, 0.5, 1.2)
 		if Settings.brains:
@@ -520,12 +549,14 @@ func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
 				state = State.WALK
 			scream()
 			panic())
+		_shot_by = by
+		_cripple(hit, dir)
 		return
-	Net.score(by, "kills")
 	if head:
 		Net.score(by, "headshots")
 	else:
 		_react(FEELS, scream.bind(0.6))
+	_shot_by = by
 	die(hit.from, dir * 55.0)
 
 
@@ -536,6 +567,7 @@ func die(at: Vector3, impulse: Vector3) -> void:
 		_push(at, impulse)
 	else:
 		_fall(at, impulse)
+	Net.score(_shot_by, "kills")
 	_show("_dead")
 	_come_back(_life)
 
@@ -573,11 +605,20 @@ func _limp(speed: Vector3, at: Vector3, impulse: Vector3) -> void:
 	_blend.active = false
 	_anim.pause()
 	_upright = body.pose()
+	if body.bent:                      # the physics has to start from what is seen
+		var s := body.skeleton
+		for b in s.get_bone_count():
+			var parent := s.get_bone_parent(b)
+			s.set_bone_pose(b, (body.bent[parent].affine_inverse() if parent >= 0 else Transform3D.IDENTITY) * body.bent[b])
+		body.bent.clear()
+	_low.want = false
+	_low.amount = 0.0
 	_upright_at = Engine.get_physics_frames()
 	body.doll = Ragdoll.start(body.skeleton, speed, at, impulse)
 	get_tree().create_timer(0.6).timeout.connect(func() -> void:
 		if body.doll:
-			Gore.here.sound("weapon/fall.wav", body.doll.get_node("pelvis").global_position))
+			var where: Vector3 = body.doll.get_node("pelvis").global_position
+			Gore.here.sound({"grass": "sounds/fall_grass.wav", "road": "sounds/fall_road.wav"}.get(Town.ground_at(where), "weapon/fall.wav"), where, 0.0, randf_range(0.9, 1.1)))
 
 
 func _puddle(life: int) -> void:
@@ -634,11 +675,30 @@ func blast(center: Vector3, by := Net.me) -> void:
 				damage.limbs.append(_plan_limb(pair.pick_random(), center))
 		if distance < 2.2 or randf() < 0.3:
 			damage.torso = body.plan_torso(center)
+	if distance < 2.6 and body.waist == Vector4.ZERO and randf() < (0.9 if distance < 1.5 else 0.5):
+		damage.erase("torso")
+		damage.waist = body.plan_waist()
+		Net.last_piece += 1
+		damage.half = [((middle - center).normalized() + Vector3(randfn(0, 0.3), 0.5, randfn(0, 0.3))) * randf_range(1.5, 4.0), Net.last_piece]
+	damage.broken = []
+	for bone: String in ["shin_L", "shin_R", "forearm_L", "forearm_R", "thigh_L", "thigh_R", "upper_arm_L", "upper_arm_R"]:
+		if distance < 4.5 and randf() < 0.35 and not damage.limbs.any(func(l: Array) -> bool: return Body.CUTS[l[0]][0] == Body.CUTS[bone][0]):
+			damage.broken.append(bone)
 	Net.score(by, "limbs", damage.limbs.filter(func(l: Array) -> bool: return not body.cut.has(Body.CUTS[l[0]][0])).size())
 	_show("_torn", [damage])
 	if state != State.DEAD:
-		Net.score(by, "kills")
-		die(middle, Vector3.ZERO)
+		_shot_by = by
+		if damage.has("waist") and not self is Friend and randf() < 0.4 and not damage.has("head") and damage.limbs.all(func(l: Array) -> bool: return not l[0].contains("arm") and l[0] != "neck"):
+			state = State.STUNNED          # the top half is still alive, for a little while
+			wounded = "crawl"
+			health = 1
+			_twitch = 0.0
+			_timer = randf_range(1.6, 2.6)
+			bleeding = randf_range(9.0, 16.0)
+			_worst = ["spine", body.rest_of("spine"), Vector3.DOWN]
+			scream()
+		else:
+			die(middle, Vector3.ZERO)
 		for other: Npc in game.people:         # somebody saw that
 			if other != self and other.global_position.distance_to(middle) < 25.0:
 				other.witness()
@@ -665,6 +725,11 @@ func _torn(damage: Dictionary) -> void:
 	if distance < 4.5:
 		body.burn(0.75 / (1.0 + distance * 0.5))
 		body.splash(0.5 / (1.0 + distance * 0.35))
+	for bone: String in damage.broken:
+		body.doll.snap(bone)
+		if Settings.wounds and randf() < 0.6:
+			var along := body.rest_of(Body.CUTS[bone][1]) - body.rest_of(bone)
+			body.bone_end(bone, body.rest_of(bone) + along * randf_range(0.35, 0.7) + Vector3(0, 0, 0.035), Vector3(randfn(0, 0.5), -0.3, 1))
 	if distance >= 3.6:
 		return
 	Gore.here.spray(middle, (away + Vector3.UP * 0.5).normalized(), 2.4, 6.0)
@@ -675,6 +740,11 @@ func _torn(damage: Dictionary) -> void:
 	var now := _whole()
 	for limb: Array in damage.limbs:
 		_lose_limb(limb, damage.center, now)
+	if damage.has("waist"):
+		var half := body.halve(damage.waist, damage.half[0], now)
+		if half:
+			Net.know_half(damage.half[1], half)
+			Gore.here.chunks("meat", 14, middle, (away + Vector3.UP * 0.8).normalized(), 5.0, 0.9, 1.2)
 	if damage.has("torso"):
 		body.break_torso(damage.torso[0], damage.torso[1])
 		Gore.here.chunks("meat", 12, middle, (away + Vector3.UP * 0.6).normalized(), 6.0, 0.7, 1.3)
@@ -699,11 +769,71 @@ func middle_of() -> Vector3:
 	return body.doll.get_node("chest").global_position if body.doll else global_position + Vector3(0, 1.1, 0)
 
 
+func _pick_gait(which: String) -> void:
+	_gait = wounded if wounded else which
+	_speed = _gaits[_gait][1] * randf_range(0.95, 1.1) * (1.25 if wounded else 1.0)
+	if _gait == "walk":
+		_speed = clampf(_speed, 0.75, 1.7)
+	elif _gait == "crawl":
+		_speed = randf_range(0.3, 0.42)
+
+
+## A shot that does not kill at once: what can they still do?
+func _cripple(hit: Dictionary, dir: Vector3) -> void:
+	var bone: String = body.skeleton.get_bone_name(hit.bone_in)
+	var at: Vector3 = hit.a
+	var spine: bool = hit.group == -1 and Vector2(hit.b.x, hit.b.z + 0.035).distance_to(Vector2.ZERO) < 0.35 and absf(at.lerp(hit.b, 0.5).x) < 0.022
+	var knee: bool = hit.group >= 3 and minf(at.distance_to(body.rest_of("shin_L")), at.distance_to(body.rest_of("shin_R"))) < 0.1
+	_worst = [bone, at, (at - hit.b).normalized() if at.distance_to(hit.b) > 0.01 else Vector3.BACK]
+	if spine or knee or bone.begins_with("shin") or bone.begins_with("foot"):
+		wounded = "crawl"
+		bleeding = randf_range(12.0, 19.0) if bleeding <= 0.0 else bleeding * 0.6
+		_show("_snap", [bone, at])
+		_fall(hit.from, dir * 22.0)
+		state = State.STUNNED
+		_twitch = 0.0
+		_timer = randf_range(1.2, 2.2)
+	elif hit.group >= 3:
+		wounded = "drag_leg" if wounded == "limp" or randf() < 0.4 else "limp"
+		bleeding = randf_range(20.0, 35.0) if bleeding <= 0.0 else bleeding * 0.7
+	elif hit.group == -1 and wounded != "crawl":
+		wounded = "hold_belly"
+		bleeding = randf_range(11.0, 19.0)
+		_show("_hold_at", [(at if at.z > hit.b.z else hit.b as Vector3)])
+
+
+func _hold_at(place: Vector3) -> void:
+	_low.wound = Vector3(clampf(place.x, -0.1, 0.1), clampf(place.y, 0.98, 1.3), maxf(place.z, 0.08))
+
+
+func _snap(bone: String, at: Vector3) -> void:
+	Gore.here.sound("sounds/bone.wav", middle_of(), 0.0, randf_range(0.85, 1.15))
+	if Settings.wounds and not bone in ["spine", "chest", "pelvis"]:
+		body.bone_end(bone, at, Vector3(0, -0.4, 1))
+
+
+func _lose_blood(delta: float) -> void:
+	bleeding -= delta
+	_next_ooze -= delta
+	if _next_ooze < 0.0 and _worst:
+		_next_ooze = 3.0
+		_show("_ooze", _worst)
+	if bleeding <= 0.0:
+		health = 0
+		die(middle_of(), Vector3.ZERO)
+
+
+func _ooze(bone: String, at: Vector3, out: Vector3) -> void:
+	body._pour(body.skeleton.find_bone(bone), at, out, 0.6, 3.5)
+	if Settings.blood and body.doll == null:
+		Gore.here.stain(global_position + Vector3(randfn(0, 0.06), 0.0, randfn(0, 0.06)), Vector3.UP, randf_range(0.1, 0.25))
+
+
 func _get_up() -> void:
 	var limp := body.pose()
 	var skeleton := body.skeleton
 	var pelvis := limp[skeleton.find_bone("pelvis")]
-	var clip := "getup_back" if pelvis.basis.z.y > 0.0 else "getup_front"
+	var clip := "moves/crawl" if wounded == "crawl" else "getup_back" if pelvis.basis.z.y > 0.0 else "getup_front"
 	# stand so that the clip starts where the hips are, with the head pointing the same way
 	var anim := _anim.get_animation(clip)
 	var path := String(_anim.get_node(_anim.root_node).get_path_to(skeleton)) + ":pelvis"
@@ -735,7 +865,7 @@ func _rise(clip: String, place: Vector3, yaw: float) -> void:
 	_anim.play(clip, 0.0)
 	_anim.seek(0.0, true)
 	state = State.GETUP
-	_timer = _anim.get_animation(clip).length / 1.15 - 0.15
+	_timer = 0.8 if clip == "moves/crawl" else _anim.get_animation(clip).length / 1.15 - 0.15
 
 
 ## After a while a newcomer takes their place, somewhere out of the way, when nobody is looking.
@@ -751,6 +881,8 @@ func _come_back(life: int) -> void:
 
 func renew() -> void:
 	health = 100
+	wounded = ""
+	bleeding = 0.0
 	_show("_anew", [game.random_place()])
 	_stroll()
 
@@ -796,6 +928,7 @@ func _follow(delta: float) -> void:
 		return
 	global_position = _track.place
 	rotation.y = _track.yaw
+	Gore.here.walk(self, rotation.y)
 	var now: Dictionary = _track.data
 	state = now.state
 	_anim.speed_scale = now.speed

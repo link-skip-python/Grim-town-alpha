@@ -13,6 +13,8 @@ const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2)
 const SHOPS := ["BAKERY", "BOOKS", "CAFÉ LUNA", "FLOWERS", "GROCERY", "BARBER", "RECORDS", "PIZZA", "TAILOR", "PHARMACY", "TOYS", "HOTEL"]
 const AWNINGS := [Color(0.55, 0.12, 0.12), Color(0.1, 0.3, 0.22), Color(0.13, 0.2, 0.38), Color(0.7, 0.5, 0.16)]
 
+static var lawns: Array[Rect2] = []
+
 var _nav := NavigationMeshSourceGeometryData3D.new()
 var _region: NavigationRegion3D
 var _rng := RandomNumberGenerator.new()
@@ -23,6 +25,7 @@ var _batches := {}           # [mesh, tint] -> transforms: the fronts are drawn 
 
 func build() -> void:
 	_rng.seed = 7
+	lawns.clear()
 	_ground()
 	_buildings()
 	_furniture()
@@ -33,6 +36,16 @@ func build() -> void:
 static func height_at(p: Vector3) -> float:
 	var r := maxf(absf(p.x), absf(p.z))
 	return 0.0 if r > PLAZA and r < ROAD else CURB
+
+
+## What somebody there stands on: "road", "grass" or "stone".
+static func ground_at(p: Vector3) -> String:
+	if height_at(p) == 0.0:
+		return "road"
+	for area: Rect2 in lawns:
+		if area.has_point(Vector2(p.x, p.z)):
+			return "grass"
+	return "stone"
 
 
 ## The navigation server takes a few frames to pick up the new mesh.
@@ -207,6 +220,7 @@ func _ground() -> void:
 			var c := Vector3(x * 10.5, 0, z * 10.5)
 			_box(c + Vector3(0, 0.09, 0), Vector3(9.3, 0.18, 9.3), curb)
 			_box(c + Vector3(0, 0.1, 0), Vector3(9.0, 0.2, 9.0), grass)
+			lawns.append(Rect2(c.x - 4.5, c.z - 4.5, 9, 9))
 			_block(c, Vector2(9.3, 9.3))
 			_prop("tree_small_02", c + Vector3(x * 1.8, 0.18, z * 1.6), _rng.randf() * TAU, _rng.randf_range(1.45, 1.7))
 			_prop("tree_small_02", c + Vector3(-x * 2.2, 0.18, -z * 1.9), _rng.randf() * TAU, _rng.randf_range(1.15, 1.35))

@@ -31,7 +31,7 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	game = p_game
 	info = p_info
 	collision_layer = 4
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | Ragdoll.LAYER
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 
 	if not Net.online:         # your own body is only there for its shadow
@@ -182,6 +182,12 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.lerp(dir * speed, 1.0 - exp(-12.0 * delta))
 	velocity.y = 0
 	move_and_slide()
+	for i in get_slide_collision_count():        # whoever lies in the way gets shoved a little
+		var bump := get_slide_collision(i)
+		var part := bump.get_collider() as PhysicalBone3D
+		if part:
+			part.apply_impulse(-bump.get_normal() * Vector3(1, 0.2, 1) * speed * 1.4, bump.get_position() - part.global_position)
+	Gore.here.walk(self, _yaw)
 	global_position.y = lerpf(global_position.y, game.ground_height(global_position), 1.0 - exp(-14.0 * delta))
 
 	if not _shadow:

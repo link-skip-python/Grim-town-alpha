@@ -11,7 +11,7 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Bodies, limbs and wounds match on every PC; small drops may differ. Everyone uses their own gore settings and agrees to the 18+ warning.
 - Photo mode is off in multiplayer.
 
-## 2. Gore
+## 2. Gore (done; the shotgun and falling walls come with stages 4 and 7)
 - Start with bodies cut in half: by rockets, the shotgun up close and falling walls. The top half sometimes still crawls.
 - Exploding heads, with a different result each time. Guts as real ropes that hang and drag. Broken bones.
 - Wounded people crawl away, hold the wound and bleed out in about 15 seconds. Knee, shin, foot and spine hits take the legs away.

@@ -40,7 +40,6 @@ func join_in(p_game: Node3D, p_number: int, who: Dictionary) -> void:
 	var looks := Person.info_of(who.head).duplicate()
 	looks.clothes = who.clothes
 	setup(p_game, looks, who.name)
-	Person.teach_to_dance(_anim)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	collision_layer = 0 if mine else 2
 	_agent.avoidance_enabled = false
@@ -48,6 +47,7 @@ func join_in(p_game: Node3D, p_number: int, who: Dictionary) -> void:
 		var obstacle := NavigationObstacle3D.new()
 		obstacle.radius = 0.5
 		add_child(obstacle)
+	_hold.body = body
 	body.skeleton.add_child(_hold)
 	for i in 3:
 		var gun := Weapon.model_of(i)
@@ -130,6 +130,8 @@ func _process(delta: float) -> void:
 			for key: String in _track.data:
 				set(key, _track.data[key])
 		_walk(delta)
+		if not mine:
+			Gore.here.walk(self, yaw)
 	_dress_up(lying)
 	_hold.active = not lying
 	_hold.aim = Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
@@ -319,6 +321,10 @@ func help_up() -> void:
 func _patched() -> void:
 	_life += 1
 	body.heal()
+
+
+func _cripple(_hit: Dictionary, _dir: Vector3) -> void:
+	pass
 
 
 func _come_back(life: int) -> void:

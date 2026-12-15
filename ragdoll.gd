@@ -172,6 +172,26 @@ func lose(bone: String) -> void:
 		lost.mass = 0.2
 
 
+## Torn in half: only these parts still count.
+func keep_only(bones: Array) -> void:
+	for part: PhysicalBone3D in get_children():
+		if not String(part.name) in bones:
+			part.collision_layer = 0
+			part.collision_mask = 0
+			part.mass = 0.2
+			part.gravity_scale = 0.2
+
+
+## A broken leg or arm bends where it should not.
+func snap(bone: String) -> void:
+	var part: PhysicalBone3D = get_node_or_null(bone)
+	if part and part.joint_type == PhysicalBone3D.JOINT_TYPE_HINGE:
+		part.set("joint_constraints/angular_limit_lower", -140.0)
+		part.set("joint_constraints/angular_limit_upper", 140.0)
+	elif part and part.joint_type == PhysicalBone3D.JOINT_TYPE_CONE:
+		part.set("joint_constraints/swing_span", 120.0)
+
+
 ## Pushed away from an explosion.
 func blast(center: Vector3, strength: float) -> void:
 	for part: PhysicalBone3D in get_children():

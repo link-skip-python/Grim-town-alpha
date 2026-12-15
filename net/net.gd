@@ -10,17 +10,18 @@ signal go                             # everybody has loaded it
 signal ended(message: String)
 signal said(who: String, text: String)
 
-const VERSION := 1
+const VERSION := 2
 const PORT := 47624
 const FIND_PORT := 47625
 const ASK := "town-square?"
 const MAX_PLAYERS := 4
 const RATE := 20.0                    # snapshots per second
+const HALF := 2000                    # numbers from here on are legs without a body
 const SPAN := 400.0                   # places are sent as 1/400 m
-const ANIMS := ["idle", "walk", "run", "talk", "wave", "cower"]
+const BASE_ANIMS := ["idle", "walk", "run", "talk", "wave", "cower"]
 const DEATHS := ["respawn", "revive", "watch"]
 ## What the host may have everybody do to a person (see Npc._show).
-const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched"]
+const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at"]
 
 var me := 1                           # my number; the host is 1
 var connected := false                # in a lobby or a game
@@ -34,6 +35,7 @@ var hosting: bool:
 var joined: bool:
 	get: return playing and not is_host
 
+var anims: Array = []                 # every movement has a number
 var players := {}                     # number -> {name, head, clothes, seat}
 var rules := {"people": 25, "weapons": [true, true, true], "friendly_fire": true, "death": "respawn"}
 var stats := {}                       # number -> {kills, headshots, limbs}
@@ -57,12 +59,14 @@ var _since := 0.0
 var _since_move := 0.0
 var _pieces := {}                     # number -> RigidBody3D
 var _piece_goals := {}
+var _halves := {}                     # number -> Half
 var _resting := {}                    # ids of bodies that lie still: already told
 var _all_dead := 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	anims = BASE_ANIMS + Person.moves().keys().map(func(n: String) -> String: return "moves/" + n)
 	var api := multiplayer as SceneMultiplayer
 	api.server_relay = false
 	api.auth_callback = _on_auth
@@ -336,6 +340,7 @@ func _start(p_players: Dictionary, p_rules: Dictionary, p_cast: Array) -> void:
 		stats[id] = blank_stats()
 	_loaded = {}
 	_pieces.clear()
+	_halves.clear()
 	_piece_goals.clear()
 	_resting.clear()
 	_all_dead = 0.0
@@ -505,6 +510,8 @@ func _is_hit(hit: Dictionary, npc: Npc) -> bool:
 	for key: String in ["bone_in", "bone_out"]:
 		if not hit.get(key) is int or hit[key] < 0 or hit[key] >= npc.body.skeleton.get_bone_count():
 			return false
+	if not hit.get("burst", 0) is int:
+		return false
 	return hit.get("group") is int and hit.group >= -1 and hit.group <= 4
 
 
@@ -613,6 +620,11 @@ func now() -> float:
 	return Time.get_ticks_msec() / 1000.0 + (_offset if joined and _offset > -INF else 0.0)
 
 
+func know_half(number: int, half: Half) -> void:
+	if online:
+		_halves[number] = half
+
+
 func know_piece(number: int, piece: RigidBody3D) -> void:
 	if online:
 		_pieces[number] = piece
@@ -702,31 +714,41 @@ func _send_snapshot() -> void:
 		b.put_u8(2)
 		b.put_u8(npc.net_id)
 		b.put_u8(npc.state)
-		b.put_u8(maxi(0, ANIMS.find(String(npc._anim.assigned_animation))))
+		b.put_u8(maxi(0, anims.find(String(npc._anim.assigned_animation))))
 		b.put_u8(roundi(npc._anim.speed_scale * 100.0))
 		put_place(b, npc.global_position)
 		b.put_16(roundi(wrapf(npc.rotation.y, -PI, PI) * 10000.0))
 	_snapshot.rpc(b.data_array)
 	b = _packet()
+	var lying := []                 # [number, body, state]
 	for npc: Npc in game.everyone():
-		if not npc.body.doll:
-			continue
+		if npc.body.doll:
+			lying.append([npc.net_id, npc.body, npc.state])
+	for number: int in _halves.keys():
+		if is_instance_valid(_halves[number]):
+			lying.append([HALF + number, _halves[number].body, 0])
+		else:
+			_halves.erase(number)
+	for one: Array in lying:
+		var id: int = one[0]
+		var body: Body = one[1]
 		var moving := false
-		for part: PhysicalBone3D in npc.body.doll.get_children():
+		for part: PhysicalBone3D in body.doll.get_children():
 			moving = moving or (part.collision_layer != 0 and (part.linear_velocity.length_squared() > 0.0009 or part.angular_velocity.length_squared() > 0.004))
 		if moving:
-			_resting.erase(npc.net_id)
-		elif _resting.get(npc.net_id, 0) >= 10:      # it has been told often enough
+			_resting.erase(id)
+		elif _resting.get(id, 0) >= 10:      # it has been told often enough
 			continue
 		else:
-			_resting[npc.net_id] = _resting.get(npc.net_id, 0) + 1
-		var pose := npc.body.pose()
+			_resting[id] = _resting.get(id, 0) + 1
+		var pose := body.pose()
 		b.put_u8(3)
-		b.put_u16(npc.net_id)
-		b.put_u8(npc.state)
-		put_place(b, pose[npc.body.skeleton.find_bone("pelvis")].origin)
+		b.put_u16(id)
+		b.put_u8(one[2])
+		put_place(b, pose[body.skeleton.find_bone("pelvis")].origin)
+		put_place(b, pose[body.skeleton.find_bone("spine")].origin)
 		for bone: String in Ragdoll.PARTS:
-			put_turn(b, pose[npc.body.skeleton.find_bone(bone)].basis.get_rotation_quaternion())
+			put_turn(b, pose[body.skeleton.find_bone(bone)].basis.get_rotation_quaternion())
 		if b.get_size() > 1100:
 			_snapshot.rpc(b.data_array)
 			b = _packet()
@@ -767,22 +789,27 @@ func _snapshot(bytes: PackedByteArray) -> void:
 						friend.read(data, time)
 			2:
 				var npc := _who(b.get_u8())
-				var data := {"state": b.get_u8(), "anim": ANIMS[b.get_u8() % ANIMS.size()], "speed": b.get_u8() / 100.0}
+				var data := {"state": b.get_u8(), "anim": anims[b.get_u8() % anims.size()], "speed": b.get_u8() / 100.0}
 				var place := get_place(b)
 				var yaw := b.get_16() / 10000.0
 				if npc:
 					npc._track.add(time, place, yaw, data)
 			3:
-				var npc := _who(b.get_u16())
+				var id := b.get_u16()
+				var npc := _who(id)
 				var state := b.get_u8()
 				var hips := get_place(b)
+				var spine := get_place(b)
 				var turns := {}
 				for bone: String in Ragdoll.PARTS:
 					turns[bone] = get_turn(b)
 				if npc and npc.body.doll and time > npc.told_at:
 					npc.told_at = time
 					npc.state = state as Npc.State
-					npc.body.doll.aim_for(_pose_of(npc.body.skeleton, hips, turns))
+					npc.body.doll.aim_for(_pose_of(npc.body.skeleton, hips, spine, turns))
+				elif id >= HALF and is_instance_valid(_halves.get(id - HALF)):
+					var body: Body = _halves[id - HALF].body
+					body.doll.aim_for(_pose_of(body.skeleton, hips, spine, turns))
 			4:
 				var number := b.get_u16()
 				var place := get_place(b)
@@ -791,13 +818,15 @@ func _snapshot(bytes: PackedByteArray) -> void:
 				return
 
 
-func _pose_of(skeleton: Skeleton3D, hips: Vector3, turns: Dictionary) -> Array[Transform3D]:
+func _pose_of(skeleton: Skeleton3D, hips: Vector3, spine: Vector3, turns: Dictionary) -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	for bone in skeleton.get_bone_count():
 		var parent := skeleton.get_bone_parent(bone)
 		var place := Transform3D(Basis.IDENTITY, hips) if parent < 0 else out[parent] * skeleton.get_bone_rest(bone)
 		if turns.has(skeleton.get_bone_name(bone)):
 			place.basis = Basis(turns[skeleton.get_bone_name(bone)])
+		if skeleton.get_bone_name(bone) == "spine":
+			place.origin = spine
 		out.append(place)
 	return out
 

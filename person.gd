@@ -158,28 +158,52 @@ static func prepare_animations(body: Node) -> AnimationPlayer:
 	for anim in player.get_animation_list():
 		if anim != "wave" and not anim.begins_with("getup"):
 			player.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
+	teach(player)
 	return player
 
 
-## Everybody dances to the same steps (tools/export_dance.py).
-static func teach_to_dance(player: AnimationPlayer) -> void:
+static var _moves := {}            # what everybody can do: skeleton path and size -> AnimationLibrary
+static var _speeds := {}
+
+
+## Give somebody all the movements of tools/export_moves.py, as "moves/limp" and so on.
+static func teach(player: AnimationPlayer) -> void:
 	var skeleton: Skeleton3D = player.get_parent().find_children("*", "Skeleton3D", true, false)[0]
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://people/dance.json"))
-	var dance := Animation.new()
-	dance.length = (data.hips.size() - 1) / float(data.fps)
-	dance.loop_mode = Animation.LOOP_LINEAR
 	var path := String(player.get_node(player.root_node).get_path_to(skeleton))
 	var hips := skeleton.get_bone_rest(skeleton.find_bone("pelvis")).origin
-	var at := dance.add_track(Animation.TYPE_POSITION_3D)
-	dance.track_set_path(at, path + ":pelvis")
-	for i: int in data.hips.size():
-		dance.position_track_insert_key(at, i / float(data.fps), hips + Vector3(data.hips[i][0], data.hips[i][1], data.hips[i][2]))
-	for bone: String in data.turns:
-		var t := dance.add_track(Animation.TYPE_ROTATION_3D)
-		dance.track_set_path(t, path + ":" + bone)
-		for i: int in data.turns[bone].size():
-			var q: Array = data.turns[bone][i]
-			dance.rotation_track_insert_key(t, i / float(data.fps), Quaternion(q[0], q[1], q[2], q[3]).normalized())
-	var moves := AnimationLibrary.new()
-	moves.add_animation("dance", dance)
-	player.add_animation_library("moves", moves)
+	var key := "%s %.2f" % [path, hips.y]
+	if not _moves.has(key):
+		_moves[key] = _read_moves(path, hips)
+	player.add_animation_library("moves", _moves[key])
+
+
+static func moves() -> Dictionary:
+	if _speeds.is_empty():
+		var head: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://people/moves.json"))
+		for name: String in head.moves:
+			_speeds[name] = head.moves[name].speed
+	return _speeds
+
+
+static func _read_moves(path: String, hips: Vector3) -> AnimationLibrary:
+	var head: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://people/moves.json"))
+	var data := FileAccess.get_file_as_bytes("res://people/moves.bin")
+	var out := AnimationLibrary.new()
+	for name: String in head.moves:
+		var move: Dictionary = head.moves[name]
+		var anim := Animation.new()
+		anim.length = move["keys"][-1]
+		anim.loop_mode = Animation.LOOP_LINEAR if move.loop else Animation.LOOP_NONE
+		var place := anim.add_track(Animation.TYPE_POSITION_3D)
+		anim.track_set_path(place, path + ":pelvis")
+		for bone: String in head.bones:
+			anim.track_set_path(anim.add_track(Animation.TYPE_ROTATION_3D), path + ":" + bone)
+		var at := int(move.at) * 2
+		for time: float in move["keys"]:
+			anim.position_track_insert_key(place, time, hips + Vector3(data.decode_s16(at), data.decode_s16(at + 2), data.decode_s16(at + 4)) / 8000.0)
+			at += 6
+			for b in head.bones.size():
+				anim.rotation_track_insert_key(b + 1, time, Quaternion(data.decode_s16(at) / 32767.0, data.decode_s16(at + 2) / 32767.0, data.decode_s16(at + 4) / 32767.0, data.decode_s16(at + 6) / 32767.0).normalized())
+				at += 8
+		out.add_animation(name, anim)
+	return out
