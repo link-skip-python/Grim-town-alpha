@@ -1,3 +1,5 @@
 .godot/
 *.tmp
 __pycache__/
+# the song stays on this PC
+music/
