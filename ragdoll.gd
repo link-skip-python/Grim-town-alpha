@@ -5,6 +5,10 @@ extends PhysicalBoneSimulator3D
 
 const LAYER := 16
 const WORLD := 1 | 8          # walls and props, and the ground
+const FRESH := 64             # a body that has only just gone limp
+
+## Parts so close to each other that they always touch, besides those that share a joint.
+const CLOSE := [["pelvis", "chest"], ["thigh_L", "spine"], ["thigh_R", "spine"], ["head", "spine"]]
 
 ## bone: [where it ends (a bone, or an offset from its joint), radius, mass, joint, limits in degrees]
 ## CONE limits are [swing, twist]; HINGE limits are [lower, upper] about the left-right axis (elbows up, knees down).
@@ -26,6 +30,10 @@ const PARTS := {
 }
 
 
+var _tick := 0
+var _apart: Array[Array] = []        # pairs that overlapped from the start: they collide once they are clear of each other
+
+
 ## Let go of `skeleton`: it keeps moving at `velocity`, and the limb nearest `at` gets `impulse`.
 static func start(skeleton: Skeleton3D, velocity: Vector3, at: Vector3, impulse: Vector3) -> Ragdoll:
 	var doll := Ragdoll.new()
@@ -41,6 +49,7 @@ static func start(skeleton: Skeleton3D, velocity: Vector3, at: Vector3, impulse:
 	for b in skeleton.get_bone_count():
 		skeleton.set_bone_pose(b, pose[b])
 	skeleton.force_update_all_bone_transforms()
+	doll._never_touch()
 	doll.physical_bones_start_simulation()
 
 	var nearest: PhysicalBone3D = null
@@ -51,6 +60,73 @@ static func start(skeleton: Skeleton3D, velocity: Vector3, at: Vector3, impulse:
 	nearest.apply_impulse(impulse * 0.6, at - nearest.global_position)
 	(doll.get_node("chest") as PhysicalBone3D).apply_central_impulse(impulse * 0.4)
 	return doll
+
+
+func _never_touch() -> void:
+	var pairs := CLOSE.duplicate()
+	for bone: String in PARTS:
+		if bone != "pelvis":
+			var to: String = {"spine": "pelvis", "chest": "spine", "head": "chest", "upper_arm": "chest", "forearm": "upper_arm",
+				"thigh": "pelvis", "shin": "thigh", "foot": "shin"}[bone.trim_suffix("_L").trim_suffix("_R")]
+			pairs.append([bone, to + bone.right(2) if to in ["upper_arm", "thigh", "shin"] else to])
+	for pair: Array in pairs:
+		_ignore(get_node(pair[0]), get_node(pair[1]), true)
+
+
+static func _ignore(a: PhysicsBody3D, b: PhysicsBody3D, yes: bool) -> void:
+	if yes:
+		a.add_collision_exception_with(b)
+		b.add_collision_exception_with(a)
+	else:
+		a.remove_collision_exception_with(b)
+		b.remove_collision_exception_with(a)
+
+
+## A moment after going limp the limbs start to collide, with each other and with other bodies. What
+## overlaps at that time (a hand on the hip) would be flung apart, so it has to come free first.
+func _physics_process(_delta: float) -> void:
+	_tick += 1
+	if _tick == 2:
+		for part: PhysicalBone3D in get_children():
+			if part.collision_layer == 0:
+				continue
+			var known := part.get_collision_exceptions()
+			for other in _touching(part):
+				if other != part and not other in known:
+					_ignore(part, other, true)
+					_apart.append([part, other])
+	elif _tick == 3:              # by now everybody who fell at the same time has looked as well
+		for part: PhysicalBone3D in get_children():
+			if part.collision_layer != 0:
+				part.collision_layer = LAYER
+				part.collision_mask = WORLD | LAYER
+	elif _tick % 6 == 0 and not _apart.is_empty():
+		var touching := {}
+		for i in range(_apart.size() - 1, -1, -1):
+			var a = _apart[i][0]
+			var b = _apart[i][1]
+			if not is_instance_valid(b):
+				_apart.remove_at(i)
+				continue
+			if not touching.has(a):
+				touching[a] = _touching(a)
+			if not b in touching[a]:
+				_ignore(a, b, false)
+				_apart.remove_at(i)
+
+
+func _touching(part: PhysicalBone3D) -> Array[PhysicsBody3D]:
+	var shape: CollisionShape3D = part.get_child(0)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape.shape
+	query.transform = shape.global_transform
+	query.collision_mask = LAYER | FRESH
+	query.margin = 0.004
+	var out: Array[PhysicsBody3D] = []
+	for hit in part.get_world_3d().direct_space_state.intersect_shape(query, 48):
+		if hit.collider is PhysicsBody3D:
+			out.append(hit.collider)
+	return out
 
 
 ## What is beyond this bone's break has come off: it must no longer bump into things.
@@ -97,7 +173,7 @@ func _add_part(skeleton: Skeleton3D, bone: String) -> void:
 	part.bounce = 0.0
 	part.linear_damp = 0.15
 	part.angular_damp = 2.5
-	part.collision_layer = LAYER
+	part.collision_layer = FRESH
 	part.collision_mask = WORLD
 	part.can_sleep = true
 	# bones have no rotation of their own at rest; the body's Y runs along the limb

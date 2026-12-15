@@ -171,8 +171,44 @@ func _physics_process(delta: float) -> void:
 			if _timer < 0:
 				_label.visible = false
 				_stroll()
+	wish = _around(wish)
 	_agent.velocity = wish
 	_move(wish, delta)
+
+
+## Walk around people who lie on the ground, not through them.
+func _around(wish: Vector3) -> Vector3:
+	if wish == Vector3.ZERO:
+		return wish
+	const ROOM := 0.95
+	var speed := wish.length()
+	for other: Npc in game.people:
+		if other.body.doll == null or other.global_position.distance_squared_to(global_position) > 400.0:
+			continue
+		var here := Vector2(global_position.x, global_position.z)
+		var line: Array[Vector2] = []
+		for part: String in ["head", "pelvis", "shin_L", "shin_R", "forearm_L", "forearm_R"]:
+			var at: Vector3 = (other.body.doll.get_node(part) as Node3D).global_position
+			line.append(Vector2(at.x, at.z))
+		if (other.body.doll.get_node("pelvis") as Node3D).global_position.y > global_position.y + 1.2 or here.distance_to(line[1]) > 2.5:
+			continue
+		var near := line[1]
+		for i: int in [0, 2, 3, 4, 5]:
+			var p := Geometry2D.get_closest_point_to_segment(here, line[1], line[i])
+			if p.distance_squared_to(here) < near.distance_squared_to(here):
+				near = p
+		var gap := here.distance_to(near)
+		var heading := Vector2(wish.x, wish.z) / speed
+		if gap > ROOM or gap < 0.01 or heading.dot(near - here) < -0.3 * gap:
+			continue
+		var away := (here - near) / gap
+		var along := away.orthogonal()
+		if along.dot(heading) + 0.6 * along.dot((here - line[1]).normalized()) < 0.0:      # towards the nearer end
+			along = -along
+		var much := clampf((ROOM - gap) / 0.35, 0.0, 1.0)
+		var turned := heading.lerp(along + away * 0.5 * much, much).normalized() * speed
+		wish = Vector3(turned.x, wish.y, turned.y)
+	return wish
 
 
 func _move(wish: Vector3, delta: float) -> void:

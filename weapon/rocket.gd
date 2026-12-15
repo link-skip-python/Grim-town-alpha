@@ -47,7 +47,7 @@ func _physics_process(delta: float) -> void:
 	velocity += velocity.normalized() * 60.0 * delta if _age < 0.5 else Vector3(0, -3.0, 0) * delta
 	var step := velocity * delta
 	var dir := step.normalized()
-	var ray := PhysicsRayQueryParameters3D.create(global_position, global_position + step, 1 | 2 | 8 | Ragdoll.LAYER)
+	var ray := PhysicsRayQueryParameters3D.create(global_position, global_position + step, 1 | 2 | 8 | Ragdoll.LAYER | Ragdoll.FRESH)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit or _age > 5.0:
 		var at: Vector3 = hit.position if hit else global_position

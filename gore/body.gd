@@ -247,6 +247,8 @@ func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void
 func _pour(bone: int, at: Vector3, out: Vector3, strength: float, seconds: float) -> void:
 	if not Settings.blood:
 		return
+	if out.length_squared() < 0.0001:         # it only grazed: in and out at the same place
+		out = Vector3.BACK
 	var pour := Pour.new()
 	_attach(skeleton.get_bone_name(bone)).add_child(pour)
 	pour.position = at
@@ -689,6 +691,8 @@ func _loose(bone: String, limb: int, plane: Vector4, now: Array[Transform3D]) ->
 		view.set_surface_override_material(i, materials[i])
 	piece.add_child(view)
 	Gore.here.add_child(piece)
+	# once it has flown clear of the stump it bumps into bodies and other limbs
+	piece.create_tween().tween_property(piece, "collision_mask", Ragdoll.WORLD | Ragdoll.LAYER | Gore.LAYER, 0.0).set_delay(0.3)
 	piece.global_transform = place
 	piece.reset_physics_interpolation()
 	return piece
