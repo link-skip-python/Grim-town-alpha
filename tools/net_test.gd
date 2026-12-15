@@ -1,0 +1,284 @@
+extends Node
+# Test: several copies of the game on one PC play together, through the real menus. Run by net_test.py:
+#   godot --path . res://tools/net_test.tscn -- <output folder> <host|ann|bob> <number of players> <death rule>
+
+var out: String
+var role: String
+var count: int
+var start: Node
+var game: Node3D
+var pl: Player
+var t0 := 0.0
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	out = args[0]
+	role = args[1]
+	count = int(args[2])
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Settings.fullscreen = false
+	Settings.volume = 0.0
+	Settings.apply()
+	Settings.use_preset(Settings.Level.REDUCED if role == "bob" else Settings.Level.FULL)
+	get_window().size = Vector2i(960, 540)
+	get_window().position = Vector2i({"host": 0, "ann": 970, "bob": 0}[role], 40 if role != "bob" else 600)
+	Settings.player_name = {"host": "Harriet", "ann": "Ann", "bob": "Bob\nevil name that is far too long"}[role]
+	Settings.head = {"host": "Male_Adult_05", "ann": "Female_Adult_02", "bob": "Male_Adult_14"}[role]
+	Settings.clothes = {"host": "Police_Male_05", "ann": "Medical_Female_02", "bob": "Gardener_Male_01"}[role]
+	Net.said.connect(func(who: String, text: String) -> void: print("chat  ", who, ": ", text))
+	Net.refused.connect(func(why: String) -> void: print("refused: ", why))
+	Net.ended.connect(func(m: String) -> void: print("ended: ", m))
+	start = load("res://start.tscn").instantiate()
+	add_child(start)
+	await start._load_game()
+	var lobby: Lobby = start._lobby
+	lobby.open()
+	await wait(0.7)
+	await snap("01_looks")
+	if role == "host":
+		lobby._rules()
+		Net.rules.people = 20
+		Net.rules.death = args[3]
+		await wait(0.2)
+		await snap("02_rules")
+		print("hosting ", Net.host(lobby.looks(), "abc"))
+		lobby._lobby()
+		while Net.players.size() < count:
+			await wait(0.1)
+		await wait(0.7)
+		await snap("03_lobby")
+		Net.start()
+	else:
+		lobby._games()
+		while Net.games.is_empty():
+			await wait(0.1)
+		await wait(0.5)
+		print("found ", Net.games.values())
+		await snap("02_list")
+		var address: String = Net.games.values()[0].address
+		if role == "ann":
+			lobby._knock(address, "wrong")
+			await Net.refused
+			await wait(0.3)
+			await snap("03_refused")
+		lobby._knock(address, "abc")
+	await Net.go
+	t0 = Time.get_ticks_msec() / 1000.0
+	game = start.game
+	pl = game.player
+	pl.set_process_unhandled_input(false)        # real clicks on these windows do nothing
+	print("playing as ", Net.me, " with ", Net.players)
+	await call("_play_" + args[3])
+	get_tree().quit()
+
+
+func _play_respawn() -> void:
+	var f: Dictionary = {}
+	for id: int in Net.players:
+		f[Net.players[id].seat] = game.friends[id]
+	await at(2.0)
+	await snap("04_together")
+	dump("walking")
+	await at(3.0)
+	if role == "ann":
+		await stand_at(game.people[0], 2.5)
+		pl.look_toward(game.people[0].middle_of())
+		pl.weapon.shoot()
+	await at(3.8)
+	if role == "ann":
+		for i in 2:
+			pl.look_toward(game.people[0].middle_of())
+			pl.weapon.shoot()
+			await wait(0.3)
+		await snap("05_shot")
+	await at(9.0)
+	dump("shot")
+	if role == "ann":
+		await stand_at(game.people[5], 6.0)
+		pl.weapon.select(Weapon.RPG)
+		await wait(0.6)
+		pl.look_toward(game.people[5].global_position + Vector3(0, 0.4, 0))
+		pl.weapon.shoot()
+		await wait(0.9)
+		await snap("06_rocket")
+	await at(19.0)
+	dump("rocket")
+	await look_at_person(game.people[5], "07_after_rocket")
+	if role == "host":
+		await stand_at(game.people[3], 4.0)
+		pl.weapon.select(Weapon.TASER)
+		await wait(0.6)
+		pl.look_toward(game.people[3].middle_of())
+		pl.weapon.shoot()
+	await at(21.5)
+	dump("tased")
+	if role == "ann":
+		await look_at_person(f[0], "08_host_tasing")
+	await at(30.0)
+	dump("got_up")
+	pl.weapon.select(Weapon.PISTOL)
+	if role == "host":
+		put(Vector3(-1.0, 0.12, 12), 0.0)
+		key(KEY_H)
+	if role == "ann":
+		put(Vector3(1.0, 0.12, 12), 0.0)
+		key(KEY_G)
+		Net.say("hello [b]there[/b]")
+	if role == "bob":
+		put(Vector3(0, 0.12, 8.2), PI)
+	await at(32.5)
+	await snap("09_gestures")
+	if role == "ann":
+		key(KEY_G)
+	await at(34.0)
+	if role == "bob" or (count == 2 and role == "host"):
+		key(KEY_H) if role == "host" else null
+		pl.aiming = true
+		for i in 2:
+			pl.look_toward(f[1].global_position + Vector3(0, 1.25, 0))
+			await wait(0.35)
+			pl.weapon.shoot()
+	await at(35.2)
+	await snap("10_ann_shot")
+	print("ann ", f[1].health, " state ", f[1].state)
+	await at(37.5)
+	dump("ann_dead")
+	await at(43.0)
+	await snap("11_ann_back")
+	print("ann ", f[1].health, " state ", f[1].state, " down ", f[1].down())
+	dump("ann_back")
+	print("stats ", Net.stats, "  fps ", Engine.get_frames_per_second())
+	if role == "host":
+		await wait(0.5)
+		Net.finish()
+	await wait(7.0)
+	await snap("12_scores")
+
+
+func _play_revive() -> void:
+	var f: Dictionary = {}
+	for id: int in Net.players:
+		f[Net.players[id].seat] = game.friends[id]
+	await at(1.5)
+	if role == "host":
+		put(Vector3(0, 0.12, 12), 0.0)
+	else:
+		put(Vector3(0, 0.12, 9), PI)
+	for which in 3:
+		if role == "host":
+			pl.weapon.select(which)
+			pl.look_toward(Vector3(3.0, 1.7 + which * 0.4, 7.0))
+			pl.aiming = which != 1
+		await wait(1.6)
+		if role == "ann":
+			var cam := Camera3D.new()
+			add_child(cam)
+			cam.fov = 40
+			cam.look_at_from_position(f[0].global_position + Vector3(1.5 if which != 1 else -1.2, 1.5, -2.2), f[0].global_position + Vector3(0, 1.1, 0))
+			cam.make_current()
+			await snap("hold%d" % which)
+			pl.camera.make_current()
+	await at(7.5)
+	t0 += 5.0
+	pl.aiming = false
+	if role == "ann":
+		pl.look_toward(f[0].body.pose()[f[0].body.skeleton.find_bone("head")] * Vector3(0, 0.1, 0))
+		pl.weapon.shoot()
+	await at(5.0)
+	print("host ", f[0].health, " state ", f[0].state)
+	await snap("04_down")
+	if role == "ann":
+		var by: Vector3 = f[0].middle_of()
+		put(Vector3(by.x, 0.12, by.z - 1.2), PI)
+		await wait(0.5)
+		key(KEY_E)
+		await wait(1.5)
+		await snap("05_helping")
+		await wait(2.0)
+		key(KEY_E, false)
+	await at(13.5)
+	print("host ", f[0].health, " state ", f[0].state, " at ", f[0].global_position)
+	await snap("06_up_again")
+	if role == "ann":        # everybody dies: a fresh town
+		pl.weapon.select(Weapon.RPG)
+		await wait(0.6)
+		pl.look_toward(f[0].global_position + Vector3(0, 0.1, 0))
+		pl.weapon.shoot()
+	await at(17.5)
+	print("both: ", f[0].state, " ", f[1].state, " limbs lost ", f[0].body.cut, f[1].body.cut)
+	await snap("07_both_dead")
+	await at(26.0)
+	print("dead again? ", Net.stats)
+	print("fresh: ", f[0].state, " ", f[1].state, " ", f[0].health, " ", f[1].health, " dead people ", game.people.filter(func(p: Npc) -> bool: return p.state == Npc.State.DEAD).size(), " pieces ", Gore.here._pieces.size())
+	await snap("08_fresh")
+	if role == "host":       # pulls the plug
+		get_tree().quit()
+		return
+	await wait(10.0)
+	await snap("09_host_gone")
+	print("online ", Net.online, " lobby page ", start._lobby._page)
+
+
+func at(time: float) -> void:
+	while Time.get_ticks_msec() / 1000.0 - t0 < time:
+		await get_tree().process_frame
+
+
+func wait(time: float) -> void:
+	await get_tree().create_timer(time, true).timeout
+
+
+func put(place: Vector3, yaw: float) -> void:
+	pl.global_position = place
+	pl._yaw = yaw
+	pl._pitch = 0.0
+	pl.reset_physics_interpolation()
+
+
+func stand_at(who: Npc, distance: float) -> void:
+	put(who.middle_of() * Vector3(1, 0, 1) + Vector3(0, 0.12, distance), 0.0)
+	await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+func look_at_person(who: Npc, name_: String) -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	var middle := who.middle_of()
+	cam.look_at_from_position(middle + Vector3(1.7, 1.3, 2.0), middle)
+	cam.make_current()
+	await snap(name_)
+	pl.camera.make_current()
+	cam.queue_free()
+
+
+func key(code: Key, down := true) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = down
+	if code == KEY_E:
+		Input.parse_input_event(e)
+	else:
+		pl._unhandled_input(e)
+
+
+func snap(name_: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [out, role, name_], 0.9)
+
+
+func dump(what: String) -> void:
+	var all := {}
+	for p: Npc in game.everyone():
+		var pose := p.body.pose()
+		var v := func(x: Vector3) -> Array: return [snappedf(x.x, 0.001), snappedf(x.y, 0.001), snappedf(x.z, 0.001)]
+		all[p.net_id] = {"state": p.state, "limp": p.body.doll != null, "at": v.call(p.global_position), "wounds": p.body._wound_a.size(), "health": p.health,
+			"cut": p.body.cut, "head": v.call(pose[p.body.skeleton.find_bone("head")].origin), "foot": v.call(pose[p.body.skeleton.find_bone("foot_L")].origin), "hips": v.call(pose[0].origin)}
+	var pieces := {}
+	for n: int in Net._pieces:
+		if is_instance_valid(Net._pieces[n]):
+			var x: Vector3 = Net._pieces[n].global_position
+			pieces[n] = [x.x, x.y, x.z]
+	var file := FileAccess.open("%s/%s_%s.json" % [out, role, what], FileAccess.WRITE)
+	file.store_string(JSON.stringify({"people": all, "pieces": pieces}))

@@ -129,6 +129,39 @@ func _touching(part: PhysicalBone3D) -> Array[PhysicsBody3D]:
 	return out
 
 
+var _goal: Array[Transform3D] = []      # where the host says every bone is
+
+
+func aim_for(goal: Array[Transform3D]) -> void:
+	_goal = goal
+
+
+## Let physics carry the body to where it is on the host's PC.
+func follow(skeleton: Skeleton3D) -> void:
+	if _goal.is_empty() or _tick < 2:
+		return
+	var far := 0.0
+	for part: PhysicalBone3D in get_children():
+		far = maxf(far, part.global_position.distance_to((_goal[skeleton.find_bone(part.bone_name)] * part.body_offset).origin))
+	if far < 0.015:
+		return
+	for part: PhysicalBone3D in get_children():
+		if part.collision_layer == 0:
+			continue
+		var goal := _goal[skeleton.find_bone(part.bone_name)] * part.body_offset
+		var off := goal.origin - part.global_position
+		if far > 1.5:
+			part.global_transform = goal
+			part.linear_velocity = Vector3.ZERO
+			part.angular_velocity = Vector3.ZERO
+			continue
+		var turn := (goal.basis.orthonormalized() * part.global_basis.orthonormalized().inverse()).get_rotation_quaternion()
+		if turn.w < 0.0:
+			turn = -turn
+		part.linear_velocity = off * 18.0
+		part.angular_velocity = turn.get_axis() * turn.get_angle() * 18.0 if turn.get_angle() > 0.01 else Vector3.ZERO
+
+
 ## What is beyond this bone's break has come off: it must no longer bump into things.
 func lose(bone: String) -> void:
 	var side := bone.right(2)

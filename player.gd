@@ -13,6 +13,11 @@ var info: Dictionary
 var camera: Camera3D
 var weapon: Weapon
 var aiming := false
+var friend: Friend             # my body in a game with others
+var gesture := 0
+var busy := false              # typing, or in a menu
+
+var _watching: Friend
 
 var _shadow: Node3D
 var _anim: AnimationPlayer
@@ -29,13 +34,13 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	collision_mask = 1 | 2
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 
-	# your own body is only there for its shadow
-	_shadow = load("res://people/%s.glb" % info.name).instantiate()
-	add_child(_shadow)
-	for m: MeshInstance3D in _shadow.find_children("*", "MeshInstance3D", true, false):
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	_anim = Person.prepare_animations(_shadow)
-	_anim.play("idle")
+	if not Net.online:         # your own body is only there for its shadow
+		_shadow = Person.build(info.name)
+		add_child(_shadow)
+		for m: MeshInstance3D in _shadow.find_children("*", "MeshInstance3D", true, false):
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		_anim = Person.prepare_animations(_shadow)
+		_anim.play("idle")
 
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -70,7 +75,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pitch = clampf(_pitch - event.relative.y * scale_, -1.5, 1.5)
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			if captured:
+			if captured and is_down():
+				_watch_next()
+			elif captured:
+				gesture = Friend.NOTHING
 				weapon.shoot()
 			else:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -88,6 +96,37 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3, KEY_KP_3: weapon.select(Weapon.RPG)
 			KEY_E: game.greet_nearest()
 			KEY_R: weapon.reload()
+			KEY_H when friend: gesture = Friend.NOTHING if gesture == Friend.HANDS_UP else Friend.HANDS_UP
+			KEY_G when friend: gesture = Friend.NOTHING if gesture == Friend.DANCE else Friend.DANCE
+			KEY_T when friend:
+				get_viewport().set_input_as_handled()      # or the T would be the first letter
+				game.chat.open()
+
+
+func is_down() -> bool:
+	return friend != null and friend.down()
+
+
+## Dead with friends still going: look along with the next one.
+func _watch_next() -> void:
+	if friend.state != Npc.State.DEAD or Net.rules.death == "respawn":
+		return
+	var others: Array = game.friends.values().filter(func(f: Friend) -> bool: return f != friend and not f.down())
+	others.append(friend)
+	_watching = others[(others.find(_watching) + 1) % others.size()]
+
+
+## From behind, whoever lies there.
+func _look_from_outside() -> void:
+	var whom: Friend = _watching if is_instance_valid(_watching) and friend.state == Npc.State.DEAD else friend
+	var middle := whom.middle_of() + Vector3.UP * (0.4 if whom.down() else 0.7)
+	var back := Basis.from_euler(Vector3(minf(_pitch, 0.1) - 0.25, _yaw, 0)).z
+	var ray := PhysicsRayQueryParameters3D.create(middle, middle + back * 3.0, Ragdoll.WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var far: float = maxf(0.3, middle.distance_to(hit.position) - 0.15) if hit else 2.8
+	camera.global_position = middle + back * far
+	camera.look_at(middle, Vector3.UP)
+	camera.fov = FOV
 
 
 func look_toward(point: Vector3) -> void:
@@ -109,6 +148,12 @@ func recoil(amount: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if friend:
+		weapon.visible = not friend.down() and gesture == Friend.NOTHING
+	if is_down():
+		_look_from_outside()
+		return
+	_watching = null
 	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-9.0 * delta))
 	# the camera follows the smoothed (interpolated) body every frame
 	camera.global_position = get_global_transform_interpolated().origin + Vector3(0, EYE, 0)
@@ -120,9 +165,17 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_down():
+		velocity = Vector3.ZERO
+		global_position = friend.middle_of() * Vector3(1, 0, 1)
+		return
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length()
+	if busy:
+		input = Vector2.ZERO
+	if input != Vector2.ZERO and gesture == Friend.DANCE:
+		gesture = Friend.NOTHING
 	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming
 	var speed := 5.2 if running else 1.6 if aiming else 2.6
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, _yaw)
@@ -131,6 +184,8 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	global_position.y = lerpf(global_position.y, game.ground_height(global_position), 1.0 - exp(-14.0 * delta))
 
+	if not _shadow:
+		return
 	_shadow.rotation.y = _yaw + PI
 	var anim := "idle" if dir == Vector3.ZERO else "run" if running else "walk"
 	if _anim.assigned_animation != anim:

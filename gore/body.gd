@@ -424,6 +424,8 @@ func _skin(surface: Dictionary) -> ShaderMaterial:
 		m.shader = _hair_shader
 	m.set_shader_parameter("cutout", surface.hair)
 	m.set_shader_parameter("albedo", surface.material.albedo_texture)
+	var tint: Color = surface.material.albedo_color
+	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	return m
 
 
@@ -487,27 +489,43 @@ func _show_head() -> void:
 
 ## Blow a side of the head away: something came from `from`.
 func open_head(from: Vector3) -> void:
-	if _head_open or not Settings.brains or cut.has(0):
-		return
+	var plan := plan_head(from)
+	if plan:
+		break_head(plan[0], plan[1])
+
+
+## Where the head would break, and towards where, on the body at rest. Empty when it can not.
+func plan_head(from: Vector3) -> Array:
+	if cut.has(0):
+		return []
 	var bone := skeleton.find_bone("head")
 	var inside := skeleton.get_bone_global_rest(bone).affine_inverse() * (rest_of("head") + Vector3(0, randf_range(0.03, 0.15), 0.02))
 	var target := pose()[bone] * inside
 	var dir := (target - from).normalized()
 	for hit: Dictionary in trace(target - dir, dir, 2.0):
 		if hit.group == 0:
-			_add_wound(hit.a, 0.066, hit.a, 0.066, bone)
-			_crater("head", hit.a, 0.066)
-			_pour(bone, hit.a, (hit.a - hit.b).normalized(), 2.0, 9.0)
-			_show_head()
-			_update()
-			return
+			return [hit.a, (hit.a - hit.b).normalized()]
+	return []
+
+
+func break_head(at: Vector3, out: Vector3) -> void:
+	if _head_open or not Settings.brains or cut.has(0):
+		return
+	var bone := skeleton.find_bone("head")
+	_add_wound(at, 0.066, at, 0.066, bone)
+	_crater("head", at, 0.066)
+	_pour(bone, at, out, 2.0, 9.0)
+	_show_head()
+	_update()
 
 
 ## Blow the torso open where something came from `from`: ribs and organs show.
 func open_torso(from: Vector3) -> void:
-	if _torso_open:
-		return
-	_torso_open = true
+	var plan := plan_torso(from)
+	break_torso(plan[0], plan[1])
+
+
+func plan_torso(from: Vector3) -> Array:
 	var now := pose()
 	var chest := skeleton.find_bone("chest")
 	var aim := rest_of("chest").lerp(rest_of("spine"), randf_range(0.1, 0.65))
@@ -517,9 +535,15 @@ func open_torso(from: Vector3) -> void:
 	for hit: Dictionary in trace(target - dir * 1.0, dir, 2.0):
 		if hit.group == -1:
 			at = hit.a
-	_add_wound(at, 0.105, at, 0.105, chest)
-	_pour(chest, at, Vector3(0, 0, 1), 3.0, 9.0)
-	var second := at + Vector3(randf_range(-0.05, 0.05), -0.11, 0.0)
+	return [at, at + Vector3(randf_range(-0.05, 0.05), -0.11, 0.0)]
+
+
+func break_torso(at: Vector3, second: Vector3) -> void:
+	if _torso_open:
+		return
+	_torso_open = true
+	_add_wound(at, 0.105, at, 0.105, skeleton.find_bone("chest"))
+	_pour(skeleton.find_bone("chest"), at, Vector3(0, 0, 1), 3.0, 9.0)
 	_add_wound(second, 0.085, second, 0.085, skeleton.find_bone("spine"))
 	var upper := _attach("chest")
 	_organ(upper, "ribs", 0.60, 0.34)
@@ -616,6 +640,8 @@ func _loose(bone: String, limb: int, plane: Vector4, now: Array[Transform3D]) ->
 		var n2 := PackedVector3Array()
 		var u2 := PackedVector2Array()
 		var d0 := PackedFloat32Array()
+		var colors = a[Mesh.ARRAY_COLOR]
+		var t2 := PackedColorArray()
 		var d1 := PackedFloat32Array()
 		var i2 := PackedInt32Array()
 		for t in range(0, index.size(), 3):
@@ -634,6 +660,8 @@ func _loose(bone: String, limb: int, plane: Vector4, now: Array[Transform3D]) ->
 					v2.append(p)
 					n2.append(q.normalized())
 					u2.append(uvs[i])
+					if colors:
+						t2.append(colors[i])
 					for w in 4:
 						d0.append(c0[i * 4 + w])
 						d1.append(c1[i * 4 + w])
@@ -646,6 +674,8 @@ func _loose(bone: String, limb: int, plane: Vector4, now: Array[Transform3D]) ->
 		arrays[Mesh.ARRAY_NORMAL] = n2
 		arrays[Mesh.ARRAY_TEX_UV] = u2
 		arrays[Mesh.ARRAY_CUSTOM0] = d0
+		if colors:
+			arrays[Mesh.ARRAY_COLOR] = t2
 		arrays[Mesh.ARRAY_CUSTOM1] = d1
 		arrays[Mesh.ARRAY_INDEX] = i2
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, CUSTOM_FORMAT)

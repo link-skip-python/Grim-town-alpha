@@ -4,12 +4,14 @@ extends Node3D
 
 var game: Node3D
 var velocity := Vector3.ZERO
+var by: Friend                  # who fired it, in a game with others
 var _age := 0.0
 var _smoke: CPUParticles3D
 
 
-func launch(p_game: Node3D, model: Node3D, from: Vector3, dir: Vector3) -> void:
+func launch(p_game: Node3D, model: Node3D, from: Vector3, dir: Vector3, p_by: Friend = null) -> void:
 	game = p_game
+	by = p_by
 	game.add_child(self)
 	look_at_from_position(from, from + dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT)
 	velocity = dir * 26.0
@@ -48,13 +50,16 @@ func _physics_process(delta: float) -> void:
 	var step := velocity * delta
 	var dir := step.normalized()
 	var ray := PhysicsRayQueryParameters3D.create(global_position, global_position + step, 1 | 2 | 8 | Ragdoll.LAYER | Ragdoll.FRESH)
+	if is_instance_valid(by):
+		ray.exclude = [by.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit or _age > 5.0:
 		var at: Vector3 = hit.position if hit else global_position
 		_smoke.reparent(game)
 		_smoke.emitting = false
 		get_tree().create_timer(2.5).timeout.connect(_smoke.queue_free)
-		game.explode(at - dir * 0.1, hit.normal if hit and not hit.collider is PhysicalBone3D and not hit.collider is Npc else Vector3.UP)
+		if not Net.joined:              # the host says when it goes off
+			game.explode(at - dir * 0.1, hit.normal if hit and not hit.collider is PhysicalBone3D and not hit.collider is Npc else Vector3.UP, by.number if is_instance_valid(by) else 1)
 		queue_free()
 		return
 	global_position += step

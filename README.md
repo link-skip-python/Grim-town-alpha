@@ -28,6 +28,18 @@ You can also open the folder in the Godot 4.8 editor and press F5.
 | 1 / 2 / 3 | Gun / taser / rocket launcher |
 | E | Talk to somebody |
 | Esc | Pause, clean up the blood, settings |
+| T / H / G | With friends: chat / hands up / dance |
+
+## Play with friends
+
+Up to 4 players on the same Wi-Fi or network. Everybody needs the same version of the game.
+
+1. Everybody: **Play with friends**, type a name, pick a character and clothes.
+2. One person: **Host a game**, set the rules, **Open the lobby**. If Windows asks, allow Godot on private networks.
+3. The others: **Find a game** and click it in the list. If it is not there, type the address that the host sees in the lobby.
+4. The host presses **Start**. Nobody can join after that, and the game ends when the host leaves.
+
+It uses UDP ports 47624 and 47625.
 
 Gore, limbs, screams and volume can be changed or turned off in the settings.
 

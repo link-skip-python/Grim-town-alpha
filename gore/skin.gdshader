@@ -4,6 +4,7 @@ render_mode cull_disabled;
 // (CUSTOM0.xyz, written by tools/export_people.py), so that wounds stay put however the body moves.
 
 uniform sampler2D albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tint = vec3(1.0);             // with the vertex colours: skin that matches a borrowed head
 uniform bool cutout = false;               // hair
 uniform int wound_count = 0;
 uniform vec4 wound_a[16];                  // where a shot went in, and the size of the hole
@@ -42,6 +43,7 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(albedo, UV);
+	tex.rgb *= tint * COLOR.rgb;
 	if (cutout && tex.a < 0.4) {
 		discard;
 	}

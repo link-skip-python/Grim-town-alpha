@@ -18,12 +18,17 @@ var _page: Control
 var _orbit := Camera3D.new()
 var _angle := 0.0
 var _playing := false
+var _menu_open := false
+var _loads := 0
+var _lobby: Lobby
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_layer.layer = 10
 	add_child(_layer)
+	_lobby = Lobby.new(self)
+	add_child(_lobby)
 	_warning()
 
 
@@ -34,7 +39,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE and get_tree().paused:
+	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE and _menu_open:
 		get_viewport().set_input_as_handled()
 		_resume()
 
@@ -63,23 +68,43 @@ func _warning() -> void:
 
 
 func _load_game() -> void:
+	await load_town("Loading the town...")
+	_hold_player(true)
+	_circle()
+	_main_menu()
+
+
+func _circle() -> void:
+	if not _orbit.is_inside_tree():
+		add_child(_orbit)
+	_orbit.fov = 55
+	_orbit.make_current()
+
+
+## A new town, for playing alone or with others.
+func load_town(text: String) -> void:
+	_playing = false
+	_menu_open = false
+	get_tree().paused = false
 	var box := _new_page(Color(0.02, 0.015, 0.015), 900)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_label(box, "Loading the town...", 30, Color(0.8, 0.76, 0.74)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(box, text, 30, Color(0.8, 0.76, 0.74)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loads += 1
+	var which := _loads
+	if is_instance_valid(game):
+		game.queue_free()
+		game = null
 	for i in 3:
 		await get_tree().process_frame
+	if which != _loads:            # another town is on its way already
+		return
 	game = load("res://main.tscn").instantiate()
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	game.capture_mouse = false
 	add_child(game)
 	game.paused.connect(_pause)
-	while not game.ready_to_play:
+	while which == _loads and not game.ready_to_play:
 		await get_tree().process_frame
-	_hold_player(true)
-	add_child(_orbit)
-	_orbit.fov = 55
-	_orbit.make_current()
-	_main_menu()
 
 
 func _hold_player(held: bool) -> void:
@@ -94,6 +119,7 @@ func _main_menu() -> void:
 	_label(box, "18+   Extreme gore", 22, RED.lightened(0.25))
 	_space(box, 36)
 	_button(box, "Play", _play)
+	_button(box, "Play with friends", _lobby.open)
 	_button(box, "Settings", _settings.bind(_main_menu))
 	_button(box, "Quit", get_tree().quit)
 
@@ -107,16 +133,30 @@ func _play() -> void:
 
 
 func _pause() -> void:
-	get_tree().paused = true
+	_menu_open = true
+	if Net.online:
+		game.player.busy = true        # the others play on
+		game.player.aiming = false
+	else:
+		get_tree().paused = true
 	_pause_menu()
 
 
 func _pause_menu() -> void:
 	var box := _new_page(Color(0, 0, 0, 0.6), 460, true)
-	_label(box, "Paused", 60, Color.WHITE)
+	_label(box, "Menu" if Net.online else "Paused", 60, Color.WHITE)
 	_space(box, 24)
 	_button(box, "Keep playing", _resume)
 	_button(box, "Settings", _settings.bind(_pause_menu))
+	if Net.online:
+		if Net.hosting:
+			_button(box, "Clean town", func() -> void:
+				Net.fresh_town()
+				_resume())
+			_button(box, "End the game for everybody", Net.finish)
+		else:
+			_button(box, "Leave the game", _lobby.walk_away)
+		return
 	_button(box, "Clean up the blood", func() -> void:
 		Gore.here.clear()
 		for p: Npc in game.people:
@@ -127,6 +167,8 @@ func _pause_menu() -> void:
 
 
 func _resume() -> void:
+	_menu_open = false
+	game.player.busy = false
 	get_tree().paused = false
 	_close()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

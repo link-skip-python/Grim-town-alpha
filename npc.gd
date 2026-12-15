@@ -48,6 +48,11 @@ var _voice: AudioStreamPlayer3D
 var _pitch := 1.0
 var _twitch := 0.0             # seconds of cramps left
 var _quick := randfn(1.0, 0.08)        # some people are always a bit faster than others
+var _upright: Array[Transform3D] = []      # the last pose before going limp
+var _upright_at := 0
+var net_id := 0                # how the PCs call them when they talk about them
+var told_at := 0.0
+var _track := NetTrack.new()   # where the host says they are
 var _life := 0                 # counts newcomers, so that old timers leave them alone
 
 static var _voices := 0
@@ -73,12 +78,13 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	var job := String(info.name).get_slice("_", 0)
 	_lines = LINES.get(job, LINES[""])
 
-	var model: Node3D = load("res://people/%s.glb" % info.name).instantiate()
+	var clothes: String = info.get("clothes", info.name)
+	var model := Person.build(info.name, clothes)
 	model.rotation.y = PI        # the models face +Z, Godot's forward is -Z
 	add_child(model)
 	_anim = Person.prepare_animations(model)
 	add_child(body)
-	body.setup(model, info.name)
+	body.setup(model, info.name if clothes == info.name else info.name + "+" + clothes)
 	body.skeleton.add_child(_blend)
 	_blend.active = false
 	_pitch = randf_range(0.9, 1.12)
@@ -128,6 +134,9 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if Net.joined:
+		_follow(delta)
+		return
 	if state == State.DEAD:
 		return
 	_timer -= delta
@@ -167,9 +176,8 @@ func _physics_process(delta: float) -> void:
 		State.CHAT:
 			_chat(delta)
 		State.WAVE, State.GREET:
-			_face = game.player.global_position
+			_face = game.nearest_player(global_position)
 			if _timer < 0:
-				_label.visible = false
 				_stroll()
 	wish = _around(wish)
 	_agent.velocity = wish
@@ -182,8 +190,8 @@ func _around(wish: Vector3) -> Vector3:
 		return wish
 	const ROOM := 0.95
 	var speed := wish.length()
-	for other: Npc in game.people:
-		if other.body.doll == null or other.global_position.distance_squared_to(global_position) > 400.0:
+	for other: Npc in game.everyone():
+		if other == self or other.body.doll == null or other.global_position.distance_squared_to(global_position) > 400.0:
 			continue
 		var here := Vector2(global_position.x, global_position.z)
 		var line: Array[Vector2] = []
@@ -358,8 +366,7 @@ func greet() -> void:
 	state = State.GREET
 	_talking = true
 	_timer = 4.0
-	_label.text = "%s\n%s" % [person_name, _lines.pick_random()]
-	_label.visible = true
+	_show("_say", ["%s\n%s" % [person_name, _lines.pick_random()]])
 
 
 # -- gunfire -----------------------------------------------------------------------------------
@@ -394,7 +401,8 @@ func panic() -> void:
 		scream(0.35)
 	if partner:
 		end_chat()
-	_label.visible = false
+	if _label.visible:
+		_show("_say", [""])
 	_talking = false
 	_face = Vector3.ZERO
 	if state == State.COWER or (state != State.FLEE and randf() < 0.25):
@@ -410,7 +418,7 @@ func _run_away() -> void:
 	state = State.FLEE
 	_gait = "run"
 	_speed = info.run_speed * randf_range(1.0, 1.2)
-	var away: Vector3 = game.player.global_position
+	var away: Vector3 = game.nearest_player(global_position)
 	var best := global_position
 	for i in 6:     # of a few random places, the one farthest from the gun
 		var place: Vector3 = game.random_place()
@@ -421,12 +429,24 @@ func _run_away() -> void:
 	_stuck_pos = global_position
 
 
+## Something everybody has to see: here, and on the other PCs when this one is the host.
+func _show(what: StringName, args := []) -> void:
+	callv(what, args)
+	if Net.hosting:
+		Net.show_everybody(self, what, args)
+
+
 ## Let out a scream, with this chance. A few people at a time: more is only noise.
 func scream(chance := 1.0, shocked := false) -> void:
 	if randf() > chance or _voice.playing or (_voices >= 5 and chance < 1.0) or body.cut.has(0):
 		return
-	_voice.stream = load("res://sounds/%s.wav" % ("shock_" + info.sex.left(1) if shocked else "scream_%s%d" % [info.sex.left(1), randi() % 4]))
-	_voice.pitch_scale = _pitch * randf_range(0.95, 1.05)
+	_show("_shout", ["shock_" + info.sex.left(1) if shocked else "scream_%s%d" % [info.sex.left(1), randi() % 4], _pitch * randf_range(0.95, 1.05)])
+
+
+func _shout(file: String, pitch: float) -> void:
+	_quiet_now()
+	_voice.stream = load("res://sounds/%s.wav" % file)
+	_voice.pitch_scale = pitch
 	_voices += 1
 	_voice.play()
 
@@ -437,11 +457,35 @@ func _quiet() -> void:
 	_voices = maxi(0, _voices - 1)
 
 
-## A bullet went through, as found by body.trace().
-func shot(hit: Dictionary, dir: Vector3) -> void:
+func _quiet_now() -> void:
+	if _voice.playing:
+		_quiet()
+
+
+## Words above the head, for as long as it takes to read them.
+func _say(text: String) -> void:
+	_label.text = text
+	_label.visible = text != ""
+	if text != "":
+		met = true
+		await get_tree().create_timer(4.0, false, true).timeout
+		if _label.text == text:
+			_label.visible = false
+
+
+## A bullet went through, as found by body.trace(), fired by player number `by`.
+func shot(hit: Dictionary, dir: Vector3, by := Net.me) -> void:
+	_wound(hit, dir)
+	if Net.online:
+		Net.tell_shot(self, hit, dir)
+	if not Net.joined:
+		hurt(hit, dir, by)
+
+
+## What everybody sees of it.
+func _wound(hit: Dictionary, dir: Vector3) -> void:
 	var gore := Gore.here
-	var head: bool = hit.group == 0
-	if head:
+	if hit.group == 0:
 		body.pierce(hit, 0.013, 0.046 if Settings.brains else 0.02)
 		gore.spray(hit.to, dir, 1.5)
 		gore.spray(hit.from, -dir, 0.5, 1.2)
@@ -453,13 +497,20 @@ func shot(hit: Dictionary, dir: Vector3) -> void:
 		body.pierce(hit, 0.0125, 0.0215)
 		gore.spray(hit.to, dir, 0.8)
 		gore.spray(hit.from, -dir, 0.35, 1.0)
+		if state != State.DEAD:
+			body.splash(0.04)
 	gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
+
+
+## What it does to them. Only the host decides that.
+func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
+	var head: bool = hit.group == 0
 	if state == State.DEAD:
-		_push(hit.from, dir * 30.0)
+		if body.doll:
+			_push(hit.from, dir * 30.0)
 		return
 	health -= 100 if head else 50 if hit.group == -1 else 34
 	if health > 0:
-		body.splash(0.04)
 		if state == State.STUNNED:
 			return
 		_react(FEELS, func() -> void:
@@ -470,7 +521,10 @@ func shot(hit: Dictionary, dir: Vector3) -> void:
 			scream()
 			panic())
 		return
-	if not head:
+	Net.score(by, "kills")
+	if head:
+		Net.score(by, "headshots")
+	else:
 		_react(FEELS, scream.bind(0.6))
 	die(hit.from, dir * 55.0)
 
@@ -482,16 +536,15 @@ func die(at: Vector3, impulse: Vector3) -> void:
 		_push(at, impulse)
 	else:
 		_fall(at, impulse)
+	_show("_dead")
+	_come_back(_life)
+
+
+func _dead() -> void:
 	state = State.DEAD
 	if body.cut.has(0):
 		_quiet_now()
 	_puddle(_life)
-	_come_back(_life)
-
-
-func _quiet_now() -> void:
-	if _voice.playing:
-		_quiet()
 
 
 func _push(at: Vector3, impulse: Vector3) -> void:
@@ -506,14 +559,21 @@ func _push(at: Vector3, impulse: Vector3) -> void:
 func _fall(at: Vector3, impulse: Vector3) -> void:
 	if partner:
 		end_chat()
-	var speed := velocity
+	_talking = false
+	_show("_limp", [velocity, at, impulse])
+
+
+func _limp(speed: Vector3, at: Vector3, impulse: Vector3) -> void:
+	if body.doll:
+		return
 	velocity = Vector3.ZERO
 	_label.visible = false
-	_talking = false
 	_shape.set_deferred("disabled", true)
 	_agent.avoidance_enabled = false
 	_blend.active = false
 	_anim.pause()
+	_upright = body.pose()
+	_upright_at = Engine.get_physics_frames()
 	body.doll = Ragdoll.start(body.skeleton, speed, at, impulse)
 	get_tree().create_timer(0.6).timeout.connect(func() -> void:
 		if body.doll:
@@ -531,6 +591,9 @@ func _puddle(life: int) -> void:
 
 ## The electric kind of hit: down, cramping and screaming, but they get up again.
 func tase(at: Vector3, dir: Vector3) -> void:
+	if Net.joined:
+		Net.ask_tase(self, at, dir)
+		return
 	if state == State.DEAD:
 		return
 	if state != State.STUNNED:
@@ -538,19 +601,18 @@ func tase(at: Vector3, dir: Vector3) -> void:
 	state = State.STUNNED
 	_twitch = 3.6
 	_timer = randf_range(5.2, 7.0)
-	_quiet_now()
+	_show("_quiet_now")
 	_react(FEELS, func() -> void:          # the muscles cramp at once, the scream takes a moment
 		if state == State.STUNNED:
 			scream(1.0, true))
 
 
 ## An explosion at `center`: tears apart whoever is close and knocks over the others.
-func blast(center: Vector3) -> void:
+func blast(center: Vector3, by := Net.me) -> void:
 	var middle := middle_of()
 	var distance := maxf(0.0, middle.distance_to(center) - 0.25)
 	if distance > 9.0:
 		return
-	var now := body.pose()          # before going limp: the physics bodies need a moment to take the pose over
 	if body.doll == null:
 		_fall(center, Vector3.ZERO)
 	body.doll.blast(center, 15.0 if distance < 6.0 else 7.0)
@@ -561,37 +623,72 @@ func blast(center: Vector3) -> void:
 			_timer = randf_range(2.5, 4.5)
 			scream()
 		return
-	if distance < 4.5:
-		body.burn(0.75 / (1.0 + distance * 0.5))
-		body.splash(0.5 / (1.0 + distance * 0.35))
-	var away := (middle - center).normalized()
+	# what breaks is decided here, so that it is the same on every PC
+	var damage := {"center": center, "middle": middle, "distance": distance, "limbs": []}
 	if distance < 3.6:
-		Gore.here.spray(middle, (away + Vector3.UP * 0.5).normalized(), 2.4, 6.0)
-	if distance < 3.6 and randf() < 0.6:
-		body.open_head(center)
-	if Settings.limbs and distance < 3.6:
+		if randf() < 0.6:
+			damage.head = body.plan_head(center)
 		var chance := clampf(1.15 - distance * 0.27, 0.2, 1.0)
 		for pair: Array in [["neck"], ["upper_arm_L", "forearm_L"], ["upper_arm_R", "forearm_R"], ["thigh_L", "shin_L"], ["thigh_R", "shin_R"]]:
 			if randf() < chance * (0.5 if pair[0] == "neck" else 0.85):
-				lose_limb(pair.pick_random(), center, now)
+				damage.limbs.append(_plan_limb(pair.pick_random(), center))
 		if distance < 2.2 or randf() < 0.3:
-			body.open_torso(center)
-			Gore.here.chunks("meat", 12, middle, (away + Vector3.UP * 0.6).normalized(), 6.0, 0.7, 1.3)
-		Gore.here.sound("sounds/sever.mp3", middle, 3.0)
-	var was_dead := state == State.DEAD
-	die(middle, Vector3.ZERO)
-	if not was_dead:
+			damage.torso = body.plan_torso(center)
+	Net.score(by, "limbs", damage.limbs.filter(func(l: Array) -> bool: return not body.cut.has(Body.CUTS[l[0]][0])).size())
+	_show("_torn", [damage])
+	if state != State.DEAD:
+		Net.score(by, "kills")
+		die(middle, Vector3.ZERO)
 		for other: Npc in game.people:         # somebody saw that
 			if other != self and other.global_position.distance_to(middle) < 25.0:
 				other.witness()
 
 
-func lose_limb(bone: String, center: Vector3, now: Array[Transform3D]) -> void:
-	var at := now[body.skeleton.find_bone(bone)].origin
+## The pose to tear apart: just gone limp, the physics bodies need a moment to take it over.
+func _whole() -> Array[Transform3D]:
+	return _upright if _upright and Engine.get_physics_frames() - _upright_at < 3 else body.pose()
+
+
+## [bone, how it flies, how it spins, its number]
+func _plan_limb(bone: String, center: Vector3) -> Array:
+	var at := _whole()[body.skeleton.find_bone(bone)].origin
 	var away := (at - center).normalized()
-	var piece := body.sever(bone, (away + Vector3(randfn(0, 0.35), randf_range(0.35, 1.0), randfn(0, 0.35))).normalized() * randf_range(5.0, 11.0), now)
+	Net.last_piece += 1
+	return [bone, (away + Vector3(randfn(0, 0.35), randf_range(0.35, 1.0), randfn(0, 0.35))).normalized() * randf_range(5.0, 11.0),
+		Vector3(randfn(0, 7), randfn(0, 7), randfn(0, 7)), Net.last_piece]
+
+
+func _torn(damage: Dictionary) -> void:
+	var distance: float = damage.distance
+	var middle: Vector3 = damage.middle
+	var away := (middle - damage.center as Vector3).normalized()
+	if distance < 4.5:
+		body.burn(0.75 / (1.0 + distance * 0.5))
+		body.splash(0.5 / (1.0 + distance * 0.35))
+	if distance >= 3.6:
+		return
+	Gore.here.spray(middle, (away + Vector3.UP * 0.5).normalized(), 2.4, 6.0)
+	if damage.get("head"):
+		body.break_head(damage.head[0], damage.head[1])
+	if not Settings.limbs:
+		return
+	var now := _whole()
+	for limb: Array in damage.limbs:
+		_lose_limb(limb, damage.center, now)
+	if damage.has("torso"):
+		body.break_torso(damage.torso[0], damage.torso[1])
+		Gore.here.chunks("meat", 12, middle, (away + Vector3.UP * 0.6).normalized(), 6.0, 0.7, 1.3)
+	Gore.here.sound("sounds/sever.mp3", middle, 3.0)
+
+
+func _lose_limb(limb: Array, center: Vector3, now: Array[Transform3D]) -> void:
+	var at := now[body.skeleton.find_bone(limb[0])].origin
+	var away := (at - center).normalized()
+	var piece := body.sever(limb[0], limb[1], now)
 	if piece == null:
 		return
+	piece.angular_velocity = limb[2]
+	Net.know_piece(limb[3], piece)
 	Gore.here.add_piece(piece)
 	Gore.here.bleed(piece, at)
 	Gore.here.spray(at, away, 1.3, 5.0)
@@ -607,9 +704,6 @@ func _get_up() -> void:
 	var skeleton := body.skeleton
 	var pelvis := limp[skeleton.find_bone("pelvis")]
 	var clip := "getup_back" if pelvis.basis.z.y > 0.0 else "getup_front"
-	body.doll.physical_bones_stop_simulation()
-	body.doll.queue_free()
-	body.doll = null
 	# stand so that the clip starts where the hips are, with the head pointing the same way
 	var anim := _anim.get_animation(clip)
 	var path := String(_anim.get_node(_anim.root_node).get_path_to(skeleton)) + ":pelvis"
@@ -617,10 +711,19 @@ func _get_up() -> void:
 	var up: Vector3 = anim.rotation_track_interpolate(anim.find_track(path, Animation.TYPE_ROTATION_3D), 0.0) * Vector3.UP
 	var lies := limp[skeleton.find_bone("chest")].origin - pelvis.origin
 	var turn := atan2(lies.x, lies.z) - atan2(up.x, up.z)
-	rotation = Vector3(0, turn - PI, 0)
 	var place := pelvis.origin - Basis(Vector3.UP, turn) * hips
 	place.y = game.ground_height(place)
+	_show("_rise", [clip, place, turn - PI])
+	scream(0.3)
+
+
+func _rise(clip: String, place: Vector3, yaw: float) -> void:
+	var limp := body.pose()
+	var skeleton := body.skeleton
+	_drop_doll()
+	rotation = Vector3(0, yaw, 0)
 	global_position = place
+	_track.clear()
 	reset_physics_interpolation()
 	skeleton.force_update_transform()
 	var pose: Array[Transform3D] = []
@@ -632,17 +735,14 @@ func _get_up() -> void:
 	_anim.play(clip, 0.0)
 	_anim.seek(0.0, true)
 	state = State.GETUP
-	_timer = anim.length / 1.15 - 0.15
-	scream(0.3)
+	_timer = _anim.get_animation(clip).length / 1.15 - 0.15
 
 
 ## After a while a newcomer takes their place, somewhere out of the way, when nobody is looking.
 func _come_back(life: int) -> void:
 	await get_tree().create_timer(40.0).timeout
 	while life == _life and state == State.DEAD:
-		var camera := get_viewport().get_camera_3d()
-		var at := middle_of()
-		if at.distance_to(camera.global_position) > 14.0 and not camera.is_position_in_frustum(at):
+		if not game.seen(middle_of()):
 			break
 		await get_tree().create_timer(1.0).timeout
 	if life == _life and state == State.DEAD:
@@ -650,18 +750,54 @@ func _come_back(life: int) -> void:
 
 
 func renew() -> void:
+	health = 100
+	_show("_anew", [game.random_place()])
+	_stroll()
+
+
+func _anew(place: Vector3) -> void:
 	_life += 1
+	_drop_doll()
+	body.heal()
+	_quiet_now()
+	_anim.speed_scale = 1.0
+	_anim.play("idle")
+	met = false
+	state = State.IDLE
+	global_position = place
+	_track.clear()
+	reset_physics_interpolation()
+	_shape.set_deferred("disabled", false)
+	_agent.avoidance_enabled = true
+
+
+func _drop_doll() -> void:
 	if body.doll:
 		body.doll.physical_bones_stop_simulation()
 		body.doll.queue_free()
 		body.doll = null
-	body.heal()
-	_anim.play("idle")
-	health = 100
-	met = false
-	_run_away()
-	global_position = _agent.target_position
-	reset_physics_interpolation()
-	_shape.set_deferred("disabled", false)
-	_agent.avoidance_enabled = true
-	_stroll()
+
+
+# -- on the PC of somebody who joined --------------------------------------------------------------
+
+## Do as the host says.
+func _follow(delta: float) -> void:
+	if body.doll:
+		body.doll.follow(body.skeleton)
+		return
+	if state == State.GETUP:
+		_timer -= delta
+		if _timer < 0.0:
+			_shape.disabled = false
+			_anim.speed_scale = 1.0
+			state = State.IDLE
+		return
+	if not _track.at(Net.now() - NetTrack.BEHIND):
+		return
+	global_position = _track.place
+	rotation.y = _track.yaw
+	var now: Dictionary = _track.data
+	state = now.state
+	_anim.speed_scale = now.speed
+	if _anim.assigned_animation != now.anim:
+		_anim.play(now.anim, 0.15 if state in [State.FLEE, State.COWER] else 0.3)

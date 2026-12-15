@@ -32,7 +32,7 @@ var ammo := [12, 1, 1]
 var reloading := 0.0
 
 var _rigs: Array[Node3D] = []   # what is in view for each weapon, in camera space
-var _pistol := Node3D.new()
+var _pistol: Node3D
 var _slide: Node3D
 var _slide_rest: Vector3
 var _warhead: Array[Node3D] = []
@@ -48,10 +48,40 @@ var _next := PISTOL
 var _flash: MeshInstance3D
 var _light: OmniLight3D
 var _sounds := {}
-var _wires := MeshInstance3D.new()
+var _wires := wire_node()
 var _wire_time := 0.0
 var _wire_target: Npc
 var _wire_end := Vector3.ZERO
+
+
+## The pistol, on its own: barrel +X, up +Y.
+static func _make_pistol() -> Node3D:
+	var pistol := Node3D.new()
+	var parts: Node3D = load("res://weapon/pistol.glb").instantiate()
+	for part: String in ["pistol_a", "slide_a", "hammer_a", "trigger_a", "magazine_loaded"]:
+		var node: Node3D = parts.find_child("service_pistol_" + part, true, false)
+		node.owner = null
+		node.get_parent().remove_child(node)
+		pistol.add_child(node)
+		if part == "magazine_loaded":
+			node.position = Vector3.ZERO        # the file shows it beside the gun
+	parts.free()
+	return pistol
+
+
+## A weapon to put in somebody else's hands.
+static func model_of(which: int) -> Node3D:
+	var gun := Node3D.new()
+	var model: Node3D = _make_pistol() if which == PISTOL else load("res://weapon/%s.glb" % ("taser" if which == TASER else "rpg")).instantiate()
+	gun.add_child(model)
+	if which == RPG:
+		model.scale = Vector3.ONE * RPG_SCALE
+	for m: MeshInstance3D in gun.find_children("*", "MeshInstance3D", true, false):
+		for s in m.mesh.get_surface_count():        # the one in front of your eyes is drawn over everything
+			var mat := m.mesh.surface_get_material(s).duplicate() as BaseMaterial3D
+			mat.use_z_clip_scale = false
+			m.set_surface_override_material(s, mat)
+	return gun
 
 
 func setup(p_player: Player) -> void:
@@ -66,20 +96,10 @@ func setup(p_player: Player) -> void:
 		rig.add_child(arms)
 		if i == RPG:            # the other hand is on the rear grip, behind your face
 			arms.find_child("ArmL", true, false).queue_free()
+	_pistol = _make_pistol()
 	_rigs[PISTOL].add_child(_pistol)
-
-	var parts: Node3D = load("res://weapon/pistol.glb").instantiate()
-	for part: String in ["pistol_a", "slide_a", "hammer_a", "trigger_a", "magazine_loaded"]:
-		var node: Node3D = parts.find_child("service_pistol_" + part, true, false)
-		node.owner = null
-		node.get_parent().remove_child(node)
-		_pistol.add_child(node)
-		if part == "magazine_loaded":
-			node.position = Vector3.ZERO        # the file shows it beside the gun
-		elif part == "slide_a":
-			_slide = node
-			_slide_rest = node.position
-	parts.free()
+	_slide = _pistol.find_child("service_pistol_slide_a", true, false)
+	_slide_rest = _slide.position
 
 	var place: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://weapon/gun.json"))
 	var barrel := _vector(place.barrel).normalized()
@@ -111,14 +131,6 @@ func setup(p_player: Player) -> void:
 				mat.use_z_clip_scale = true         # never pokes into walls
 				mat.z_clip_scale = 0.25
 
-	_wires.top_level = true
-	_wires.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_wires.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var copper := StandardMaterial3D.new()
-	copper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	copper.vertex_color_use_as_albedo = true
-	copper.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_wires.material_override = copper
 	add_child(_wires)
 
 	_light = OmniLight3D.new()
@@ -168,12 +180,17 @@ func aim_amount() -> float:
 
 
 func select(which: int) -> void:
-	if which == _next:
+	if which == _next or not allowed(which):
 		return
 	_next = which
 	reloading = 0.0
 	_switch = maxf(_switch, SWITCH_TIME if _switch <= 0.0 else SWITCH_TIME - _switch)
 	_drop_wires()
+
+
+## The host of a game with others chooses the weapons.
+func allowed(which: int) -> bool:
+	return not Net.online or Net.rules.weapons[which]
 
 
 func reload() -> void:
@@ -184,7 +201,7 @@ func reload() -> void:
 
 
 func shoot() -> void:
-	if _wait > 0 or reloading > 0 or _switch > 0:
+	if _wait > 0 or reloading > 0 or _switch > 0 or not allowed(current):
 		return
 	if ammo[current] == 0:
 		reload()
@@ -212,14 +229,23 @@ func _shoot_pistol(from: Vector3, dir: Vector3) -> void:
 	var wall := _wall(from, dir, RANGE)
 	var reach: float = from.distance_to(wall.position) if wall else RANGE
 	var hurt := _people_along(from, dir, reach)
+	var stain := 0.0
 	for pair: Array in hurt:                # goes right through, and on to whatever is behind
 		for hit: Dictionary in pair[1]:
 			pair[0].shot(hit, dir)
 	if wall:
 		_impact(wall.position, wall.normal)
 		if hurt and reach - hurt[-1][1][-1].last < 6.0:
-			Gore.here.stain(wall.position, wall.normal, randf_range(0.3, 0.6))
+			stain = randf_range(0.3, 0.6)
+			Gore.here.stain(wall.position, wall.normal, stain)
+	_tell(from, from + dir * reach, wall.normal if wall else Vector3.ZERO, stain)
 	player.recoil(lerpf(0.022, 0.014, _aim))
+
+
+## Let the other PCs see and hear it.
+func _tell(from: Vector3, end: Vector3, normal := Vector3.ZERO, stain := 0.0, target := -1) -> void:
+	if Net.online:
+		Net.tell_fired({"weapon": current, "from": from, "end": end, "normal": normal, "stain": stain, "target": target})
 
 
 func _wall(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
@@ -238,7 +264,7 @@ func _people_along(from: Vector3, dir: Vector3, reach: float) -> Array:
 func _exactly_along(from: Vector3, dir: Vector3, reach: float, off: float) -> Array:
 	var out := []
 	var side := dir.cross(Vector3.UP).normalized()
-	for p: Npc in player.game.people:
+	for p: Npc in player.game.targets():
 		var to := p.middle_of() - from
 		var along := to.dot(dir)
 		if along < -1.0 or along > reach + 1.5 or (to - dir * along).length() > 1.4:
@@ -268,6 +294,7 @@ func _shoot_taser(from: Vector3, dir: Vector3) -> void:
 		_wire_target.tase(_wire_end, dir)
 	else:
 		get_tree().create_timer(0.35).timeout.connect(_sounds.taser.stop)
+	_tell(from, _wire_end, Vector3.ZERO, 0.0, _wire_target.net_id if _wire_target else -1)
 	player.recoil(0.006)
 
 
@@ -279,14 +306,33 @@ func _drop_wires() -> void:
 
 func _draw_wires() -> void:
 	var cam := player.camera
-	if _wire_target and _wire_target.body.doll:
+	if is_instance_valid(_wire_target) and _wire_target.body.doll:
 		var chest: Node3D = _wire_target.body.doll.get_node("chest")
 		_wire_end = _wire_end.lerp(chest.get_global_transform_interpolated().origin, 0.25)
 	var start: Vector3 = _rigs[TASER].global_transform * _muzzles[TASER]
+	_wires.mesh = wires(start, _wire_end, cam)
+	_wires.global_transform = Transform3D.IDENTITY
+
+
+static func wire_node() -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.top_level = true
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var copper := StandardMaterial3D.new()
+	copper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	copper.vertex_color_use_as_albedo = true
+	copper.cull_mode = BaseMaterial3D.CULL_DISABLED
+	node.material_override = copper
+	return node
+
+
+## The two wires of a taser, as seen by `cam`.
+static func wires(start: Vector3, to: Vector3, cam: Camera3D) -> ImmediateMesh:
 	var draw := ImmediateMesh.new()
 	for side: float in [-1.0, 1.0]:
 		draw.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		var end := _wire_end + cam.global_basis.x * 0.05 * side + Vector3.UP * 0.04 * side
+		var end := to + cam.global_basis.x * 0.05 * side + Vector3.UP * 0.04 * side
 		for i in 25:
 			var t := i / 24.0
 			var at := (start + cam.global_basis.y * 0.006 * side).lerp(end, t)
@@ -298,12 +344,26 @@ func _draw_wires() -> void:
 			draw.surface_set_color(Color(0.35, 0.2, 0.1))
 			draw.surface_add_vertex(at - cam.global_basis.y * wide)
 		draw.surface_end()
-	_wires.global_transform = Transform3D.IDENTITY
-	_wires.mesh = draw
+	return draw
 
 
 func _shoot_rocket(from: Vector3, dir: Vector3) -> void:
 	_sounds.rocket.play()
+	var model := warhead()
+	_warhead[0].visible = false
+	var muzzle: Vector3 = _rigs[RPG].global_transform * _muzzles[RPG]
+	var wall := _wall(from, dir, RANGE)
+	var target: Vector3 = wall.position if wall else from + dir * RANGE
+	if from.distance_to(target) < 2.5:      # too close for the rocket to line up with the crosshair
+		muzzle = from + dir * 0.2
+		target = from + dir * 10.0
+	Rocket.new().launch(player.game, model, muzzle, (target - muzzle).normalized(), player.friend)
+	_tell(muzzle, target)
+	player.recoil(0.05)
+
+
+## What flies out of the launcher.
+func warhead() -> Node3D:
 	var model := Node3D.new()
 	var shape: MeshInstance3D = _warhead[0].find_children("*", "MeshInstance3D", true, false)[0]
 	var copy := MeshInstance3D.new()
@@ -315,15 +375,7 @@ func _shoot_rocket(from: Vector3, dir: Vector3) -> void:
 	var turn := Transform3D(Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT).scaled(Vector3.ONE * RPG_SCALE), Vector3(0, 0, 0.65))
 	copy.transform = turn * rpg.global_transform.affine_inverse() * shape.global_transform
 	model.add_child(copy)
-	_warhead[0].visible = false
-	var muzzle: Vector3 = _rigs[RPG].global_transform * _muzzles[RPG]
-	var wall := _wall(from, dir, RANGE)
-	var target: Vector3 = wall.position if wall else from + dir * RANGE
-	if from.distance_to(target) < 2.5:      # too close for the rocket to line up with the crosshair
-		muzzle = from + dir * 0.2
-		target = from + dir * 10.0
-	Rocket.new().launch(player.game, model, muzzle, (target - muzzle).normalized())
-	player.recoil(0.05)
+	return model
 
 
 ## A puff of dust, a sound, and a hole where a wall or the ground was hit.

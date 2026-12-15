@@ -12,6 +12,8 @@ const PRESETS := {        # blood, wounds, brains, limbs
 	Level.FULL: [true, true, true, true],
 }
 
+const KEYS := ["blood", "wounds", "brains", "limbs", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
+
 var blood := true         # sprays, stains and puddles
 var wounds := true        # bullet holes that you can see through
 var brains := true        # headshots
@@ -20,6 +22,9 @@ var volume := 0.8
 var screams := 0.8
 var mouse := 1.0
 var fullscreen := false
+var player_name := ""     # in games with others
+var head := "Male_Adult_05"
+var clothes := "Male_Adult_05"
 
 
 func _ready() -> void:
@@ -29,7 +34,7 @@ func _ready() -> void:
 	AudioServer.set_bus_name(bus, "Screams")
 	var file := ConfigFile.new()
 	if file.load(FILE) == OK:
-		for key: String in ["blood", "wounds", "brains", "limbs", "volume", "screams", "mouse", "fullscreen"]:
+		for key: String in KEYS:
 			set(key, file.get_value("settings", key, get(key)))
 	apply()
 
@@ -60,6 +65,6 @@ func apply() -> void:
 
 func save() -> void:
 	var file := ConfigFile.new()
-	for key: String in ["blood", "wounds", "brains", "limbs", "volume", "screams", "mouse", "fullscreen"]:
+	for key: String in KEYS:
 		file.set_value("settings", key, get(key))
 	file.save(FILE)

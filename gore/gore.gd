@@ -315,12 +315,9 @@ func bleed(piece: RigidBody3D, at: Vector3) -> void:
 	p.mesh = drop
 	piece.add_child(p)
 	p.global_position = at
-	get_tree().create_timer(1.6).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.emitting = false)
-	get_tree().create_timer(3.0).timeout.connect(func() -> void:
-		if is_instance_valid(piece):
-			pool(piece.global_position, randf_range(0.35, 0.7)))
+	var later := piece.create_tween()         # goes when the piece goes
+	later.tween_callback(p.set_emitting.bind(false)).set_delay(1.6)
+	later.tween_callback(func() -> void: pool(piece.global_position, randf_range(0.35, 0.7))).set_delay(1.4)
 
 
 # -- particles ----------------------------------------------------------------------------------------------

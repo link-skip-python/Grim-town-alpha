@@ -9,6 +9,8 @@ const SUN := Vector3(-0.374, 0.745, 0.552)    # where the sun is in textures/sky
 var town: Town
 var player: Player
 var people: Array[Npc] = []
+var friends := {}              # in a game with others: number -> Friend, my own body too
+var chat: Chat
 var ready_to_play := false
 var capture_mouse := true      # off while the main menu is in front
 
@@ -18,6 +20,9 @@ var _counter: Label
 var _hint: Label
 var _ammo: Label
 var _dot: ColorRect
+var _red: ColorRect
+var _state: Label
+var _helping := 0.0
 var _tick := 2.0
 
 
@@ -29,11 +34,13 @@ func _ready() -> void:
 	add_child(Gore.new())
 	_hud()
 
-	var infos: Array = JSON.parse_string(FileAccess.get_file_as_string("res://people/people.json"))
+	var infos := Person.infos()
 	player = Player.new()
-	player.position = Vector3(0, Town.CURB, 12)
+	player.position = start_place(Net.players[Net.me].seat) if Net.online else Vector3(0, Town.CURB, 12)
 	add_child(player)
-	player.setup(self, infos.filter(func(i: Dictionary) -> bool: return i.name == PLAYER_MODEL)[0])
+	player.setup(self, Person.info_of(PLAYER_MODEL))
+	if Net.online:
+		_bring_friends()
 
 	player.weapon.fired.connect(_on_shot)
 
@@ -41,20 +48,142 @@ func _ready() -> void:
 	var map := get_world_3d().navigation_map
 	while NavigationServer3D.map_get_iteration_id(map) == 0 or not town.ready_to_walk():
 		await get_tree().physics_frame
-	var names := {"female": Npc.NAMES.female.duplicate(), "male": Npc.NAMES.male.duplicate()}
-	for info: Dictionary in infos:
-		if info.name == PLAYER_MODEL:
-			continue
+	var cast := Net.cast
+	if not Net.online:
+		var names := {"female": Npc.NAMES.female.duplicate(), "male": Npc.NAMES.male.duplicate()}
+		cast = []
+		for info: Dictionary in infos:
+			if info.name != PLAYER_MODEL:
+				cast.append([info.name, names[info.sex].pop_back()])
+	for who: Array in cast:
 		var npc := Npc.new()
+		npc.net_id = people.size()
 		npc.position = town.random_place()
 		npc.rotation.y = randf() * TAU
 		add_child(npc)
-		npc.setup(self, info, names[info.sex].pop_back())
+		npc.setup(self, Person.info_of(who[0]), who[1])
 		people.append(npc)
 	await Gore.here.warm_up(player.camera, people[0])
 	ready_to_play = true
 	if capture_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## The bodies of the players.
+func _bring_friends() -> void:
+	for id: int in Net.players:
+		var friend := Friend.new()
+		friend.position = start_place(Net.players[id].seat)
+		add_child(friend)
+		friend.join_in(self, id, Net.players[id])
+		friends[id] = friend
+	player.friend = friends[Net.me]
+	for which in 3:
+		if not player.weapon.allowed(player.weapon.current):
+			player.weapon.select(which)
+	chat = Chat.new()
+	chat.player = player
+	hud.add_child(chat)
+
+
+func start_place(seat: int) -> Vector3:
+	return Vector3(seat * 1.6 - 2.4, Town.CURB, 12)
+
+
+## Of a few random places, the one farthest from the other players.
+func far_place() -> Vector3:
+	var best := Vector3.ZERO
+	var best_distance := -1.0
+	for i in 8:
+		var place := random_place()
+		var distance := INF
+		for friend: Friend in friends.values():
+			distance = minf(distance, friend.middle_of().distance_to(place))
+		if distance > best_distance:
+			best = place
+			best_distance = distance
+	return best
+
+
+func by_id(id: int) -> Npc:
+	if id >= 0 and id < people.size():
+		return people[id]
+	for friend: Friend in friends.values():
+		if friend.net_id == id:
+			return friend
+	return null
+
+
+## Townspeople and players.
+func everyone() -> Array[Npc]:
+	if friends.is_empty():
+		return people
+	var out := people.duplicate()
+	for friend: Friend in friends.values():
+		out.append(friend)
+	return out
+
+
+## Whoever my shots can hit.
+func targets() -> Array[Npc]:
+	if friends.is_empty() or not Net.rules.friendly_fire:
+		return people
+	return everyone().filter(func(p: Npc) -> bool: return not p is Friend or not (p as Friend).mine)
+
+
+func nearest_player(to: Vector3) -> Vector3:
+	var best := player.global_position
+	for friend: Friend in friends.values():
+		if friend.global_position.distance_to(to) < best.distance_to(to):
+			best = friend.global_position
+	return best
+
+
+## Is a place close to a player or in front of their eyes?
+func seen(at: Vector3) -> bool:
+	if friends.is_empty():
+		var camera := get_viewport().get_camera_3d()
+		return at.distance_to(camera.global_position) < 14.0 or camera.is_position_in_frustum(at)
+	return friends.values().any(func(f: Friend) -> bool:
+		var to := at - f.global_position
+		return to.length() < 14.0 or to.normalized().dot(Vector3(-sin(f.yaw), 0, -cos(f.yaw))) > 0.4)
+
+
+## I got hit.
+func ouch() -> void:
+	_red.color.a = 0.35
+	player.shake(0.02)
+
+
+## A friend who lies dead within reach, if I can help them up.
+func _fallen() -> Friend:
+	if not Net.online or Net.rules.death != "revive" or player.is_down():
+		return null
+	for friend: Friend in friends.values():
+		if not friend.mine and friend.state == Npc.State.DEAD and friend.middle_of().distance_to(player.global_position) < 2.2:
+			return friend
+	return null
+
+
+func _hud_together(delta: float) -> void:
+	_red.color.a = move_toward(_red.color.a, 0.0, delta * 0.6)
+	var me := player.friend
+	_state.text = ""
+	if me.state == Npc.State.DEAD:
+		_state.text = {"respawn": "You died. You come back in a moment.", "revive": "You are down. A friend can help you up.\nClick to watch the others",
+			"watch": "You died.\nClick to watch the others"}[Net.rules.death]
+	elif me.health < 100:
+		_state.text = "Health %d" % me.health
+	var fallen := _fallen()
+	if fallen:
+		var holding := Input.is_physical_key_pressed(KEY_E) and not player.busy
+		_helping = _helping + delta if holding else 0.0
+		_hint.text = "Hold E   Help %s up" % fallen.person_name + ("   %d%%" % int(_helping / 3.0 * 100.0) if holding else "")
+		if _helping > 3.0:
+			_helping = 0.0
+			Net.revive(fallen)
+	else:
+		_helping = 0.0
 
 
 func _process(delta: float) -> void:
@@ -63,12 +192,14 @@ func _process(delta: float) -> void:
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.size()]
 	_ammo.text = Weapon.NAMES[player.weapon.current] + "   " + ("Reloading" if player.weapon.reloading > 0 else "%d / %d" % [player.weapon.ammo[player.weapon.current], Weapon.MAGAZINE[player.weapon.current]])
 	_dot.visible = player.weapon.aim_amount() < 0.5 or player.weapon.current == Weapon.RPG
+	if friends.has(Net.me) and Net.online:
+		_hud_together(delta)
 	_tick -= delta
-	if _tick < 0:
+	if _tick < 0 and not Net.joined:
 		_tick = 1.5
 		_start_a_chat()
 		for p in people:
-			if p.global_position.distance_to(player.global_position) < 4.0:
+			if p.global_position.distance_to(nearest_player(p.global_position)) < 4.0:
 				p.player_near()
 
 
@@ -82,11 +213,13 @@ func random_place() -> Vector3:
 
 func greet_nearest() -> void:
 	var near := _nearest()
-	if near:
-		near.greet()
+	if near and not _fallen() and not player.is_down():
+		Net.greet(near)
 
 
 func _on_shot(from: Vector3, loudness: float) -> void:
+	if Net.joined:
+		return
 	for p in people:
 		if p.global_position.distance_to(from) < loudness:
 			p.hear(from)
@@ -98,15 +231,23 @@ func pause() -> void:
 
 
 ## A rocket went off.
-func explode(at: Vector3, normal: Vector3) -> void:
+func explode(at: Vector3, normal: Vector3, by := 1) -> void:
+	if Net.hosting:
+		Net.tell_boom(at, normal)
+	for p in everyone():
+		if not p is Friend or Net.rules.friendly_fire:
+			p.blast(at, by)
+	boom(at, normal)
+	_on_shot(at, 80.0)
+
+
+## What it looks and sounds like.
+func boom(at: Vector3, normal: Vector3) -> void:
 	Gore.here.explosion(at, normal)
-	for p in people:
-		p.blast(at)
 	for piece: Node in Gore.here.get_children():       # what is already lying around
 		if piece is RigidBody3D and piece.global_position.distance_to(at) < 6.0:
 			piece.apply_central_impulse(((piece.global_position - at).normalized() + Vector3.UP * 0.6) * piece.mass * 7.0)
 	player.shake(0.09 / (1.0 + player.global_position.distance_to(at) * 0.12))
-	_on_shot(at, 80.0)
 	await get_tree().create_timer(Npc.SEES, false, true).timeout
 	Gore.here.sound("sounds/crowd.mp3", at, -4.0, 1.0, &"Screams")
 
@@ -200,9 +341,18 @@ func _hud() -> void:
 	_hint = _text(layer, Control.PRESET_CENTER_BOTTOM, 28)
 	_hint.position.y -= 60
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
-	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol   2 taser   3 RPG   R reload   E say hi   Esc menu"
+	var together := "T chat   H hands up   G dance   " if Net.online else ""
+	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol   2 taser   3 RPG   R reload   E say hi   " + together + "Esc menu"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
+	_red = ColorRect.new()
+	_red.color = Color(0.6, 0.0, 0.0, 0.0)
+	_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_red)
+	_red.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_state = _text(layer, Control.PRESET_CENTER_BOTTOM, 30)
+	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_state.position.y -= 110
 	_dot = ColorRect.new()
 	_dot.color = Color(1, 1, 1, 0.85)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE

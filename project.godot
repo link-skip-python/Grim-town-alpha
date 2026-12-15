@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 [autoload]
 
 Settings="*res://settings.gd"
+Net="*res://net/net.gd"
 
 [display]
 

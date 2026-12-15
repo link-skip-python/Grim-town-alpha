@@ -3,7 +3,7 @@
 What comes next, from 150 questions answered on 15 December 2026. Work in big chunks, in this order.
 Push to the private GitHub repo after each finished part. 60 fps comes before looks.
 
-## 1. LAN multiplayer
+## 1. LAN multiplayer (done, except night, police and new weapons: they come with their own parts)
 - Up to 4 players; one hosts, the others find the game in a list. Optional password. Joining only at the start, from a lobby.
 - Free play together, and together against the police. The game ends when the host leaves.
 - The host sets: day or night, police, allowed weapons, number of people, whether players can hurt each other, what happens when a player dies.
