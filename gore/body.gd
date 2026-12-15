@@ -1,0 +1,691 @@
+class_name Body
+extends Node
+## The flesh of one person: finds exactly where a shot goes in and comes out, keeps the holes,
+## shows what is inside, and lets limbs come off. Places are kept on the body at rest (see skin.gdshader).
+
+const MAX_WOUNDS := 16
+const GROUPS := {"pelvis": -1, "spine": -1, "chest": -1, "neck": 0, "head": 0,
+	"upper_arm_L": 1, "forearm_L": 1, "hand_L": 1, "upper_arm_R": 2, "forearm_R": 2, "hand_R": 2,
+	"thigh_L": 3, "shin_L": 3, "foot_L": 3, "thigh_R": 4, "shin_R": 4, "foot_R": 4}
+## bone that breaks: [limb, the bone it leads to, how far along, the thickness of its stump bone]
+const CUTS := {
+	"neck": [0, "head", 0.55, 1.25],
+	"upper_arm_L": [1, "forearm_L", 0.5, 0.95], "forearm_L": [1, "hand_L", 0.45, 0.75],
+	"upper_arm_R": [2, "forearm_R", 0.5, 0.95], "forearm_R": [2, "hand_R", 0.45, 0.75],
+	"thigh_L": [3, "shin_L", 0.48, 1.35], "shin_L": [3, "foot_L", 0.4, 1.1],
+	"thigh_R": [4, "shin_R", 0.48, 1.35], "shin_R": [4, "foot_R", 0.4, 1.1],
+}
+const CUSTOM_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT \
+	| Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+
+static var _shapes := {}          # avatar name -> {surfaces, hit, rest}
+static var _hair_shader: Shader
+static var _inside := {}          # "insides_m" ... -> {part: Mesh}
+
+var skeleton: Skeleton3D
+var mesh: MeshInstance3D
+var avatar: String
+var doll: Ragdoll                 # set while the body is limp
+var cut := {}                     # limb -> bone that broke
+
+var _wound_a := PackedVector4Array()
+var _wound_b := PackedVector4Array()
+var _flow := PackedVector4Array()       # down (at rest), seconds of bleeding
+var _wound_bone: Array[int] = []
+var _since := 0.0
+var _planes := PackedVector4Array()
+var _blood := 0.0
+var _soot := 0.0
+var _extra: Array[Node] = []      # everything added to the body
+var _organs: Array[ShaderMaterial] = []
+var _head_inside: Node3D
+var _torso_open := false
+
+
+func setup(body: Node3D, p_avatar: String) -> void:
+	avatar = p_avatar
+	skeleton = body.find_children("*", "Skeleton3D", true, false)[0]
+	mesh = skeleton.find_children("*", "MeshInstance3D", true, false)[0]
+	mesh.layers = 2                 # blood on the ground does not stick to people
+	_reset()
+	_shape()
+
+
+func _reset() -> void:
+	_wound_a.clear()
+	_wound_b.clear()
+	_flow.clear()
+	_wound_bone.clear()
+	_planes.clear()
+	for i in 5:
+		_planes.append(Vector4(0, 0, 0, 1000))
+
+
+## As good as new.
+func heal() -> void:
+	for node in _extra:
+		if is_instance_valid(node):
+			node.queue_free()
+	_extra.clear()
+	_organs.clear()
+	_head_inside = null
+	_torso_open = false
+	_blood = 0.0
+	_soot = 0.0
+	cut.clear()
+	_reset()
+	for s in mesh.mesh.get_surface_count():
+		mesh.set_surface_override_material(s, null)
+
+
+# -- the shape of the body --------------------------------------------------------------------------
+
+func _shape() -> Dictionary:
+	if not _shapes.has(avatar):
+		var surfaces := []
+		var hit: Array[PackedVector3Array] = []
+		hit.resize(skeleton.get_bone_count())
+		var bone_of := PackedInt32Array()
+		for i in mesh.skin.get_bind_count():
+			var bone := mesh.skin.get_bind_bone(i)
+			bone_of.append(bone if bone >= 0 else skeleton.find_bone(mesh.skin.get_bind_name(i)))
+		for s in mesh.mesh.get_surface_count():
+			var a := mesh.mesh.surface_get_arrays(s)
+			var slots: PackedInt32Array = a[Mesh.ARRAY_BONES]       # the skin numbers bones its own way
+			for i in slots.size():
+				slots[i] = bone_of[slots[i]]
+			a[Mesh.ARRAY_BONES] = slots
+			var material := mesh.mesh.surface_get_material(s) as BaseMaterial3D
+			var hair := material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+			surfaces.append({"arrays": a, "hair": hair, "material": material})
+			if hair:
+				continue
+			var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+			for i in range(0, index.size(), 3):
+				var v := index[i] * 4
+				var best := v
+				for k in range(v + 1, v + 4):
+					if weights[k] > weights[best]:
+						best = k
+				var list := hit[bones[best]]
+				list.append(verts[index[i]])
+				list.append(verts[index[i + 1]])
+				list.append(verts[index[i + 2]])
+				hit[bones[best]] = list
+		var meshes: Array[TriangleMesh] = []
+		for faces in hit:
+			var t := TriangleMesh.new()
+			if not faces.is_empty():
+				t.create_from_faces(faces)
+			meshes.append(null if faces.is_empty() else t)
+		_shapes[avatar] = {"surfaces": surfaces, "hit": meshes}
+	return _shapes[avatar]
+
+
+func rest_of(bone: String) -> Vector3:
+	return skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin
+
+
+## Where every bone is in the world right now.
+func pose() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	var place := skeleton.get_global_transform_interpolated()      # where they are drawn, not where physics has got to
+	for b in skeleton.get_bone_count():
+		var parent := skeleton.get_bone_parent(b)
+		var part: PhysicalBone3D = doll.get_node_or_null(NodePath(skeleton.get_bone_name(b))) if doll else null
+		if part:
+			out.append((part.global_transform * part.body_offset.affine_inverse()).orthonormalized())
+			if parent >= 0:         # the physics joints give a little; bones do not
+				out[b].origin = out[parent] * skeleton.get_bone_rest(b).origin
+		elif doll and parent >= 0:
+			out.append(out[parent] * skeleton.get_bone_rest(b))
+		else:
+			out.append(place * skeleton.get_bone_global_pose(b))
+	return out
+
+
+## Every part of the body the ray goes through, nearest first. Each is a dictionary:
+## distance, group (limb or -1 for the torso), bone_in, bone_out, a, b (at rest), from, to (in the world)
+func trace(from: Vector3, dir: Vector3, reach: float) -> Array:
+	var found := {}
+	var now := pose()
+	var shape := _shape()
+	for b in skeleton.get_bone_count():
+		var tri: TriangleMesh = shape.hit[b]
+		if tri == null:
+			continue
+		var to_rest := skeleton.get_bone_global_rest(b) * now[b].affine_inverse()
+		var start := to_rest * from
+		var d := to_rest.basis * dir
+		var gone := 0.0
+		for i in 12:
+			var hit := tri.intersect_ray(start + d * gone, d)
+			if hit.is_empty():
+				break
+			var at: Vector3 = hit.position
+			gone = (at - start).dot(d)
+			if gone > reach:
+				break
+			if not _is_gone(at, b):
+				var group: int = GROUPS[skeleton.get_bone_name(b)]
+				var g: Dictionary = found.get_or_add(group, {"group": group, "distance": INF, "last": -INF})
+				if gone < g.distance:
+					g.merge({"distance": gone, "bone_in": b, "a": at, "from": from + dir * gone}, true)
+				if gone > g.last:
+					g.merge({"last": gone, "bone_out": b, "b": at, "to": from + dir * gone}, true)
+			gone += 0.0005
+	var out := found.values()
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.distance < y.distance)
+	return out
+
+
+func _is_gone(at: Vector3, b: int) -> bool:
+	var limb: int = GROUPS[skeleton.get_bone_name(b)]
+	return limb >= 0 and _beyond(at, _planes[limb])
+
+
+static func _beyond(at: Vector3, plane: Vector4) -> bool:
+	return Vector3(plane.x, plane.y, plane.z).dot(at) > plane.w
+
+
+# -- wounds -------------------------------------------------------------------------------------------
+
+## A shot through the body, as found by trace().
+func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
+	if not Settings.wounds:
+		splash(0.12)
+		return
+	var torso: bool = hit.group == -1
+	if hit.bone_in == hit.bone_out or torso or hit.group == 0:
+		_add_wound(hit.a, size_in, hit.b, size_out, hit.bone_in)
+		if hit.group != 0 and hit.a.distance_to(hit.b) > 0.02:
+			_tunnel(hit, size_in, size_out)
+	else:                           # in and out on either side of a bent joint
+		_add_wound(hit.a, size_in, hit.a, size_in, hit.bone_in)
+		_add_wound(hit.b, size_out, hit.b, size_out, hit.bone_out)
+	if hit.group == 0 and size_out > 0.03:
+		_show_head()
+	var through: Vector3 = (hit.b - hit.a).normalized()
+	if through == Vector3.ZERO:
+		through = Vector3.BACK
+	var bad := 2.0 if size_out > 0.03 else 1.0
+	_pour(hit.bone_in, hit.a, -through, 0.7, 5.0 * bad)
+	_pour(hit.bone_out, hit.b, through, bad, 6.0 * bad)
+	_update()
+
+
+func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void:
+	if _wound_a.size() >= MAX_WOUNDS:     # forget the oldest small one
+		for i in _wound_a.size():
+			if maxf(_wound_a[i].w, _wound_b[i].w) < 0.03:
+				_wound_a.remove_at(i)
+				_wound_b.remove_at(i)
+				_flow.remove_at(i)
+				_wound_bone.remove_at(i)
+				break
+		if _wound_a.size() >= MAX_WOUNDS:
+			return
+	_wound_a.append(Vector4(a.x, a.y, a.z, ra))
+	_wound_b.append(Vector4(b.x, b.y, b.z, rb))
+	_flow.append(Vector4(0, -1, 0, 0))
+	_wound_bone.append(bone)
+
+
+## Blood runs out at a place on the body at rest, towards `out`.
+func _pour(bone: int, at: Vector3, out: Vector3, strength: float, seconds: float) -> void:
+	if not Settings.blood:
+		return
+	var pour := Pour.new()
+	_attach(skeleton.get_bone_name(bone)).add_child(pour)
+	pour.position = at
+	pour.basis = Basis.looking_at(out, Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT)
+	pour.start(strength, seconds)
+
+
+## Fresh wounds keep bleeding: stains spread, and blood runs down whichever way is down now.
+func _process(delta: float) -> void:
+	_since += delta
+	if _since < 0.05:
+		return
+	delta = _since
+	_since = 0.0
+	var fresh := false
+	for f in _flow:
+		fresh = fresh or f.w < 16.0
+	if not fresh or not mesh.get_surface_override_material(0):
+		return
+	var now := pose()
+	for i in _flow.size():
+		var f := _flow[i]
+		var want := now[_wound_bone[i]].basis.inverse() * Vector3.DOWN
+		var down := Vector3(f.x, f.y, f.z).lerp(want, 1.0 - exp(-1.5 * delta)) if f.w > 0.0 else want
+		down = down.normalized() if down.length() > 0.01 else want
+		_flow[i] = Vector4(down.x, down.y, down.z, f.w + delta)
+	var copy := _flow.duplicate()
+	for s in mesh.mesh.get_surface_count():
+		mesh.get_surface_override_material(s).set_shader_parameter("flow", copy)
+
+
+func splash(amount: float) -> void:
+	_blood = minf(_blood + amount, 0.6)
+	_update()
+
+
+func burn(amount: float) -> void:
+	_soot = minf(_soot + amount, 0.9)
+	_update()
+
+
+## The wet walls of a bullet hole, from one side of the body to the other.
+func _tunnel(hit: Dictionary, size_in: float, size_out: float) -> void:
+	var a: Vector3 = hit.a
+	var b: Vector3 = hit.b
+	var along := (b - a).normalized()
+	var side := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()
+	var up := side.cross(along)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SIDES := 14
+	var rings := clampi(int(a.distance_to(b) / 0.012), 4, 24)
+	for r in rings + 1:
+		var t := float(r) / rings
+		for k in SIDES:
+			var angle := TAU * k / SIDES
+			var out := side * cos(angle) + up * sin(angle)
+			var radius := lerpf(size_in, size_out, t * t) * randf_range(0.92, 1.28) + 0.001
+			st.set_color(Color(0.45, 0.06, 0.05).lerp(Color(0.75, 0.5, 0.28), 0.22 if (t < 0.08 or t > 0.92) and randf() < 0.5 else 0.0))
+			st.set_normal(-out)
+			st.add_vertex(a.lerp(b, t) + out * radius)
+	for r in rings:
+		for k in SIDES:
+			var i := r * SIDES + k
+			var j := r * SIDES + (k + 1) % SIDES
+			for v: int in [i, i + SIDES, j, j, i + SIDES, j + SIDES]:
+				st.add_index(v)
+	var tube := MeshInstance3D.new()
+	tube.mesh = st.commit()
+	tube.material_override = Gore.wet(0.62)
+	_attach(skeleton.get_bone_name(hit.bone_in)).add_child(tube)
+	tube.layers = 2
+
+
+## A node that moves with a bone, in which things are placed as on the body at rest.
+func _attach(bone: String) -> Node3D:
+	var holder := BoneAttachment3D.new()
+	skeleton.add_child(holder)
+	holder.bone_name = bone
+	_extra.append(holder)
+	var rest := Node3D.new()
+	rest.transform = skeleton.get_bone_global_rest(skeleton.find_bone(bone)).affine_inverse()
+	holder.add_child(rest)
+	return rest
+
+
+func _update() -> void:
+	if not mesh.get_surface_override_material(0):
+		for s: int in _shape().surfaces.size():
+			var surface: Dictionary = _shape().surfaces[s]
+			mesh.set_surface_override_material(s, _skin(surface))
+	for s in mesh.mesh.get_surface_count():
+		_set_wounds(mesh.get_surface_override_material(s))
+	for m in _organs:
+		_set_wounds(m)
+
+
+func _skin(surface: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://gore/skin.gdshader")
+	if surface.hair:
+		if _hair_shader == null:
+			_hair_shader = Shader.new()
+			_hair_shader.code = m.shader.code.replace("cull_disabled", "cull_back")
+		m.shader = _hair_shader
+	m.set_shader_parameter("cutout", surface.hair)
+	m.set_shader_parameter("albedo", surface.material.albedo_texture)
+	return m
+
+
+func _set_wounds(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("wound_count", _wound_a.size())
+	if not _wound_a.is_empty():
+		m.set_shader_parameter("wound_a", _wound_a.duplicate())
+		m.set_shader_parameter("wound_b", _wound_b.duplicate())
+	m.set_shader_parameter("cuts", _planes.duplicate())     # arrays are shared, and these change
+	if not m in _organs:
+		if not _flow.is_empty():
+			m.set_shader_parameter("flow", _flow.duplicate())
+		m.set_shader_parameter("blood", _blood)
+		m.set_shader_parameter("soot", _soot)
+		m.set_shader_parameter("show_blood", Settings.blood)
+
+
+# -- insides --------------------------------------------------------------------------------------------
+
+static func parts(file: String) -> Dictionary:
+	if not _inside.has(file):
+		var out := {}
+		var scene: Node = load("res://gore/%s.glb" % file).instantiate()
+		for m: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			out[String(m.name)] = m.mesh
+		scene.free()
+		_inside[file] = out
+	return _inside[file]
+
+
+func _organ(holder: Node3D, part: String, bite: float, blood: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = parts("insides_m" if rest_of("chest").y > 1.305 else "insides_f")[part]
+	var wet := Gore.wet(blood)
+	wet.set_shader_parameter("bite", bite)
+	m.material_override = wet
+	m.layers = 2
+	_organs.append(wet)
+	holder.add_child(m)
+
+
+func _show_head() -> void:
+	if _head_inside or not Settings.brains:
+		return
+	_head_inside = _attach("head")
+	# the models are made around the head bone
+	_head_inside.transform = Transform3D.IDENTITY
+	for part: String in ["skull", "brain"]:
+		_organ(_head_inside, part, 0.82 if part == "skull" else 0.62, 0.42)
+	for m: MeshInstance3D in _head_inside.get_children():     # wounds are placed on the whole body
+		(m.material_override as ShaderMaterial).set_shader_parameter("offset", rest_of("head"))
+
+
+## Blow the torso open where something came from `from`: ribs and organs show.
+func open_torso(from: Vector3) -> void:
+	if _torso_open:
+		return
+	_torso_open = true
+	var now := pose()
+	var chest := skeleton.find_bone("chest")
+	var aim := rest_of("chest").lerp(rest_of("spine"), randf_range(0.1, 0.65))
+	var target := now[chest] * (skeleton.get_bone_global_rest(chest).affine_inverse() * aim)
+	var dir := (target - from).normalized()
+	var at := aim + Vector3(0, 0, 0.12)
+	for hit: Dictionary in trace(target - dir * 1.0, dir, 2.0):
+		if hit.group == -1:
+			at = hit.a
+	_add_wound(at, 0.105, at, 0.105, chest)
+	_pour(chest, at, Vector3(0, 0, 1), 3.0, 9.0)
+	var second := at + Vector3(randf_range(-0.05, 0.05), -0.11, 0.0)
+	_add_wound(second, 0.085, second, 0.085, skeleton.find_bone("spine"))
+	var upper := _attach("chest")
+	_organ(upper, "ribs", 0.60, 0.34)
+	_organ(upper, "spine_top", 0.0, 0.4)
+	_organ(upper, "lungs", 0.12, 0.4)
+	_organ(upper, "heart", 0.0, 0.36)
+	var lower := _attach("spine")
+	_organ(lower, "spine_low", 0.0, 0.4)
+	_organ(lower, "belly", 0.1, 0.4)
+	_organ(_attach("pelvis"), "pelvis", 0.0, 0.4)
+	_update()
+
+
+# -- limbs coming off --------------------------------------------------------------------------------------
+
+## Tear the body apart at `bone`; what was beyond it becomes a loose piece flying at `velocity`.
+## Give the `now` from pose() when taking off several at once.
+func sever(bone: String, velocity: Vector3, now: Array[Transform3D] = pose()) -> RigidBody3D:
+	var limb: int = CUTS[bone][0]
+	var base := rest_of(bone)
+	var axis := rest_of(CUTS[bone][1]) - base
+	var n := axis.normalized()
+	var at := base + axis * float(CUTS[bone][2])
+	var plane := Vector4(n.x, n.y, n.z, n.dot(at))
+	if _beyond(at - n * 0.03, _planes[limb]):
+		return null                 # that has gone already
+	var ring := _cross_section(limb, at, n)
+	var piece := _loose(bone, limb, plane, now)
+	if piece == null:
+		return null
+	_planes[limb] = plane
+	cut[limb] = bone
+	_cap(_attach(bone), at, n, ring, CUTS[bone][3])
+	var b := skeleton.find_bone(bone)
+	_pour(b, ring.center, n, 2.2, 8.0)
+	var rest := Node3D.new()
+	rest.transform = piece.global_transform.affine_inverse() * now[b] * skeleton.get_bone_global_rest(b).affine_inverse()
+	piece.add_child(rest)
+	_cap(rest, at, -n, ring, CUTS[bone][3])
+	if limb == 0 and _head_inside:
+		var inside := _head_inside
+		_head_inside = null
+		inside.reparent(piece, false)
+		var h := skeleton.find_bone("head")
+		inside.transform = piece.global_transform.affine_inverse() * now[h]
+	piece.linear_velocity = velocity
+	piece.angular_velocity = Vector3(randfn(0, 7), randfn(0, 7), randfn(0, 7))
+	if doll:
+		doll.lose(bone)
+	_update()
+	return piece
+
+
+## The part of the skin beyond the plane, frozen in its pose, as a body of its own.
+func _loose(bone: String, limb: int, plane: Vector4, now: Array[Transform3D]) -> RigidBody3D:
+	var b := skeleton.find_bone(bone)
+	var place := now[b]
+	var chain: Array[Vector3] = []          # the joints of the limb, from the cut outwards
+	var n := Vector3(plane.x, plane.y, plane.z)
+	var rest_b := skeleton.get_bone_global_rest(b)
+	var axis := rest_of(CUTS[bone][1]) - rest_b.origin
+	chain.append(place * (axis * float(CUTS[bone][2])))
+	for next: String in {"neck": [], "upper_arm": ["forearm", "hand"], "forearm": ["hand"], "thigh": ["shin", "foot"], "shin": ["foot"]}[bone.trim_suffix("_L").trim_suffix("_R")]:
+		chain.append(now[skeleton.find_bone(next + bone.right(2))].origin)
+	var last := now[skeleton.find_bone("head" if limb == 0 else ("hand" if limb < 3 else "foot") + bone.right(2))]
+	chain.append(last * [Vector3(0, 0.13, 0.01), Vector3(0, -0.12, 0), Vector3(0, -0.12, 0), Vector3(0, -0.06, 0.12), Vector3(0, -0.06, 0.12)][limb])
+	place.origin = (chain[0] + chain[-1]) / 2
+	var back := place.affine_inverse()
+
+	var skin: Array[Transform3D] = []
+	for i in skeleton.get_bone_count():
+		skin.append(back * now[i] * skeleton.get_bone_global_rest(i).affine_inverse())
+	var out := ArrayMesh.new()
+	var materials: Array[Material] = []
+	for s: int in _shape().surfaces.size():
+		var surface: Dictionary = _shape().surfaces[s]
+		var a: Array = surface.arrays
+		var custom: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0 if limb == 0 else Mesh.ARRAY_CUSTOM1]
+		var lane := 3 if limb == 0 else limb - 1
+		var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var c0: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0]
+		var c1: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM1]
+		var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var near := PackedByteArray()
+		near.resize(verts.size())
+		for i in verts.size():
+			near[i] = 1 if custom[i * 4 + lane] > 0.3 and n.dot(verts[i]) > plane.w - 0.03 else 0
+		var remap := {}
+		var v2 := PackedVector3Array()
+		var n2 := PackedVector3Array()
+		var u2 := PackedVector2Array()
+		var d0 := PackedFloat32Array()
+		var d1 := PackedFloat32Array()
+		var i2 := PackedInt32Array()
+		for t in range(0, index.size(), 3):
+			if near[index[t]] + near[index[t + 1]] + near[index[t + 2]] < 3:
+				continue
+			for k in 3:
+				var i := index[t + k]
+				if not remap.has(i):
+					remap[i] = v2.size()
+					var p := Vector3.ZERO
+					var q := Vector3.ZERO
+					for w in range(i * 4, i * 4 + 4):
+						if weights[w] > 0.0:
+							p += skin[bones[w]] * verts[i] * weights[w]
+							q += skin[bones[w]].basis * normals[i] * weights[w]
+					v2.append(p)
+					n2.append(q.normalized())
+					u2.append(uvs[i])
+					for w in 4:
+						d0.append(c0[i * 4 + w])
+						d1.append(c1[i * 4 + w])
+				i2.append(remap[i])
+		if i2.is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = v2
+		arrays[Mesh.ARRAY_NORMAL] = n2
+		arrays[Mesh.ARRAY_TEX_UV] = u2
+		arrays[Mesh.ARRAY_CUSTOM0] = d0
+		arrays[Mesh.ARRAY_CUSTOM1] = d1
+		arrays[Mesh.ARRAY_INDEX] = i2
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, CUSTOM_FORMAT)
+		var m := _skin(surface)
+		_set_wounds(m)                      # with what it lost before
+		m.set_shader_parameter("keep", plane)
+		m.set_shader_parameter("blood", maxf(_blood, 0.45))
+		materials.append(m)
+	if out.get_surface_count() == 0:
+		return null
+
+	var piece := RigidBody3D.new()
+	piece.collision_layer = Gore.LAYER
+	piece.collision_mask = Ragdoll.WORLD
+	piece.mass = [5.0, 3.0, 3.0, 8.0, 8.0][limb]
+	piece.continuous_cd = true
+	piece.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	piece.angular_damp = 1.2
+	piece.physics_material_override = Gore.soft()
+	for i in chain.size() - 1:
+		var from := back * chain[i]
+		var to := back * chain[i + 1]
+		var shape := CollisionShape3D.new()
+		if limb == 0:
+			var ball := SphereShape3D.new()
+			ball.radius = 0.095
+			shape.shape = ball
+			shape.position = to
+		else:
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = 0.038 if limb < 3 else 0.055
+			capsule.height = maxf(from.distance_to(to) + capsule.radius, capsule.radius * 2.0)
+			shape.shape = capsule
+			shape.position = (from + to) / 2
+			var y := (to - from).normalized()
+			var x := y.cross(Vector3.BACK if absf(y.z) < 0.8 else Vector3.RIGHT).normalized()
+			shape.basis = Basis(x, y, x.cross(y))
+		piece.add_child(shape)
+	var view := MeshInstance3D.new()
+	view.mesh = out
+	view.layers = 2
+	for i in materials.size():
+		view.set_surface_override_material(i, materials[i])
+	piece.add_child(view)
+	Gore.here.add_child(piece)
+	piece.global_transform = place
+	piece.reset_physics_interpolation()
+	return piece
+
+
+## The outline of the limb where a plane cuts it: {center, radii} (36 directions).
+func _cross_section(limb: int, at: Vector3, n: Vector3) -> Dictionary:
+	var points := PackedVector3Array()
+	for surface: Dictionary in _shape().surfaces:
+		if surface.hair:
+			continue
+		var a: Array = surface.arrays
+		var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var custom: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0 if limb == 0 else Mesh.ARRAY_CUSTOM1]
+		var lane := 3 if limb == 0 else limb - 1
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for t in range(0, index.size(), 3):
+			for k in 3:
+				var i := index[t + k]
+				var j := index[t + (k + 1) % 3]
+				var di := n.dot(verts[i] - at)
+				var dj := n.dot(verts[j] - at)
+				if di * dj < 0.0 and custom[i * 4 + lane] > 0.3:
+					points.append(verts[i].lerp(verts[j], di / (di - dj)))
+	var side := n.cross(Vector3.BACK if absf(n.z) < 0.8 else Vector3.RIGHT).normalized()
+	var up := n.cross(side)
+	var low := Vector2(INF, INF)
+	var high := -low
+	for p in points:
+		var q := Vector2((p - at).dot(side), (p - at).dot(up))
+		low = low.min(q)
+		high = high.max(q)
+	var mid := (low + high) / 2 if not points.is_empty() else Vector2.ZERO
+	var center := at + side * mid.x + up * mid.y
+	var radii := PackedFloat32Array()
+	radii.resize(36)
+	for p in points:
+		var q := Vector2((p - center).dot(side), (p - center).dot(up))
+		var k := posmod(roundi(q.angle() / TAU * 36), 36)
+		radii[k] = maxf(radii[k], q.length())
+	for k in 36:                        # directions without a point take their neighbours'
+		for step in range(1, 19):
+			if radii[k] > 0.0:
+				break
+			radii[k] = -maxf(absf(radii[(k + step) % 36]), absf(radii[posmod(k - step, 36)]))
+			if radii[k] < 0.0:
+				break
+	for k in 36:
+		radii[k] = absf(radii[k]) if radii[k] != 0.0 else 0.05
+	return {"center": center, "radii": radii, "side": side, "up": up}
+
+
+## The raw end of a limb: skin, fat, muscle, a broken bone and some shreds. `out` points away from it.
+func _cap(holder: Node3D, _at: Vector3, out: Vector3, ring: Dictionary, bone_size: float) -> void:
+	var skin := Color(0.36, 0.05, 0.04)
+	var fat := Color(0.82, 0.60, 0.28)
+	var muscle := Color(0.50, 0.06, 0.05)
+	var deep := Color(0.30, 0.03, 0.03)
+	var rows := [[1.0, -0.014, skin], [0.97, -0.004, skin], [0.94, 0.0, fat], [0.86, 0.001, fat], [0.80, -0.003, muscle], [0.62, 0.004, muscle],
+		[0.46, 0.0, deep], [0.40, 0.005, muscle], [0.24, 0.002, muscle], [0.12, -0.004, deep]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var center: Vector3 = ring.center
+	var average := 0.0
+	for r: float in ring.radii:
+		average += r / 36.0
+	for row: Array in rows:
+		for k in 36:
+			var angle := TAU * k / 36
+			var dir: Vector3 = ring.side * cos(angle) + ring.up * sin(angle)
+			var rough := randf_range(-0.0035, 0.0035) if row[0] < 0.97 else 0.0
+			st.set_color((row[2] as Color).lerp(deep, randf() * 0.4))
+			st.add_vertex(center + dir * ring.radii[k] * row[0] + out * (row[1] + rough - 0.004))
+	st.set_color(deep)
+	st.add_vertex(center - out * 0.008)
+	var flip := out.dot(ring.side.cross(ring.up)) < 0.0
+	for r in rows.size():
+		for k in 36:
+			var i := r * 36 + k
+			var j := r * 36 + (k + 1) % 36
+			var tris := [i, j, i + 36, j, j + 36, i + 36] if r < rows.size() - 1 else [i, j, rows.size() * 36]
+			if flip:
+				tris.reverse()
+			for v: int in tris:
+				st.add_index(v)
+	st.generate_normals()
+	var bits := parts("bits")
+	var y := out
+	var x := y.cross(Vector3.BACK if absf(y.z) < 0.8 else Vector3.RIGHT).normalized()
+	var things := [[st.commit(), Transform3D.IDENTITY, 0.36],
+		[bits.bone, Transform3D(Basis(x, y, x.cross(y)).scaled_local(Vector3(bone_size, randf_range(0.8, 1.5), bone_size)), center), 0.30]]
+	for i in 4:
+		var angle := randf() * TAU
+		var dir: Vector3 = ring.side * cos(angle) + ring.up * sin(angle)
+		var turn := Basis(x, y, x.cross(y)) * Basis(Vector3.UP, randf() * TAU)
+		things.append([bits["meat_%d" % i], Transform3D(turn.scaled_local(Vector3(0.45, randf_range(0.6, 1.3), 0.45) * average / 0.06), center + dir * average * randf_range(0.35, 0.8)), 0.42])
+	for thing: Array in things:
+		var m := MeshInstance3D.new()
+		m.mesh = thing[0]
+		m.transform = thing[1]
+		m.layers = 2
+		m.material_override = Gore.wet(thing[2])
+		holder.add_child(m)

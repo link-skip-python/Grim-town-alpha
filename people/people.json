@@ -1,0 +1,314 @@
+[
+ {
+  "name": "Female_Adult_01",
+  "height": 1.743,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.421,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_02",
+  "height": 1.735,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.346,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_03",
+  "height": 1.739,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.652,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_05",
+  "height": 1.736,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.27,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_06",
+  "height": 1.736,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.516,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_07",
+  "height": 1.723,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.05,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_08",
+  "height": 1.735,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.421,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_11",
+  "height": 1.736,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.346,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_13",
+  "height": 1.752,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.652,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Female_Adult_17",
+  "height": 1.751,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.27,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Male_Adult_01",
+  "height": 1.824,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.459,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_02",
+  "height": 1.823,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.011,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_04",
+  "height": 1.869,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.368,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_05",
+  "height": 1.812,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.296,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_06",
+  "height": 1.831,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.591,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_07",
+  "height": 1.821,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.222,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_12",
+  "height": 1.807,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.459,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_13",
+  "height": 1.806,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.011,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_14",
+  "height": 1.796,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.368,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_17",
+  "height": 1.812,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.296,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Male_Adult_19",
+  "height": 1.811,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.591,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Business_Female_02",
+  "height": 1.729,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.27,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Business_Female_03",
+  "height": 1.743,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.516,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Business_Male_01",
+  "height": 1.806,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.011,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Business_Male_03",
+  "height": 1.819,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.368,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Business_Male_06",
+  "height": 1.81,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.296,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Construction_Male_01",
+  "height": 1.849,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.591,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Construction_Male_04",
+  "height": 1.847,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.222,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Delivery_Male_01",
+  "height": 1.816,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.459,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Fire_Female_01",
+  "height": 1.874,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.011,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Gardener_Male_01",
+  "height": 1.812,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.368,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Medical_Female_02",
+  "height": 1.733,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.346,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Medical_Male_02",
+  "height": 1.831,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.591,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Pilot_Female_01",
+  "height": 1.778,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.27,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Police_Female_01",
+  "height": 1.853,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.459,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Police_Male_05",
+  "height": 1.855,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.011,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Sports_Female_02",
+  "height": 1.737,
+  "child": false,
+  "sex": "female",
+  "walk_speed": 1.421,
+  "run_speed": 3.454
+ },
+ {
+  "name": "Sports_Male_03",
+  "height": 1.843,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.296,
+  "run_speed": 3.325
+ },
+ {
+  "name": "Sports_Male_04",
+  "height": 1.804,
+  "child": false,
+  "sex": "male",
+  "walk_speed": 1.591,
+  "run_speed": 3.325
+ }
+]

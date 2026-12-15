@@ -1,0 +1,137 @@
+class_name Player
+extends CharacterBody3D
+## First-person player: WASD to walk, Shift to run, mouse to look, left click to shoot,
+## right click to aim, 1 2 3 or the wheel to change weapon, R to reload, E to say hi.
+
+const EYE := 1.68
+const SENSITIVITY := 0.0024
+const FOV := 72.0
+const AIM_FOV := 52.0
+
+var game: Node3D
+var info: Dictionary
+var camera: Camera3D
+var weapon: Weapon
+var aiming := false
+
+var _shadow: Node3D
+var _anim: AnimationPlayer
+var _yaw := 0.0
+var _pitch := 0.0
+var _recoil := 0.0
+var _shake := 0.0
+
+
+func setup(p_game: Node3D, p_info: Dictionary) -> void:
+	game = p_game
+	info = p_info
+	collision_layer = 4
+	collision_mask = 1 | 2
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+
+	# your own body is only there for its shadow
+	_shadow = load("res://people/%s.glb" % info.name).instantiate()
+	add_child(_shadow)
+	for m: MeshInstance3D in _shadow.find_children("*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_anim = Person.prepare_animations(_shadow)
+	_anim.play("idle")
+
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = info.height
+	shape.shape = capsule
+	shape.position.y = info.height / 2
+	add_child(shape)
+
+	# townspeople steer around the player
+	var obstacle := NavigationObstacle3D.new()
+	obstacle.radius = 0.5
+	add_child(obstacle)
+
+	camera = Camera3D.new()
+	camera.fov = FOV
+	camera.near = 0.03
+	camera.top_level = true
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(camera)
+	camera.make_current()
+	weapon = Weapon.new()
+	camera.add_child(weapon)
+	weapon.setup(self)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion and captured:
+		var scale_ := SENSITIVITY * Settings.mouse * camera.fov / FOV
+		_yaw -= event.relative.x * scale_
+		_pitch = clampf(_pitch - event.relative.y * scale_, -1.5, 1.5)
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if captured:
+				weapon.shoot()
+			else:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			aiming = event.pressed
+		elif event.pressed and captured and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			weapon.select(posmod(weapon._next + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), 3))
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_ESCAPE:
+				get_viewport().set_input_as_handled()      # or the menu would close again at once
+				game.pause()
+			KEY_1, KEY_KP_1: weapon.select(Weapon.PISTOL)
+			KEY_2, KEY_KP_2: weapon.select(Weapon.TASER)
+			KEY_3, KEY_KP_3: weapon.select(Weapon.RPG)
+			KEY_E: game.greet_nearest()
+			KEY_R: weapon.reload()
+
+
+func look_toward(point: Vector3) -> void:
+	var d := point - camera.global_position
+	_yaw = atan2(-d.x, -d.z)
+	_pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	_recoil = 0.0
+	_process(0.0)
+
+
+## An explosion nearby.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func recoil(amount: float) -> void:
+	_recoil += amount
+	_yaw += randfn(0, amount * 0.25)
+
+
+func _process(delta: float) -> void:
+	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-9.0 * delta))
+	# the camera follows the smoothed (interpolated) body every frame
+	camera.global_position = get_global_transform_interpolated().origin + Vector3(0, EYE, 0)
+	_shake = lerpf(_shake, 0.0, 1.0 - exp(-4.0 * delta))
+	var time := Time.get_ticks_msec() / 1000.0
+	var shaken := Vector3(sin(time * 47.0), sin(time * 39.0 + 1.0), sin(time * 33.0 + 2.0)) * _shake
+	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken)
+	camera.fov = lerpf(FOV, AIM_FOV, weapon.aim_amount())
+
+
+func _physics_process(delta: float) -> void:
+	var input := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length()
+	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming
+	var speed := 5.2 if running else 1.6 if aiming else 2.6
+	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, _yaw)
+	velocity = velocity.lerp(dir * speed, 1.0 - exp(-12.0 * delta))
+	velocity.y = 0
+	move_and_slide()
+	global_position.y = lerpf(global_position.y, game.ground_height(global_position), 1.0 - exp(-14.0 * delta))
+
+	_shadow.rotation.y = _yaw + PI
+	var anim := "idle" if dir == Vector3.ZERO else "run" if running else "walk"
+	if _anim.assigned_animation != anim:
+		_anim.play(anim, 0.2)

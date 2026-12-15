@@ -1,0 +1,405 @@
+class_name Town
+extends Node3D
+## Builds the square from Easy3D's props: plaza, road, crosswalks, apartment fronts and the
+## navigation mesh people walk on.
+
+const PLAZA := 18.0          # half size of the plaza
+const ROAD := 25.0           # outer edge of the road
+const WALL := 33.0           # building fronts
+const CURB := 0.12           # pavement height above the road
+const CROSSINGS := [-9.0, 9.0]
+const CROSSING_HALF := 1.7
+const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2), Color(1.7, 2.7, 3.1), Color(1.2, 1.9, 2.4)]
+const SHOPS := ["BAKERY", "BOOKS", "CAFÉ LUNA", "FLOWERS", "GROCERY", "BARBER", "RECORDS", "PIZZA", "TAILOR", "PHARMACY", "TOYS", "HOTEL"]
+const AWNINGS := [Color(0.55, 0.12, 0.12), Color(0.1, 0.3, 0.22), Color(0.13, 0.2, 0.38), Color(0.7, 0.5, 0.16)]
+
+var _nav := NavigationMeshSourceGeometryData3D.new()
+var _region: NavigationRegion3D
+var _rng := RandomNumberGenerator.new()
+var _kit: Array[Dictionary] = []
+var _tinted := {}
+var _batches := {}           # [mesh, tint] -> transforms: the fronts are drawn as multimeshes
+
+
+func build() -> void:
+	_rng.seed = 7
+	_ground()
+	_buildings()
+	_furniture()
+	_bake()
+
+
+## Height of the ground under a point: the road is a curb lower than the pavement.
+static func height_at(p: Vector3) -> float:
+	var r := maxf(absf(p.x), absf(p.z))
+	return 0.0 if r > PLAZA and r < ROAD else CURB
+
+
+## The navigation server takes a few frames to pick up the new mesh.
+func ready_to_walk() -> bool:
+	var corner := Vector3(WALL - 4, 0, WALL - 1.5)
+	var found := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, corner)
+	return found.distance_to(corner) < 2.0
+
+
+func random_place() -> Vector3:
+	for i in 20:
+		var p := NavigationServer3D.region_get_random_point(_region.get_rid(), 1, true)
+		if height_at(p) > 0:
+			return p
+	return Vector3(0, 0, 5)
+
+
+# -- helpers -----------------------------------------------------------------------------------
+
+func _material(file: String, texture_size: float, tint := Color.WHITE) -> StandardMaterial3D:
+	var scene: Node = load("res://textures/%s.glb" % file).instantiate()
+	var mesh: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0]
+	var mat: StandardMaterial3D = mesh.mesh.surface_get_material(0).duplicate()
+	scene.free()
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE / texture_size
+	mat.uv1_offset = Vector3.ZERO
+	mat.albedo_color = tint
+	return mat
+
+
+func _plain(color: Color, roughness := 0.8) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	return mat
+
+
+func _box(center: Vector3, size: Vector3, mat: Material, parent: Node3D = self) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	m.mesh = box
+	m.material_override = mat
+	m.position = center
+	parent.add_child(m)
+	return m
+
+
+## The ground only matters to bullets: walking uses height_at().
+func _bullet_stop(center: Vector3, size: Vector3) -> void:
+	_solid(center, size, 0.0, 8)
+
+
+func _solid(center: Vector3, size: Vector3, yaw := 0.0, layer := 1) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.collision_layer = layer
+	body.add_child(shape)
+	body.position = center
+	body.rotation.y = yaw
+	add_child(body)
+
+
+## Keeps townspeople out of a rectangle.
+func _block(center: Vector3, size: Vector2, yaw := 0.0) -> void:
+	var pts := PackedVector3Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		pts.append(Vector3(center.x, 0, center.z) + Vector3(c.x * size.x / 2, 0, c.y * size.y / 2).rotated(Vector3.UP, yaw))
+	_nav.add_projected_obstruction(pts, -0.5, 2.0, false)
+
+
+func _walkable(xa: float, za: float, xb: float, zb: float) -> void:
+	var x0 := minf(xa, xb)
+	var x1 := maxf(xa, xb)
+	var z0 := minf(za, zb)
+	var z1 := maxf(za, zb)
+	_nav.add_faces(PackedVector3Array([Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1),
+		Vector3(x0, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1)]), Transform3D.IDENTITY)
+
+
+func _prop(file: String, at: Vector3, yaw := 0.0, size := 1.0, keep := Callable()) -> void:
+	var p: Node3D = load("res://props/%s.glb" % file).instantiate()
+	if keep.is_valid():
+		for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
+			if not keep.call(_bounds(m, p)):
+				m.free()
+	var holder := Node3D.new()
+	holder.add_child(p)
+	_brighten_leaves(p)
+	holder.position = at
+	holder.rotation.y = yaw
+	holder.scale = Vector3.ONE * size
+	add_child(holder)
+
+
+## The scanned leaves are very dark and let no light through.
+func _brighten_leaves(p: Node3D) -> void:
+	for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
+		for s in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(s) as StandardMaterial3D
+			if mat.resource_name.ends_with("leaves") and not mat.backlight_enabled:
+				mat.albedo_color = Color(2.3, 2.8, 1.9)
+				mat.roughness_texture = null
+				mat.roughness = 0.8
+				mat.backlight_enabled = true
+				mat.backlight = Color(0.16, 0.22, 0.05)
+
+
+func _xform(node: Node3D, root: Node) -> Transform3D:
+	var xf := node.transform
+	var n := node.get_parent()
+	while n != root and n != null:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
+
+
+func _bounds(m: MeshInstance3D, root: Node) -> AABB:
+	return _xform(m, root) * m.get_aabb()
+
+
+# -- ground ------------------------------------------------------------------------------------
+
+func _ground() -> void:
+	var asphalt := _material("asphalt_02", 3.0, Color(0.8, 0.8, 0.82))
+	var paving := _material("patterned_paving", 2.4, Color(2.3, 2.15, 2.0))
+	var pavers := _material("concrete_pavers", 2.2, Color(1.5, 1.45, 1.4))
+	var grass := _material("grass", 2.0, Color(1.1, 1.1, 1.0))
+	grass.metallic_specular = 0.1
+	var curb := _plain(Color(0.6, 0.59, 0.56))
+	var paint := _plain(Color(0.85, 0.85, 0.82), 0.7)
+
+	_box(Vector3(0, -0.1, 0), Vector3(WALL * 2 + 4, 0.2, WALL * 2 + 4), asphalt)
+	_bullet_stop(Vector3(0, -0.5, 0), Vector3(WALL * 2, 1, WALL * 2))
+	_bullet_stop(Vector3(0, CURB / 2, 0), Vector3(PLAZA * 2, CURB, PLAZA * 2))
+	_box(Vector3(0, CURB / 2, 0), Vector3(PLAZA * 2, CURB, PLAZA * 2), paving)
+	_walkable(-PLAZA, -PLAZA, PLAZA, PLAZA)
+	var mid := (ROAD + WALL) / 2
+	var depth := WALL - ROAD
+	for s: float in [-1.0, 1.0]:
+		_box(Vector3(0, CURB / 2, s * mid), Vector3(WALL * 2, CURB, depth), pavers)
+		_box(Vector3(s * mid, CURB / 2, 0), Vector3(depth, CURB, ROAD * 2), pavers)
+		_bullet_stop(Vector3(0, CURB / 2, s * mid), Vector3(WALL * 2, CURB, depth))
+		_bullet_stop(Vector3(s * mid, CURB / 2, 0), Vector3(depth, CURB, ROAD * 2))
+		_walkable(-WALL, s * ROAD, WALL, s * WALL)
+		_walkable(s * ROAD, -ROAD, s * WALL, ROAD)
+		for edge: float in [PLAZA - 0.1, ROAD + 0.1]:
+			_box(Vector3(0, CURB / 2 + 0.005, s * edge), Vector3(edge * 2 + 0.2, CURB + 0.01, 0.2), curb)
+			_box(Vector3(s * edge, CURB / 2 + 0.006, 0), Vector3(0.2, CURB + 0.01, edge * 2 + 0.2), curb)
+		for c: float in CROSSINGS:
+			_walkable(c - CROSSING_HALF, s * PLAZA, c + CROSSING_HALF, s * ROAD)
+			_walkable(s * PLAZA, c - CROSSING_HALF, s * ROAD, c + CROSSING_HALF)
+			for i in 6:
+				var o := PLAZA + 0.75 + i * 1.1
+				_box(Vector3(c, 0.004, s * o), Vector3(CROSSING_HALF * 2, 0.01, 0.55), paint)
+				_box(Vector3(s * o, 0.004, c), Vector3(0.55, 0.01, CROSSING_HALF * 2), paint)
+		var road_mid := s * (PLAZA + ROAD) / 2
+		for i in range(-9, 10):      # the road's centre line
+			if absf(absf(i * 2.2) - 9.0) > 2.6:
+				_box(Vector3(i * 2.2, 0.003, road_mid), Vector3(1.1, 0.008, 0.12), paint)
+				_box(Vector3(road_mid, 0.003, i * 2.2), Vector3(0.12, 0.008, 1.1), paint)
+
+	# four lawns with trees, and the old tree in the middle
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			var c := Vector3(x * 10.5, 0, z * 10.5)
+			_box(c + Vector3(0, 0.09, 0), Vector3(9.3, 0.18, 9.3), curb)
+			_box(c + Vector3(0, 0.1, 0), Vector3(9.0, 0.2, 9.0), grass)
+			_block(c, Vector2(9.3, 9.3))
+			_prop("tree_small_02", c + Vector3(x * 1.8, 0.18, z * 1.6), _rng.randf() * TAU, _rng.randf_range(1.45, 1.7))
+			_prop("tree_small_02", c + Vector3(-x * 2.2, 0.18, -z * 1.9), _rng.randf() * TAU, _rng.randf_range(1.15, 1.35))
+			_solid(c + Vector3(x * 1.8, 1.2, z * 1.6), Vector3(0.5, 2.4, 0.5))
+			_solid(c + Vector3(-x * 2.2, 1.2, -z * 1.9), Vector3(0.4, 2.4, 0.4))
+	_ring(2.5, 0.55, curb)
+	_ring(2.2, 0.57, grass)
+	_solid(Vector3(0, 0.4, 0), Vector3(4.2, 0.8, 4.2))
+	_block(Vector3.ZERO, Vector2(4.6, 4.6))
+	_prop("island_tree_01", Vector3(0, 0.55, 0), 0.6, 1.45)
+
+
+func _ring(radius: float, height: float, mat: Material) -> void:
+	var m := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = height
+	disc.radial_segments = 48
+	m.mesh = disc
+	m.material_override = mat
+	m.position.y = height / 2 + CURB / 2
+	add_child(m)
+
+
+# -- buildings ---------------------------------------------------------------------------------
+
+## One 3 m panel of the modular apartment kit: every piece inside that cell of the kit's layout.
+func _cell(x: float, y: float, height := 3.0) -> Array:
+	return _kit.filter(func(k: Dictionary) -> bool:
+		var box: AABB = k.box
+		var c := box.get_center()
+		return c.x > x and c.x < x + 3 and c.z > -0.5 and c.z < 0.3 and box.size.x < 3.2 \
+			and box.position.y > y - 0.1 and box.end.y < y + height + 0.1)
+
+
+func _panel(parent: Node3D, cell: Array, from: Vector3, to: Vector3, tint: Color) -> void:
+	for k: Dictionary in cell:
+		var key := [parent, k.mesh, tint if k.box.size.x > 2.9 else Color.WHITE]
+		if not _batches.has(key):
+			_batches[key] = []
+		_batches[key].append(Transform3D(Basis.IDENTITY, to - from) * (k.xform as Transform3D))
+
+
+func _draw_batches() -> void:
+	for key: Array in _batches:
+		var mesh: Mesh = key[1]
+		if key[2] != Color.WHITE:
+			mesh = mesh.duplicate()
+			for s in mesh.get_surface_count():
+				mesh.surface_set_material(s, _tint(mesh.surface_get_material(s), key[2]))
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = mesh
+		many.instance_count = _batches[key].size()
+		for i in many.instance_count:
+			many.set_instance_transform(i, _batches[key][i])
+		var m := MultiMeshInstance3D.new()
+		m.multimesh = many
+		key[0].add_child(m)
+
+
+func _tint(mat: Material, tint: Color) -> Material:
+	var key := [mat, tint]
+	if not _tinted.has(key):
+		var copy: BaseMaterial3D = mat.duplicate()
+		copy.albedo_color = tint
+		_tinted[key] = copy
+	return _tinted[key]
+
+
+func _buildings() -> void:
+	var kit: Node = load("res://props/modular_urban_apartments_facade.glb").instantiate()
+	for m: MeshInstance3D in kit.find_children("*", "MeshInstance3D", true, false):
+		_kit.append({"mesh": m.mesh, "xform": _xform(m, kit), "box": _bounds(m, kit)})
+	kit.free()
+	var dark := _plain(Color(0.035, 0.04, 0.05), 0.9)
+	var number := 0
+	for side in 4:
+		var row := Node3D.new()      # local +Z faces the square
+		row.rotation.y = side * PI / 2
+		row.position = Vector3(0, 0, -WALL).rotated(Vector3.UP, row.rotation.y)
+		add_child(row)
+		_solid(Vector3(0, 8, -WALL - 1).rotated(Vector3.UP, row.rotation.y), Vector3(WALL * 2, 16, 2), row.rotation.y)
+		var column := 0
+		for width: int in [[5, 6, 5, 6], [6, 5, 6, 5], [5, 5, 6, 6], [6, 6, 5, 5]][side]:
+			var floors: int = [2, 3, 2, 4, 3][(number * 2 + side) % 5]
+			_building(row, -WALL + column * 3, width, floors, TINTS[number % TINTS.size()],
+				SHOPS[number % SHOPS.size()], AWNINGS[number % AWNINGS.size()], dark)
+			column += width
+			number += 1
+	_draw_batches()
+
+
+func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, shop: String, awning: Color, dark: Material) -> void:
+	var door := width / 2
+	var style: float = [8.0, 12.0, 16.0][_rng.randi() % 3]
+	var strip := _cell(-3, 3.4, 0.2)
+	var cornice := _cell(-3, 4.0, 0.75)
+	var top := CURB + 3.2 + floors * 3.2
+	var cloth := _plain(awning, 0.95)
+	for i in width:
+		var x := x0 + i * 3
+		# street level: the double door, and shop windows either side (the kit's widest windows)
+		var part := Vector3(8, 0, 0) if i == door else Vector3(16, 4, 0)
+		_panel(row, _cell(part.x, part.y), part, Vector3(x, CURB, 0), tint)
+		for f in floors:
+			var y := CURB + 3.2 + f * 3.2
+			var col: float = 12.0 if i == door else style
+			var src := 4.0 if f % 2 == 0 else 8.0
+			_panel(row, _cell(col, src), Vector3(col, src, 0), Vector3(x, y, 0), tint)
+			_panel(row, strip, Vector3(-3, 3.4, 0), Vector3(x, y - 0.2, 0), Color.WHITE)
+		_panel(row, strip, Vector3(-3, 3.4, 0), Vector3(x, top - 0.2, 0), Color.WHITE)
+		_panel(row, cornice, Vector3(-3, 4, 0), Vector3(x, top, 0), Color.WHITE)
+		if i != door:
+			var a := _box(Vector3(x + 1.5, CURB + 2.72, 0.5), Vector3(2.3, 0.05, 1.15), cloth, row)
+			a.rotation.x = 0.42
+			_box(Vector3(x + 1.5, CURB + 2.39, 1.02), Vector3(2.3, 0.2, 0.04), cloth, row)
+	var w := width * 3.0
+	_box(Vector3(x0 + w / 2, (top + 0.6) / 2, -2.4), Vector3(w - 0.02, top + 0.6, 4.0), dark, row)
+	var sign_x := x0 + door * 3 + 1.5
+	_box(Vector3(sign_x, CURB + 3.1, 0.1), Vector3(2.7, 0.5, 0.12), cloth, row)
+	var text := Label3D.new()
+	text.text = shop
+	text.font_size = 96
+	text.outline_size = 0
+	text.pixel_size = 0.003
+	text.modulate = Color(0.95, 0.9, 0.78)
+	text.shaded = true
+	text.position = Vector3(sign_x, CURB + 3.1, 0.17)
+	row.add_child(text)
+
+
+# -- street furniture ----------------------------------------------------------------------------
+
+func _furniture() -> void:
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			_bench(Vector3(x * 5.4, CURB, z * 8.2), -x * PI / 2)
+			_bench(Vector3(x * 5.4, CURB, z * 12.4), -x * PI / 2)
+			_lamp(Vector3(x * 5.2, CURB, z * 5.2))
+			_lamp(Vector3(x * 17.0, CURB, z * 17.0))
+			_lamp(Vector3(x * 15.0, CURB, z * 25.8))
+			_lamp(Vector3(x * 25.8, CURB, z * 15.0))
+			_planter(Vector3(x * 3.6, CURB, z * 32.2), 0.0)
+			_planter(Vector3(x * 32.2, CURB, z * 20.0), PI / 2)
+			_single("wooden_picnic_table", Vector3(x * 29.2, CURB, z * 28.6), 0.0, Vector2(2.3, 3.0))
+		_lamp(Vector3(x * 25.8, CURB, 0))
+		_lamp(Vector3(0, CURB, x * 25.8))
+		# these files hold two variants side by side: keep the left one and centre it
+		var left := func(b: AABB) -> bool: return b.get_center().x < -0.15
+		_single("fire_hydrant", Vector3(x * 26.0, CURB, x * 6.5), x * PI / 2, Vector2(0.4, 0.4), left, Vector3(0.31, 0, 0))
+		_single("metal_trash_can", Vector3(x * 5.3, CURB, x * 10.3), 0.0, Vector2(0.7, 0.6), left, Vector3(0.55, 0, 0))
+		_single("utility_box_01", Vector3(x * 32.5, CURB, -x * 12.0), -x * PI / 2, Vector2(0.6, 0.5))
+		_prop("covered_car", Vector3(x * 24.0, 0, x * 18.0))
+		_solid(Vector3(x * 24.0, 0.7, x * 18.0), Vector3(1.8, 1.4, 4.4))
+
+
+func _single(file: String, at: Vector3, yaw: float, size: Vector2, keep := Callable(), offset := Vector3.ZERO) -> void:
+	_prop(file, at + offset.rotated(Vector3.UP, yaw), yaw, 1.0, keep)
+	_solid(at + Vector3(0, 0.5, 0), Vector3(size.x, 1.0, size.y), yaw)
+	_block(at, size, yaw)
+
+
+func _bench(at: Vector3, yaw: float) -> void:
+	# the seating kit holds parts for several benches: keep the assembled one
+	_single("modular_street_seating", at, yaw, Vector2(2.4, 0.7),
+		func(b: AABB) -> bool: return b.end.x < 0.12, Vector3(1.15, 0, 0))
+
+
+func _lamp(at: Vector3) -> void:
+	_single("street_lamp_01", at, 0.0, Vector2(0.35, 0.35))
+
+
+func _planter(at: Vector3, yaw: float) -> void:
+	_single("planter_box_01", at, yaw, Vector2(0.95, 0.45))
+	_prop("potted_plant_02", at + Vector3(0, 0.12, 0), yaw + 1.0, 0.8, func(b: AABB) -> bool: return b.end.y > 0.6)
+
+
+# -- navigation --------------------------------------------------------------------------------
+
+func _bake() -> void:
+	var mesh := NavigationMesh.new()
+	mesh.cell_size = 0.2
+	mesh.cell_height = 0.2
+	mesh.agent_radius = 0.4
+	mesh.agent_height = 1.8
+	mesh.agent_max_climb = 0.2
+	mesh.region_min_size = 4
+	NavigationServer3D.bake_from_source_geometry_data(mesh, _nav)
+	var map := get_world_3d().navigation_map
+	NavigationServer3D.map_set_cell_size(map, 0.2)
+	NavigationServer3D.map_set_cell_height(map, 0.2)
+	_region = NavigationRegion3D.new()
+	_region.navigation_mesh = mesh
+	add_child(_region)

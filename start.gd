@@ -1,0 +1,264 @@
+extends Node
+## What you see first: the 18+ warning, then the main menu in front of the living town, and the same
+## menu again when the game is paused.
+
+const RED := Color(0.78, 0.07, 0.06)
+const WARNING := "This game contains extreme graphic violence: shootings, blood and gore, brain matter, dismemberment, exposed organs, electrocution and people screaming. Everyone in it is a fictional adult. It also has bright flashes and loud sudden noises, which may affect people with photosensitive epilepsy."
+const TERMS := """By choosing "I am 18 or older and I agree" you confirm that:
+•  You are at least 18 years old, or the legal age for this kind of content where you live.
+•  You are choosing to see this content, and you play at your own risk.
+•  As far as the law allows, the makers of this game are not responsible for any distress, trauma, injury or other harm that comes from playing it.
+•  It is fiction. It does not encourage or approve of hurting anybody in real life.
+•  You will stop playing if it upsets you. Gore can be turned down or off in Settings."""
+
+var game: Node3D
+
+var _layer := CanvasLayer.new()
+var _page: Control
+var _orbit := Camera3D.new()
+var _angle := 0.0
+var _playing := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_layer.layer = 10
+	add_child(_layer)
+	_warning()
+
+
+func _process(delta: float) -> void:
+	if _orbit.is_inside_tree() and not _playing and not get_tree().paused:
+		_angle += delta * 0.045
+		_orbit.look_at_from_position(Vector3(sin(_angle) * 17.0, 5.0, cos(_angle) * 17.0), Vector3(0, 1.6, 0))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE and get_tree().paused:
+		get_viewport().set_input_as_handled()
+		_resume()
+
+
+# -- pages ----------------------------------------------------------------------------------------------
+
+func _warning() -> void:
+	var box := _new_page(Color(0.02, 0.015, 0.015), 900)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	var badge := _label(box, "18+", 150, RED)
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pulse := badge.create_tween().set_loops()       # slow on purpose: no strobing
+	pulse.tween_property(badge, "modulate:a", 0.25, 0.55).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(badge, "modulate:a", 1.0, 0.55).set_trans(Tween.TRANS_SINE)
+	var title := _label(box, "WARNING: GRAPHIC CONTENT", 40, Color.WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(box, WARNING, 21, Color(0.92, 0.88, 0.86))
+	_label(box, TERMS, 18, Color(0.72, 0.68, 0.66))
+	_space(box, 10)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 24)
+	box.add_child(row)
+	_button(row, "I am 18 or older and I agree", _load_game, 430)
+	_button(row, "Leave", get_tree().quit, 200)
+
+
+func _load_game() -> void:
+	var box := _new_page(Color(0.02, 0.015, 0.015), 900)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(box, "Loading the town...", 30, Color(0.8, 0.76, 0.74)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for i in 3:
+		await get_tree().process_frame
+	game = load("res://main.tscn").instantiate()
+	game.process_mode = Node.PROCESS_MODE_PAUSABLE
+	game.capture_mouse = false
+	add_child(game)
+	game.paused.connect(_pause)
+	while not game.ready_to_play:
+		await get_tree().process_frame
+	_hold_player(true)
+	add_child(_orbit)
+	_orbit.fov = 55
+	_orbit.make_current()
+	_main_menu()
+
+
+func _hold_player(held: bool) -> void:
+	game.player.process_mode = Node.PROCESS_MODE_DISABLED if held else Node.PROCESS_MODE_INHERIT
+	game.hud.visible = not held
+	game.player.weapon.visible = not held
+
+
+func _main_menu() -> void:
+	var box := _new_page(Color(0, 0, 0, 0.45), 460, true)
+	_label(box, "TOWN SQUARE", 76, Color.WHITE)
+	_label(box, "18+   Extreme gore", 22, RED.lightened(0.25))
+	_space(box, 36)
+	_button(box, "Play", _play)
+	_button(box, "Settings", _settings.bind(_main_menu))
+	_button(box, "Quit", get_tree().quit)
+
+
+func _play() -> void:
+	_playing = true
+	_close()
+	_hold_player(false)
+	game.player.camera.make_current()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _pause() -> void:
+	get_tree().paused = true
+	_pause_menu()
+
+
+func _pause_menu() -> void:
+	var box := _new_page(Color(0, 0, 0, 0.6), 460, true)
+	_label(box, "Paused", 60, Color.WHITE)
+	_space(box, 24)
+	_button(box, "Keep playing", _resume)
+	_button(box, "Settings", _settings.bind(_pause_menu))
+	_button(box, "Clean up the blood", func() -> void:
+		Gore.here.clear()
+		for p: Npc in game.people:
+			if p.state == Npc.State.DEAD:
+				p.renew()
+		_resume())
+	_button(box, "Quit", get_tree().quit)
+
+
+func _resume() -> void:
+	get_tree().paused = false
+	_close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _settings(back: Callable) -> void:
+	var box := _new_page(Color(0, 0, 0, 0.72), 700, true)
+	_label(box, "Settings", 52, Color.WHITE)
+	_space(box, 8)
+	var checks := {}
+	var level := OptionButton.new()
+	for item: String in ["Off", "Reduced", "Full", "Custom"]:
+		level.add_item(item)
+	level.set_item_disabled(3, true)
+	_style(level, 22)
+	_row(box, "Gore", level)
+	var refresh := func() -> void:
+		level.select(Settings.level())
+		for key: String in checks:
+			checks[key].set_pressed_no_signal(Settings.get(key))
+	for item: Array in [["blood", "Blood and puddles"], ["wounds", "See-through bullet holes"], ["brains", "Brains fly out"], ["limbs", "Limbs come off, insides show"]]:
+		var check := CheckButton.new()
+		checks[item[0]] = check
+		_row(box, "     " + item[1], check)
+		check.toggled.connect(func(on: bool) -> void:
+			Settings.set(item[0], on)
+			refresh.call())
+	level.item_selected.connect(func(i: int) -> void:
+		Settings.use_preset(i)
+		refresh.call())
+	refresh.call()
+	_space(box, 8)
+	for item: Array in [["volume", "Volume", 0.0, 1.0], ["screams", "Screams", 0.0, 1.0], ["mouse", "Mouse speed", 0.2, 3.0]]:
+		var slider := HSlider.new()
+		slider.min_value = item[2]
+		slider.max_value = item[3]
+		slider.step = 0.05
+		slider.value = Settings.get(item[0])
+		slider.custom_minimum_size = Vector2(280, 30)
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_row(box, item[1], slider)
+		slider.value_changed.connect(func(value: float) -> void:
+			Settings.set(item[0], value)
+			Settings.apply())
+	var full := CheckButton.new()
+	full.button_pressed = Settings.fullscreen
+	full.toggled.connect(func(on: bool) -> void:
+		Settings.fullscreen = on
+		Settings.apply())
+	_row(box, "Fullscreen", full)
+	_label(box, "Changes to gore apply to what happens from now on.", 16, Color(0.7, 0.67, 0.65))
+	_space(box, 8)
+	_button(box, "Back", func() -> void:
+		Settings.save()
+		back.call())
+
+
+# -- building blocks ---------------------------------------------------------------------------------------
+
+func _close() -> void:
+	if _page:
+		_page.queue_free()
+		_page = null
+
+
+func _new_page(shade: Color, width: float, left := false) -> VBoxContainer:
+	_close()
+	var back := ColorRect.new()
+	back.color = shade
+	_layer.add_child(back)
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_page = back
+	var margin := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 110 if left and side == "left" else 30)
+	back.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = width
+	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if left else Control.SIZE_SHRINK_CENTER
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 12)
+	margin.add_child(box)
+	return box
+
+
+func _label(parent: Control, text: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+
+func _space(parent: Control, height: float) -> void:
+	var space := Control.new()
+	space.custom_minimum_size.y = height
+	parent.add_child(space)
+
+
+func _row(parent: Control, text: String, control: Control) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var label := _label(row, text, 22, Color(0.92, 0.9, 0.88))
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+
+
+func _button(parent: Control, text: String, action: Callable, width := 0.0) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(width, 58)
+	_style(button, 25)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func _style(button: Button, size: int) -> void:
+	button.add_theme_font_size_override("font_size", size)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = {"normal": Color(0.12, 0.10, 0.10, 0.92), "hover": RED.darkened(0.25), "pressed": RED.darkened(0.5), "focus": Color.TRANSPARENT}[state]
+		box.set_corner_radius_all(4)
+		box.content_margin_left = 20
+		box.content_margin_right = 20
+		box.content_margin_top = 8
+		box.content_margin_bottom = 8
+		if state == "focus":
+			box.set_border_width_all(2)
+			box.border_color = Color(1, 1, 1, 0.5)
+		button.add_theme_stylebox_override(state, box)
