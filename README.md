@@ -2,7 +2,26 @@
 
 A first-person Godot 4.8 game set in a busy town square. **Adults only (18+): extreme blood and gore.**
 
-Open the folder in Godot 4.8 and press F5. The first start takes a while because everything is imported.
+## Start it
+
+In PowerShell, from this folder:
+
+```powershell
+godot --path .
+```
+
+The first time only, install Godot and let it import everything (this takes a few minutes):
+
+```powershell
+winget install GodotEngine.GodotEngine
+godot_console --headless --path . --import
+```
+
+Open a new PowerShell window after installing, so that it finds `godot`.
+
+You can also open the folder in the Godot 4.8 editor and press F5.
+
+## Controls
 
 | Key | |
 |---|---|

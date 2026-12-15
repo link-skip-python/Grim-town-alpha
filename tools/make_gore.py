@@ -1,4 +1,4 @@
-"""Builds the insides of a body, the bits that come out of it, the blood pictures and the taser.
+"""Builds the insides of a body (those of the head: make_head.py), the bits that come out of it, the blood pictures and the taser.
 
   python tools/make_gore.py          (needs numpy and Pillow)
 
@@ -283,38 +283,6 @@ def pelvis():
     return merge(parts)
 
 
-# -- the head (around the head bone) --------------------------------------------------------------------
-HEAD_AT = np.array([0, .128, .016])
-
-
-def brain():
-    n, f = sphere(5)
-    warp = n + .18 * np.stack([noise(n, 3.1, k) for k in range(3)], 1)
-    g = np.abs(noise(warp, 6.2, 5)) + .45 * np.abs(noise(warp, 12, 6))     # 0 in the folds
-    fold = np.clip(1 - g / .20, 0, 1) ** 1.3
-    slit = np.clip(1 - np.abs(n[:, 0]) / .06, 0, 1) * np.clip(n[:, 1] + .55, 0, 1)
-    r = 1 - .085 * fold - .16 * slit
-    low = np.clip(-n[:, 1] - .3, 0, 1)
-    v = n * r[:, None] * np.array([.063, .058, .080])
-    v[:, 1] += .035 * low * (1 - np.clip(-n[:, 2], 0, 1))
-    k = np.clip(fold + slit, 0, 1)[:, None]
-    c = np.array(BRAIN) * (1 - k) + np.array(SULCUS) * k
-    vein = np.clip(1 - np.abs(noise(n, 4.3, 9)) / .035, 0, 1)[:, None] * (1 - k)
-    c = c * (1 - .75 * vein) + np.array([.35, .02, .04]) * .75 * vein
-    stem = tube([(0, -.03, -.02), (0, -.06, -.028), (0, -.13, -.035)], [.018, .013, .009], (.78, .62, .5), 10)
-    return merge([(v + HEAD_AT, f, c), (stem[0] + HEAD_AT, outward(stem[0], stem[1]), stem[2])])
-
-
-def skull():
-    n, f = sphere(4)
-    parts = []
-    for k, col in ((1.0, BONE), (.93, (.62, .42, .34))):
-        v = n * np.array([.0705, .0655, .089]) * k * (1 + .012 * noise(n, 3, 2))[:, None]
-        c = np.outer(1 + .12 * noise(n, 7, 3), col)
-        parts.append((v + HEAD_AT, f if k == 1.0 else f[:, ::-1], np.clip(c, 0, 1)))
-    return merge(parts)
-
-
 # -- loose bits (around the origin) -----------------------------------------------------------------------
 def brain_chunk(seed):
     n, f = sphere(3)
@@ -533,11 +501,10 @@ if __name__ == "__main__":
     lower = {"spine_low": spine(.90, 1.18), "belly": belly(), "pelvis": pelvis()}
     for k, (v, t, c) in upper.items():      # the chest gets flatter towards the collar
         v[:, 2] -= np.clip(v[:, 1] - 1.30, 0, .16) * .22 * np.clip((v[:, 2] + .05) / .1, 0, 1)
-    head = {"skull": skull(), "brain": brain()}
-    m = {**upper, **lower, **head}
+    m = {**upper, **lower}
     # the women's bodies are 3 cm shorter at the chest, narrower and sit further back
     thin = lambda k, v: np.stack([v[:, 0], v[:, 1], v[:, 2] - (np.clip(v[:, 1] - 1.27, 0, .16) * .28 * np.clip((v[:, 2] + .06) / .08, 0, 1) if k in upper else 0)], 1)
-    f = {k: (thin(k, v) * np.array([.84, 1, .80]) + (0, -.03 if k in upper else -.015, -.028) if k not in head else v * np.array([.97, .97, .97]), t, c) for k, (v, t, c) in m.items()}
+    f = {k: (thin(k, v) * np.array([.84, 1, .80]) + (0, -.03 if k in upper else -.015, -.028), t, c) for k, (v, t, c) in m.items()}
     write(os.path.join(OUT, "insides_m.glb"), m)
     write(os.path.join(OUT, "insides_f.glb"), f)
     bits = {f"brain_{i}": brain_chunk(20 + i) for i in range(4)}

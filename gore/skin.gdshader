@@ -14,6 +14,7 @@ uniform vec4 keep = vec4(0.0, 0.0, 0.0, -1.0);   // a severed limb: only what is
 uniform float blood : hint_range(0, 1) = 0.0;
 uniform float soot : hint_range(0, 1) = 0.0;
 uniform bool show_blood = true;
+uniform vec4 mouth = vec4(0.0);             // the avatar's own mouth is left out when the w is set
 
 varying vec3 rest;
 varying float head;
@@ -42,6 +43,9 @@ void vertex() {
 void fragment() {
 	vec4 tex = texture(albedo, UV);
 	if (cutout && tex.a < 0.4) {
+		discard;
+	}
+	if (mouth.w > 0.0 && head > 0.3 && length((rest - mouth.xyz) / (vec3(0.034, 0.027, 0.060) * mouth.w)) < 1.0) {
 		discard;
 	}
 	vec3 p = rest + 10.0;

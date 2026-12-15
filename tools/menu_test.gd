@@ -6,6 +6,7 @@ func _ready() -> void:
 	var before := [Settings.blood, Settings.wounds, Settings.brains, Settings.limbs]
 	var start: Node = load("res://start.tscn").instantiate()
 	add_child(start)
+	get_window().mode = Window.MODE_WINDOWED       # the clicks are aimed at a window
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	await wait(1.1)
 	await snap("1_warning")

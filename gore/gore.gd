@@ -65,6 +65,8 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	explosion(at, Vector3.UP)
 	for file: String in ["gore_0.mp3", "gore_1.mp3", "sever.mp3", "crowd.mp3"]:
 		sound("sounds/" + file, at)
+	for file: String in ["head_m", "head_f"]:
+		Body.parts(file)
 	var ready: Array[Resource] = []
 	for file: String in ["scream_m0", "scream_m1", "scream_m2", "scream_m3", "scream_f0", "scream_f1", "scream_f2", "scream_f3", "shock_m", "shock_f", "motor"]:
 		ready.append(load("res://sounds/%s.wav" % file))

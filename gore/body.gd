@@ -15,6 +15,9 @@ const CUTS := {
 	"thigh_L": [3, "shin_L", 0.48, 1.35], "shin_L": [3, "foot_L", 0.4, 1.1],
 	"thigh_R": [4, "shin_R", 0.48, 1.35], "shin_R": [4, "foot_R", 0.4, 1.1],
 }
+## How much of a big hole in the head is also missing in each layer, and how bloody it is.
+const BITES := {"flesh": 0.95, "skull": 0.80, "jaw": 0.66, "teeth": 0.55, "tongue": 0.5, "eyes": 0.7, "brain": 0.48}
+const WET := {"flesh": 0.42, "skull": 0.33, "jaw": 0.33, "teeth": 0.24, "tongue": 0.36, "eyes": 0.28, "brain": 0.34}
 const CUSTOM_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT \
 	| Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
 
@@ -39,6 +42,7 @@ var _soot := 0.0
 var _extra: Array[Node] = []      # everything added to the body
 var _organs: Array[ShaderMaterial] = []
 var _head_inside: Node3D
+var _head_open := false
 var _torso_open := false
 
 
@@ -199,14 +203,19 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 		splash(0.12)
 		return
 	var torso: bool = hit.group == -1
+	var head: bool = hit.group == 0 and size_out > 0.03
+	if head:
+		var face: Vector3 = hit.a - rest_of("head")
+		if face.y < 0.065 and face.z > 0.0:           # through the jaw: that breaks open in front as well
+			size_in = 0.036
 	if hit.bone_in == hit.bone_out or torso or hit.group == 0:
 		_add_wound(hit.a, size_in, hit.b, size_out, hit.bone_in)
-		if hit.group != 0 and hit.a.distance_to(hit.b) > 0.02:
-			_tunnel(hit, size_in, size_out)
+		if hit.a.distance_to(hit.b) > 0.02:
+			_tunnel(hit, size_in, size_out, head)
 	else:                           # in and out on either side of a bent joint
 		_add_wound(hit.a, size_in, hit.a, size_in, hit.bone_in)
 		_add_wound(hit.b, size_out, hit.b, size_out, hit.bone_out)
-	if hit.group == 0 and size_out > 0.03:
+	if head:
 		_show_head()
 	var through: Vector3 = (hit.b - hit.a).normalized()
 	if through == Vector3.ZERO:
@@ -280,7 +289,7 @@ func burn(amount: float) -> void:
 
 
 ## The wet walls of a bullet hole, from one side of the body to the other.
-func _tunnel(hit: Dictionary, size_in: float, size_out: float) -> void:
+func _tunnel(hit: Dictionary, size_in: float, size_out: float, head := false) -> void:
 	var a: Vector3 = hit.a
 	var b: Vector3 = hit.b
 	var along := (b - a).normalized()
@@ -288,18 +297,29 @@ func _tunnel(hit: Dictionary, size_in: float, size_out: float) -> void:
 	var up := side.cross(along)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const SIDES := 14
-	var rings := clampi(int(a.distance_to(b) / 0.012), 4, 24)
+	const SIDES := 18
+	var rings := clampi(int(a.distance_to(b) / (0.005 if head else 0.012)), 4, 48)
+	var kinds: Array[String] = []
 	for r in rings + 1:
 		var t := float(r) / rings
+		var kind := _matter(a.lerp(b, t)) if head else "meat"
+		kinds.append(kind)
+		var size := lerpf(size_in, size_out, t if head else t * t)
+		if kind == "brain" and size > 0.03:
+			size *= BITES.brain
 		for k in SIDES:
 			var angle := TAU * k / SIDES
 			var out := side * cos(angle) + up * sin(angle)
-			var radius := lerpf(size_in, size_out, t * t) * randf_range(0.92, 1.28) + 0.001
-			st.set_color(Color(0.45, 0.06, 0.05).lerp(Color(0.75, 0.5, 0.28), 0.22 if (t < 0.08 or t > 0.92) and randf() < 0.5 else 0.0))
+			var radius := size * (randf_range(0.98, 1.10) if head else randf_range(0.92, 1.28)) + 0.001
+			var color := Color(0.45, 0.06, 0.05).lerp(Color(0.75, 0.5, 0.28), 0.22 if (t < 0.08 or t > 0.92) and randf() < 0.5 else 0.0)
+			if kind == "brain":
+				color = Color(0.80, 0.50, 0.45).lerp(Color(0.50, 0.12, 0.11), randf() * 0.8)
+			st.set_color(color)
 			st.set_normal(-out)
 			st.add_vertex(a.lerp(b, t) + out * radius)
 	for r in rings:
+		if kinds[r] != kinds[r + 1] or kinds[r] in ["bone", "mouth"]:     # there the skull, the teeth and the tongue show
+			continue
 		for k in SIDES:
 			var i := r * SIDES + k
 			var j := r * SIDES + (k + 1) % SIDES
@@ -307,9 +327,66 @@ func _tunnel(hit: Dictionary, size_in: float, size_out: float) -> void:
 				st.add_index(v)
 	var tube := MeshInstance3D.new()
 	tube.mesh = st.commit()
-	tube.material_override = Gore.wet(0.62)
+	var wet := Gore.wet(0.5 if head else 0.62)
+	if head:
+		wet.set_shader_parameter("shine", 0.15)
+	tube.material_override = wet
 	_attach(skeleton.get_bone_name(hit.bone_in)).add_child(tube)
 	tube.layers = 2
+
+
+## The same for a side of the head that is gone: what is left of the brain is solid.
+func _crater(bone: String, at: Vector3, size: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 48
+	ball.rings = 24
+	var a := ball.get_mesh_arrays()
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var place := PackedVector3Array()
+	var keep: Array[bool] = []
+	for v in verts:
+		var rough := 1.0 + 0.10 * sin(v.x * 9.0 + at.z * 70.0) * sin(v.y * 11.0 + 1.0) * sin(v.z * 10.0 + at.x * 90.0) + randf_range(-0.015, 0.015)
+		place.append(at + v * size * rough * BITES.brain * 1.04)
+		keep.append(_matter(place[-1]) == "brain")
+	for i in range(0, index.size(), 3):
+		if keep[index[i]] and keep[index[i + 1]] and keep[index[i + 2]]:
+			for k in 3:
+				var v := index[i + k]
+				st.set_color(Color(0.80, 0.50, 0.45).lerp(Color(0.50, 0.12, 0.11), randf() * 0.7))
+				st.set_normal(-verts[v])
+				st.add_vertex(place[v])
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	var wet := Gore.wet(0.42)
+	wet.set_shader_parameter("shine", 0.12)
+	m.material_override = wet
+	m.layers = 2
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_attach(bone).add_child(m)
+
+
+func _is_woman() -> bool:
+	return rest_of("chest").y < 1.305
+
+
+## What a place in the head is made of; sizes as in tools/make_head.py.
+func _matter(at: Vector3) -> String:
+	var p := at - rest_of("head")
+	if _is_woman():
+		p = (p - Vector3(0, -0.004, -0.003)) / 0.965
+	var skull := p - Vector3(0, 0.128, 0.008)
+	if (skull / Vector3(0.0655, 0.0655, 0.0855)).length() < 1.0:
+		return "brain"
+	if (skull / Vector3(0.076, 0.076, 0.096)).length() < 1.0:
+		return "bone"
+	if ((p - Vector3(0, 0.024, 0.066)) / Vector3(0.036, 0.028, 0.056)).length() < 1.0:
+		return "mouth"
+	return "meat"
 
 
 ## A node that moves with a bone, in which things are placed as on the body at rest.
@@ -357,6 +434,10 @@ func _set_wounds(m: ShaderMaterial) -> void:
 	if not m in _organs:
 		if not _flow.is_empty():
 			m.set_shader_parameter("flow", _flow.duplicate())
+		if _head_open:                     # the avatar's own mouth gives way to the real one
+			var woman := _is_woman()
+			var mouth := rest_of("head") + (Vector3(0, 0.0185, 0.0455) if woman else Vector3(0, 0.0235, 0.050))
+			m.set_shader_parameter("mouth", Vector4(mouth.x, mouth.y, mouth.z, 0.965 if woman else 1.0))
 		m.set_shader_parameter("blood", _blood)
 		m.set_shader_parameter("soot", _soot)
 		m.set_shader_parameter("show_blood", Settings.blood)
@@ -375,9 +456,9 @@ static func parts(file: String) -> Dictionary:
 	return _inside[file]
 
 
-func _organ(holder: Node3D, part: String, bite: float, blood: float) -> void:
+func _organ(holder: Node3D, part: String, bite: float, blood: float, file := "insides") -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = parts("insides_m" if rest_of("chest").y > 1.305 else "insides_f")[part]
+	m.mesh = parts(file + ("_f" if _is_woman() else "_m"))[part]
 	var wet := Gore.wet(blood)
 	wet.set_shader_parameter("bite", bite)
 	m.material_override = wet
@@ -392,10 +473,32 @@ func _show_head() -> void:
 	_head_inside = _attach("head")
 	# the models are made around the head bone
 	_head_inside.transform = Transform3D.IDENTITY
-	for part: String in ["skull", "brain"]:
-		_organ(_head_inside, part, 0.82 if part == "skull" else 0.62, 0.42)
+	_head_open = true
+	for part: String in BITES:
+		_organ(_head_inside, part, BITES[part], WET[part], "head")
+	_organs[-BITES.size()].set_shader_parameter("near", 0.04)         # muscle: not where the skin is whole
 	for m: MeshInstance3D in _head_inside.get_children():     # wounds are placed on the whole body
 		(m.material_override as ShaderMaterial).set_shader_parameter("offset", rest_of("head"))
+		(m.material_override as ShaderMaterial).set_shader_parameter("shine", 0.25)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Blow a side of the head away: something came from `from`.
+func open_head(from: Vector3) -> void:
+	if _head_open or not Settings.brains or cut.has(0):
+		return
+	var bone := skeleton.find_bone("head")
+	var inside := skeleton.get_bone_global_rest(bone).affine_inverse() * (rest_of("head") + Vector3(0, randf_range(0.03, 0.15), 0.02))
+	var target := pose()[bone] * inside
+	var dir := (target - from).normalized()
+	for hit: Dictionary in trace(target - dir, dir, 2.0):
+		if hit.group == 0:
+			_add_wound(hit.a, 0.066, hit.a, 0.066, bone)
+			_crater("head", hit.a, 0.066)
+			_pour(bone, hit.a, (hit.a - hit.b).normalized(), 2.0, 9.0)
+			_show_head()
+			_update()
+			return
 
 
 ## Blow the torso open where something came from `from`: ribs and organs show.

@@ -7,6 +7,8 @@ uniform int wound_count = 0;
 uniform vec4 wound_a[16];
 uniform vec4 wound_b[16];
 uniform float bite = 1.0;                  // how much of a big hole is also missing here
+uniform float near = 0.0;                  // > 0: only there this close to a wound
+uniform float shine = 0.45;                // less deep inside, where no sky is to be mirrored
 uniform float blood = 0.45;
 uniform float grain = 1.0;
 uniform vec3 offset = vec3(0.0);            // where the model's origin is on the body at rest
@@ -36,6 +38,7 @@ void fragment() {
 	float fine = noise(p * 190.0 * grain) * 0.6 + noise(p * 470.0 * grain) * 0.4;
 	float wide = noise(p * 42.0 * grain) * 0.6 + noise(p * 105.0 * grain) * 0.4;
 	float torn = 0.0;
+	float away = 1.0;
 	for (int i = 0; i < wound_count; i++) {
 		vec3 a = wound_a[i].xyz;
 		vec3 ab = wound_b[i].xyz - a;
@@ -46,7 +49,11 @@ void fragment() {
 		if (d < r) {
 			discard;
 		}
+		away = min(away, d - size);
 		torn = max(torn, 1.0 - smoothstep(r, r + 0.012, d));
+	}
+	if (near > 0.0 && away > near) {
+		discard;
 	}
 	vec3 color = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
 	float coat = smoothstep(0.0, 0.16, wide * 0.7 + fine * 0.3 - 1.0 + blood + torn * 0.5);
@@ -55,6 +62,6 @@ void fragment() {
 		color = mix(vec3(0.24, 0.014, 0.010), vec3(0.08, 0.003, 0.003), wide);
 	}
 	ALBEDO = color;
-	ROUGHNESS = mix(0.42, 0.16, coat) + 0.16 * wide;
-	SPECULAR = 0.45;
+	ROUGHNESS = mix(0.42, 0.16, coat) + 0.16 * wide + (0.45 - shine) * 0.9;
+	SPECULAR = shine;
 }

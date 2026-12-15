@@ -23,13 +23,14 @@ func start(strength: float, seconds: float) -> void:
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_follow(0.0)
-	amount = int(110 * sqrt(strength))
+	amount = int(170 * sqrt(strength))
 	lifetime = 0.75
+	fixed_fps = 90                        # an even stream, also when the game runs slowly
 	local_coords = true
 	spread = 2.5
 	gravity = Vector3(0, -9.8, 0)
 	emission_shape = EMISSION_SHAPE_SPHERE
-	emission_sphere_radius = 0.003 * strength
+	emission_sphere_radius = 0.0012 * strength
 	scale_amount_min = 0.75
 	scale_amount_max = 1.15
 	particle_flag_align_y = true
@@ -39,13 +40,14 @@ func start(strength: float, seconds: float) -> void:
 	scale_curve_z = _line(1.0, 0.55)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var drop := CapsuleMesh.new()         # drawn out along the way they fall: together they make a stream
-	drop.radius = 0.004 * sqrt(strength)
+	drop.radius = 0.0023 * sqrt(strength)
 	drop.height = 0.036
 	drop.radial_segments = 6
 	drop.rings = 2
 	var red := StandardMaterial3D.new()
 	red.albedo_color = Color(0.27, 0.006, 0.005)
-	red.roughness = 0.08
+	red.roughness = 0.22
+	red.metallic_specular = 0.35
 	drop.material = red
 	mesh = drop
 

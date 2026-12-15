@@ -531,6 +531,8 @@ func blast(center: Vector3) -> void:
 	var away := (middle - center).normalized()
 	if distance < 3.6:
 		Gore.here.spray(middle, (away + Vector3.UP * 0.5).normalized(), 2.4, 6.0)
+	if distance < 3.6 and randf() < 0.6:
+		body.open_head(center)
 	if Settings.limbs and distance < 3.6:
 		var chance := clampf(1.15 - distance * 0.27, 0.2, 1.0)
 		for pair: Array in [["neck"], ["upper_arm_L", "forearm_L"], ["upper_arm_R", "forearm_R"], ["thigh_L", "shin_L"], ["thigh_R", "shin_R"]]:
