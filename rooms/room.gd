@@ -347,11 +347,12 @@ func _front(door: int) -> void:
 		_pane(Vector2(2.72, 0.58), p(mid, 0.12, 2.48))
 
 
-func _pane(size: Vector2, at: Vector3, parent: Node3D = self) -> void:
+func _pane(size: Vector2, at: Vector3, parent: Node3D = self) -> Pane:
 	var pane := Pane.new(size.x, size.y)
 	pane.position = at
 	parent.add_child(pane)
 	panes.append(pane)
+	return pane
 
 
 # -- doors ------------------------------------------------------------------------------------------------
@@ -361,6 +362,7 @@ func _pane(size: Vector2, at: Vector3, parent: Node3D = self) -> void:
 func swing(x: float, d: float, width: float, turn: float, glass := false, flat: Flat = null) -> void:
 	var leaves := []
 	var locked: AnimatableBody3D
+	var stops: Array[PhysicsBody3D] = []        # what is in the way while the door is shut
 	var two := width > 1.5
 	var w := width / 2 if two else width - 0.1
 	var mat := plain(paint.darkened(0.25), 0.45) if glass else plain(Color(0.42, 0.40, 0.36), 0.5)
@@ -383,7 +385,7 @@ func swing(x: float, d: float, width: float, turn: float, glass := false, flat: 
 				box(Vector3(e * (w / 2 - 0.045), high / 2, 0), Vector3(0.09, high, 0.05), mat, leaf)
 			box(Vector3(0, 0.14, 0), Vector3(w - 0.18, 0.26, 0.05), mat, leaf)
 			box(Vector3(0, high - 0.06, 0), Vector3(w - 0.18, 0.12, 0.05), mat, leaf)
-			_pane(Vector2(w - 0.18, high - 0.39), Vector3(0, high / 2 + 0.07, 0), leaf)
+			stops.append(_pane(Vector2(w - 0.18, high - 0.39), Vector3(0, high / 2 + 0.07, 0), leaf)._body)
 		else:
 			box(Vector3(0, high / 2, 0), Vector3(w, high, 0.045), mat, leaf)
 			for y: float in [0.55, 1.45]:
@@ -402,12 +404,13 @@ func swing(x: float, d: float, width: float, turn: float, glass := false, flat: 
 			if flat:
 				body.collision_layer = 8 | Pane.LAYER
 				locked = body
+				stops.append(body)
 		for f: float in [-1.0, 1.0]:
 			box(Vector3(s * -(w / 2 - 0.07), 1.02, f * 0.055), Vector3(0.03, 0.30 if glass else 0.03, 0.03), brass, leaf)
 			if not glass:
 				box(Vector3(s * -(w / 2 - 0.12), 1.02, f * 0.07), Vector3(0.12, 0.022, 0.02), brass, leaf)
 		leaves.append([hinge, s])
-	doors.append({"node": at, "leaves": leaves, "angle": 0.0, "to": 0.0, "bell": glass, "reach": 1.9 if glass else 1.6, "flat": flat, "body": locked, "broken": false})
+	doors.append({"node": at, "leaves": leaves, "angle": 0.0, "to": 0.0, "bell": glass, "reach": 1.9 if glass else 1.6, "flat": flat, "body": locked, "stops": stops, "broken": false})
 	if flat:
 		_lock(doors[-1])
 
@@ -475,12 +478,13 @@ func _process(delta: float) -> void:
 		return
 	var camera := get_viewport().get_camera_3d()
 	var middle := global_transform * p(wide / 2, deep / 2)
-	if not is_visible_in_tree() or camera and camera.global_position.distance_to(middle) > 45.0:
+	if not is_visible_in_tree():
 		return
+	var far := camera != null and camera.global_position.distance_to(middle) > 45.0      # doors open there too
 	_tick -= delta
 	var look := _tick < 0.0
 	if look:
-		_tick = 0.1
+		_tick = 0.25 if far else 0.1
 		_people.clear()
 		if game.player.global_position.distance_squared_to(middle) < 225.0:
 			_people.append(game.player)
@@ -491,9 +495,19 @@ func _process(delta: float) -> void:
 		if look:
 			_mind(door)
 		if door.angle != door.to:
+			var was: float = door.angle
 			door.angle = move_toward(lerpf(door.angle, door.to, 1.0 - exp((-16.0 if door.broken else -11.0) * delta)), door.to, delta * 0.15)
 			for leaf: Array in door.leaves:
 				(leaf[0] as Node3D).rotation.y = leaf[1] * door.angle
+			if door.angle == 0.0 and was != 0.0 and not door.broken:
+				_in_the_way(door, true)
+
+
+## An open door holds nobody up.
+func _in_the_way(door: Dictionary, yes: bool) -> void:
+	for body: PhysicsBody3D in door.stops:
+		if is_instance_valid(body):
+			body.set_deferred("collision_layer", (body.collision_layer | Pane.LAYER) if yes else (body.collision_layer & ~Pane.LAYER))
 
 
 ## Does anybody want to go through?
@@ -512,6 +526,7 @@ func _mind(door: Dictionary) -> void:
 			side = 1.0 if at.z > 0.0 else -1.0
 	if door.to == 0.0 and nearest < door.reach * door.reach:
 		door.to = side * 1.65
+		_in_the_way(door, false)
 		Gore.here.sound("sounds/door.wav", node.global_position, -9.0, randf_range(0.9, 1.1))
 		if door.bell:
 			Gore.here.sound("sounds/shop_bell.wav", node.global_position, -14.0)

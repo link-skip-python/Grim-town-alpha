@@ -604,15 +604,16 @@ func _planter(at: Vector3, yaw: float) -> void:
 
 func _bake() -> void:
 	var mesh := NavigationMesh.new()
-	mesh.cell_size = 0.2
+	mesh.cell_size = 0.1           # finer than the walls are thick
 	mesh.cell_height = 0.2
 	mesh.agent_radius = 0.4
 	mesh.agent_height = 1.8
 	mesh.agent_max_climb = 0.2
-	mesh.region_min_size = 4
+	mesh.region_min_size = 8
+	mesh.edge_max_error = 1.0
 	NavigationServer3D.bake_from_source_geometry_data(mesh, _nav)
 	var map := get_world_3d().navigation_map
-	NavigationServer3D.map_set_cell_size(map, 0.2)
+	NavigationServer3D.map_set_cell_size(map, 0.1)
 	NavigationServer3D.map_set_cell_height(map, 0.2)
 	_region = NavigationRegion3D.new()
 	_region.navigation_mesh = mesh

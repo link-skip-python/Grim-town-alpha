@@ -32,9 +32,10 @@ const MUZZLES: Array[Vector3] = [Vector3(0.18, 0.061, 0), Vector3(0.137, 0.046, 
 const SIGHTS: Array[Vector3] = [Vector3(-0.04, 0.084, 0), Vector3(-0.023, 0.079, 0), Vector3.ZERO,
 	Vector3(-0.30, 0.052, -0.1435), Vector3(0.05, 0.102, 0), Vector3.ZERO]
 const EYE_TO_SIGHT := [0.14, 0.14, 0.0, -0.05, 0.22, 0.0]  # how much closer it comes when aiming
-const SILENCER_AT := Vector3(0.247, 0.162, 0)             # on the pistol
-## Where the left hand holds the long guns, seen from where it holds the rifle (in front of the camera).
-const LEFT_AT := {SHOTGUN: Vector3(0.014, -0.072, -0.10), RIFLE: Vector3(0.014, -0.030, 0), FLAMER: Vector3(0.008, -0.045, 0)}
+const THICK := 1.28             # the silencer swallows the front sight
+const SILENCER_AT := Vector3(0.202, 0.061 + 0.101 * THICK, 0)      # on the pistol, close to the slide
+## Where the left hand goes, seen from where the models of the arms have it (in front of the camera).
+const LEFT_AT := {PISTOL: Vector3(0.045, 0.01, -0.095), TASER: Vector3(0.045, 0.01, -0.095), SHOTGUN: Vector3(0.014, -0.072, -0.10), RIFLE: Vector3(0.014, -0.030, 0), FLAMER: Vector3(0.008, -0.045, 0)}
 
 var player: Player
 var current := PISTOL
@@ -108,6 +109,7 @@ static func model_of(which: int) -> Node3D:
 		var tube: Node3D = load("res://weapon/silencer.glb").instantiate()
 		tube.name = "Silencer"
 		tube.position = SILENCER_AT
+		tube.scale = Vector3(1, THICK, THICK)
 		tube.visible = false
 		gun.add_child(tube)
 	for m: MeshInstance3D in gun.find_children("*", "MeshInstance3D", true, false):
@@ -161,6 +163,7 @@ func setup(p_player: Player) -> void:
 	var tube: Node3D = load("res://weapon/silencer.glb").instantiate()
 	_guns[PISTOL].add_child(tube)
 	tube.position = SILENCER_AT
+	tube.scale = Vector3(1, THICK, THICK)
 	tube.visible = false
 	_parts.silencer = [tube, tube.position]
 	for pair: Array in [["slide", PISTOL, "service_pistol_slide_a"], ["pump", SHOTGUN, "pump"], ["breech", SHOTGUN, "bolt"], ["bolt", RIFLE, "bolt"], ["magazine", RIFLE, "magazine"]]:
@@ -747,8 +750,12 @@ static func _along(t: float, way: Array) -> Vector3:
 
 func _work_pistol() -> void:
 	_shift("slide", -Vector3(0.03 * clampf(_kick * 1.6 - 0.4, 0, 1) if ammo[PISTOL] > 0 else 0.03, 0, 0))
-	var left := Vector3.ZERO
-	if _screwing > 0:
+	var rest: Vector3 = LEFT_AT[PISTOL]
+	var left := rest
+	var bit: Node3D = _parts.silencer[0]
+	if _screwing <= 0:                   # also when another weapon came in between
+		bit.transform = Transform3D(Basis.from_scale(Vector3(1, THICK, THICK)), SILENCER_AT)
+	else:
 		var t := 1.0 - _screwing / 1.25                 # on: it turns while the hand is there; off: the other way round
 		var tip := sin(clampf(t, 0, 1) * PI)
 		if silenced:
@@ -756,13 +763,12 @@ func _work_pistol() -> void:
 		var screwed := smoothstep(0.45, 0.85, t)
 		position += Vector3(-0.02, -0.03, 0.06) * tip
 		rotation += Vector3(0.1, 0.45, 0.25) * tip
-		var held := _along(t, [[0.0, Vector3.ZERO], [0.22, Vector3(-0.12, -0.25, 0.05)], [0.42, Vector3(0.01, 0.045, -0.27)], [0.85, Vector3(0.01, 0.045, -0.23)], [1.0, Vector3.ZERO]])
+		var held := _along(t, [[0.0, rest], [0.22, Vector3(-0.12, -0.25, 0.05)], [0.42, Vector3(0.035, 0.055, -0.30)], [0.85, Vector3(0.035, 0.055, -0.25)], [1.0, rest]])
 		left = held
-		var bit: Node3D = _parts.silencer[0]
-		bit.basis = Basis(Vector3.RIGHT, screwed * TAU * 2.0)
+		bit.basis = Basis(Vector3.RIGHT, screwed * TAU * 2.0).scaled_local(Vector3(1, THICK, THICK))
 		var axis := Vector3(0, -0.101, 0)                # it turns about its own middle
-		var apart := _guns[PISTOL].basis.inverse() * (held - Vector3(0.01, 0.045, -0.27)) if t < 0.42 else Vector3.ZERO
-		bit.position = SILENCER_AT + axis - bit.basis * axis + Vector3(0.05 * (1.0 - screwed), 0, 0) + apart
+		var apart := _guns[PISTOL].basis.inverse() * (held - Vector3(0.035, 0.055, -0.30)) if t < 0.42 else Vector3.ZERO
+		bit.position = SILENCER_AT + axis * THICK - bit.basis * axis + Vector3(0.05 * (1.0 - screwed), 0, 0) + apart
 	_left[PISTOL].position = left
 
 

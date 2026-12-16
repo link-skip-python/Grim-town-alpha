@@ -101,6 +101,10 @@ var _face := Vector3.ZERO       # point to look at while standing (ZERO: nowhere
 var _safe := Vector3.ZERO
 var _wave_cooldown := 0.0
 var _stuck_time := 0.0
+var _held_up := 0.0
+var _pushing := 0.0
+var _map_check := 0.0
+var _pull := Vector3.ZERO       # back to where people walk
 var _stuck_pos := Vector3.ZERO
 var _talking := false
 var _in_view: VisibleOnScreenNotifier3D
@@ -154,7 +158,9 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	add_child(_shape)
 
 	_agent = NavigationAgent3D.new()
-	_agent.path_desired_distance = 0.6
+	_agent.path_desired_distance = 0.3       # no cutting corners: there is a wall
+	_agent.path_height_offset = 0.28         # the map lies this much above the feet
+	_agent.path_max_distance = 0.8           # pushed off the way: look for a new one
 	_agent.target_desired_distance = 0.5
 	_agent.radius = 0.42
 	_agent.neighbor_distance = 5.0
@@ -313,23 +319,35 @@ func _around(wish: Vector3) -> Vector3:
 
 func _move(wish: Vector3, delta: float) -> void:
 	# avoidance steers walkers around each other; people standing still hold their ground
-	var target := _safe if wish != Vector3.ZERO else Vector3.ZERO
+	_pushing -= delta
+	var target := Vector3.ZERO if wish == Vector3.ZERO else wish if _pushing > 0.0 else _safe
 	var hurry := 1.6 if state == State.FLEE else 1.0
 	velocity = velocity.lerp(Vector3(target.x, 0, target.z), 1.0 - exp(-8.0 * hurry * delta))
 	if _leave == Vector3.ZERO and velocity.length_squared() > 0.0004:
 		velocity.y = 0.0
 		move_and_slide()
 	var pos := global_position
-	var on_mesh := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, pos)
-	if _leave == Vector3.ZERO and Vector2(on_mesh.x - pos.x, on_mesh.z - pos.z).length() > 0.2:       # never through a wall
-		_leave = game.town.free_near(global_position)
+	_map_check -= delta
+	if _map_check < 0.0:                     # asking the map is slow, and the walls are solid anyway
+		_map_check = randf_range(0.12, 0.2)
+		var on_mesh := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, Vector3(pos.x, game.ground_height(pos) + 0.28, pos.z))
+		_pull = Vector3(on_mesh.x - pos.x, 0, on_mesh.z - pos.z)
+		if _leave == Vector3.ZERO and _pull.length() > 0.5:       # never through a wall
+			_leave = game.town.free_near(global_position)
+		if _pull.length() < (0.3 if fposmod(on_mesh.y, Town.STOREY) > 0.45 else 0.06):
+			_pull = Vector3.ZERO             # on the stairs the nearest place is always a little lower down
 	if _leave != Vector3.ZERO:
-		on_mesh = global_position.move_toward(Vector3(_leave.x, global_position.y, _leave.z), 1.9 * delta)
-		if Vector2(on_mesh.x - _leave.x, on_mesh.z - _leave.z).length() < 0.03:
+		var step := global_position.move_toward(Vector3(_leave.x, global_position.y, _leave.z), 1.9 * delta)
+		if Vector2(step.x - _leave.x, step.z - _leave.z).length() < 0.03:
 			_leave = Vector3.ZERO
-	if _leave != Vector3.ZERO or test_move(global_transform, Vector3(on_mesh.x - pos.x, 0, on_mesh.z - pos.z)) == false:
-		pos.x = on_mesh.x
-		pos.z = on_mesh.z
+			_pull = Vector3.ZERO
+		pos.x = step.x
+		pos.z = step.z
+	elif _pull != Vector3.ZERO:
+		var step := _pull * (1.0 - exp(-10.0 * delta))
+		_pull -= step
+		if not test_move(global_transform, step):
+			pos += step
 	pos.y = lerpf(global_position.y, game.ground_height(pos), 1.0 - exp(-14.0 * delta))
 	global_position = pos
 	Gore.here.walk(self, rotation.y)
@@ -409,6 +427,11 @@ func _arrived() -> void:
 
 func _check_stuck(delta: float) -> void:
 	_stuck_time += delta
+	_held_up = _held_up + delta if get_real_velocity().length() < 0.25 * _speed else 0.0
+	if _held_up > 0.5:                       # something is in the way: look again from here
+		_held_up = 0.0
+		_agent.target_position = _agent.target_position
+		_pushing = 1.2                       # and past whoever does not let them through
 	if _stuck_time > 2.5:
 		if global_position.distance_to(_stuck_pos) < 0.5:
 			if state == State.MEET:
