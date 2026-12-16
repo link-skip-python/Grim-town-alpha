@@ -7,13 +7,16 @@ const PLAZA := 18.0          # half size of the plaza
 const ROAD := 25.0           # outer edge of the road
 const WALL := 33.0           # building fronts
 const CURB := 0.12           # pavement height above the road
+const STOREY := 3.2
 const CROSSINGS := [-9.0, 9.0]
 const CROSSING_HALF := 1.7
 const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2), Color(1.7, 2.7, 3.1), Color(1.2, 1.9, 2.4)]
-const SHOPS := ["BAKERY", "BOOKS", "CAFÉ LUNA", "FLOWERS", "GROCERY", "BARBER", "RECORDS", "PIZZA", "TAILOR", "PHARMACY", "TOYS", "APARTMENTS", "ANTIQUES", "PRINTS", "SHOES", "BIKES"]
+const SHOPS := ["BAKERY", "ELM HOUSE", "CAFÉ LUNA", "ROSE COURT", "GROCERY", "KING'S HOUSE", "RECORDS", "MAPLE HOUSE", "MILL FLATS", "PHARMACY", "TOYS", "APARTMENTS", "HILL HOUSE", "PARK FLATS", "LION HOUSE", "ASH COURT"]
 const AWNINGS := [Color(0.55, 0.12, 0.12), Color(0.1, 0.3, 0.22), Color(0.13, 0.2, 0.38), Color(0.7, 0.5, 0.16)]
 
-var _rooms := {2: Cafe, 4: Grocery, 9: Pharmacy, 11: Apartments}     # the buildings you can walk into
+var _rooms := {2: Cafe, 4: Grocery, 9: Pharmacy}     # the buildings you can walk into; most others are houses
+var _closed := [0, 6, 10]
+var flats: Array[Flat] = []
 
 static var lawns: Array[Rect2] = []
 static var wet: Array[ShaderMaterial] = []      # what blood can lie on
@@ -33,6 +36,7 @@ func build() -> void:
 	lawns.clear()
 	wet.clear()
 	Room.all.clear()
+	Apartments.houses.clear()
 	Thing.all.clear()
 	_ground()
 	_buildings()
@@ -40,9 +44,19 @@ func build() -> void:
 	_bake()
 
 
-## Height of the ground under a point: the road is a curb lower than the pavement.
+static func storey(y: float) -> int:
+	return 0 if y < 2.0 else clampi(floori((y + 0.2) / STOREY), 0, Blood.STOREYS - 1)
+
+
+## Height of the ground under a point: the road is a curb lower than the pavement, and houses have floors and stairs.
 static func height_at(p: Vector3) -> float:
 	var r := maxf(absf(p.x), absf(p.z))
+	if r > WALL:
+		for house in Apartments.houses:
+			var at := house.back * p
+			if at.x > 0.0 and at.x < house.wide and at.z < 0.0 and at.z > -house.deep:
+				return CURB + house.level(at)
+		return CURB
 	return 0.0 if r > PLAZA and r < ROAD else CURB
 
 
@@ -66,9 +80,19 @@ func ready_to_walk() -> bool:
 func random_place() -> Vector3:
 	for i in 20:
 		var p := NavigationServer3D.region_get_random_point(_region.get_rid(), 1, true)
-		if height_at(p) > 0:
+		if p.y < 1.0 and height_at(p) > 0 and not flats.any(func(f: Flat) -> bool: return f.has(p)):
 			return p
 	return Vector3(0, 0, 5)
+
+
+static var _models := {}           # file -> PackedScene: reading one from the disk again and again takes long
+var _floors := {}
+
+
+static func model(file: String) -> Node3D:
+	if not _models.has(file):
+		_models[file] = load("res://props/%s.glb" % file)
+	return _models[file].instantiate()
 
 
 # -- helpers -----------------------------------------------------------------------------------
@@ -88,7 +112,11 @@ func _material(file: String, texture_size: float, tint := Color.WHITE) -> Standa
 
 ## Ground with depth, see look/ground.gdshader.
 func _floor(file: String, texture_size: float, tint: Vector3, depth: float, puddles: float) -> ShaderMaterial:
+	var key := [file, texture_size, tint, depth, puddles]
+	if _floors.has(key):
+		return _floors[key]
 	var mat := ShaderMaterial.new()
+	_floors[key] = mat
 	mat.shader = preload("res://look/ground.gdshader")
 	mat.set_shader_parameter("colour", load("res://textures/%s_0.png" % file))
 	mat.set_shader_parameter("map", load("res://textures/%s_map.png" % file))
@@ -234,23 +262,40 @@ func _solid(center: Vector3, size: Vector3, yaw := 0.0, layer := 1) -> void:
 
 ## Keeps townspeople out of a rectangle.
 func _block(center: Vector3, size: Vector2, yaw := 0.0) -> void:
+	var base := floorf(center.y / STOREY + 0.1) * STOREY
 	var pts := PackedVector3Array()
 	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		pts.append(Vector3(center.x, 0, center.z) + Vector3(c.x * size.x / 2, 0, c.y * size.y / 2).rotated(Vector3.UP, yaw))
-	_nav.add_projected_obstruction(pts, -0.5, 2.0, false)
+	_nav.add_projected_obstruction(pts, base - 0.5, 2.0, false)
 
 
-func _walkable(xa: float, za: float, xb: float, zb: float) -> void:
+func _walkable(xa: float, za: float, xb: float, zb: float, y := 0.0) -> void:
 	var x0 := minf(xa, xb)
 	var x1 := maxf(xa, xb)
 	var z0 := minf(za, zb)
 	var z1 := maxf(za, zb)
-	_nav.add_faces(PackedVector3Array([Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1),
-		Vector3(x0, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1)]), Transform3D.IDENTITY)
+	_nav.add_faces(PackedVector3Array([Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1),
+		Vector3(x0, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1)]), Transform3D.IDENTITY)
+
+
+## The nearest place to walk on that is on this side of the walls.
+func free_near(at: Vector3) -> Vector3:
+	var map := get_world_3d().navigation_map
+	var space := get_world_3d().direct_space_state
+	for reach: float in [0.0, 0.3, 0.5, 0.7, 0.9, 1.15, 1.4, 1.8]:
+		for k in (1 if reach == 0.0 else 14):
+			var want := at + Vector3(sin(k * TAU / 14), 0, cos(k * TAU / 14)) * reach
+			var found := NavigationServer3D.map_get_closest_point(map, want)
+			if Vector2(found.x - want.x, found.z - want.z).length() > 0.12 or absf(found.y - at.y) > 1.0:
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.3, 0), Vector3(found.x, at.y + 1.3, found.z), Ragdoll.WORLD)
+			if reach == 0.0 or space.intersect_ray(ray).is_empty():
+				return Vector3(found.x, at.y, found.z)
+	return at
 
 
 func _prop(file: String, at: Vector3, yaw := 0.0, size := 1.0, keep := Callable()) -> void:
-	var p: Node3D = load("res://props/%s.glb" % file).instantiate()
+	var p := model(file)
 	if keep.is_valid():
 		for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
 			if not keep.call(_bounds(m, p)):
@@ -437,13 +482,13 @@ func _buildings() -> void:
 		for width: int in [[5, 6, 5, 6], [6, 5, 6, 5], [5, 5, 6, 6], [6, 6, 5, 5]][side]:
 			var floors: int = [2, 3, 2, 4, 3][(number * 2 + side) % 5]
 			_building(row, -WALL + column * 3, width, floors, TINTS[number % TINTS.size()],
-				SHOPS[number % SHOPS.size()], AWNINGS[number % AWNINGS.size()], dark, _rooms.get(number))
+				SHOPS[number % SHOPS.size()], AWNINGS[number % AWNINGS.size()], dark, _rooms.get(number, null if number in _closed else Apartments), number)
 			column += width
 			number += 1
 	_draw_batches()
 
 
-func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, shop: String, awning: Color, dark: Material, inside: GDScript) -> void:
+func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, shop: String, awning: Color, dark: Material, inside: GDScript, number: int) -> void:
 	var door := width / 2
 	var style: float = [8.0, 12.0, 16.0][_rng.randi() % 3]
 	var strip := _cell(-3, 3.4, 0.2)
@@ -460,7 +505,10 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 			var y := CURB + 3.2 + f * 3.2
 			var col: float = 12.0 if i == door else style
 			var src := 4.0 if f % 2 == 0 else 8.0
-			_panel(row, _cell(col, src), Vector3(col, src, 0), Vector3(x, y, 0), tint)
+			var cell := _cell(col, src)
+			if inside == Apartments:              # these get real glass
+				cell = cell.filter(func(k: Dictionary) -> bool: return k.box.position.z < -0.2 or k.box.size.z < 0.02)
+			_panel(row, cell, Vector3(col, src, 0), Vector3(x, y, 0), tint)
 			_panel(row, strip, Vector3(-3, 3.4, 0), Vector3(x, y - 0.2, 0), Color.WHITE)
 		_panel(row, strip, Vector3(-3, 3.4, 0), Vector3(x, top - 0.2, 0), Color.WHITE)
 		_panel(row, cornice, Vector3(-3, 4, 0), Vector3(x, top, 0), Color.WHITE)
@@ -470,9 +518,12 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 			_box(Vector3(x + 1.5, CURB + 2.39, 1.02), Vector3(2.3, 0.2, 0.04), cloth, row)
 	var w := width * 3.0
 	var low := CURB + 3.2 if inside else 0.0
-	_box(Vector3(x0 + w / 2, (low + top + 0.6) / 2, -2.4), Vector3(w - 0.02, top + 0.6 - low, 4.0), dark, row)
-	_hide_behind(Vector3(x0 + w / 2, (low + top) / 2, -2.4), Vector3(w, top - low, 3.8), row)
-	_solid(row.transform * Vector3(x0 + w / 2, (low + 16.0) / 2, -1), Vector3(w, 16.0 - low, 2), row.rotation.y)
+	if inside == Apartments:
+		low = top
+	else:
+		_box(Vector3(x0 + w / 2, (low + top + 0.6) / 2, -2.4), Vector3(w - 0.02, top + 0.6 - low, 4.0), dark, row)
+		_hide_behind(Vector3(x0 + w / 2, (low + top) / 2, -2.4), Vector3(w, top - low, 3.8), row)
+	_solid(row.transform * Vector3(x0 + w / 2, (low + 16.4) / 2, -1), Vector3(w, 16.4 - low, 2), row.rotation.y)
 	if inside:
 		var room: Room = inside.new()
 		room.town = self
@@ -481,7 +532,15 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 		room.transform = row.transform * Transform3D(Basis.IDENTITY, Vector3(x0, CURB, 0))
 		add_child(room)
 		Room.all.append(room)
+		if room is Apartments:
+			room.number = number + 1
+			room.floors = floors
+			room.glass = {8.0: Vector2(0.69, 2.32), 12.0: Vector2(1.18, 1.82), 16.0: Vector2(0.43, 2.57)}[style]
 		room.build()
+		room.merge()
+		if room is Apartments:
+			room.raise()
+			flats.append_array(room.flats)
 	var sign_x := x0 + door * 3 + 1.5
 	_box(Vector3(sign_x, CURB + 3.1, 0.1), Vector3(2.7, 0.5, 0.12), cloth, row)
 	var text := Label3D.new()

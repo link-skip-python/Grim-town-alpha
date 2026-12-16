@@ -125,7 +125,6 @@ func _cakes(x: float, d: float) -> void:
 	for s: float in [-0.75, 0.75]:
 		for e: float in [-0.24, 0.24]:
 			box(p(x + s, d + e, y + 0.17), Vector3(0.014, 0.32, 0.014), brass)
-	box(p(x, d, y + 0.335), Vector3(1.52, 0.014, 0.50), brass).visible = false
 	_pane(Vector2(1.48, 0.30), p(x, d - 0.24, y + 0.17))
 
 

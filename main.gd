@@ -59,13 +59,23 @@ func _ready() -> void:
 		for info: Dictionary in infos:
 			if info.name != PLAYER_MODEL:
 				cast.append([info.name, names[info.sex].pop_back()])
+		cast.append_array(Npc.residents(18 + Npc.POOL, names))
 	for who: Array in cast:
 		var npc := Npc.new()
 		npc.net_id = people.size()
 		npc.position = town.random_place()
 		npc.rotation.y = randf() * TAU
 		add_child(npc)
-		npc.setup(self, Person.info_of(who[0]), who[1])
+		var info := Person.info_of(who[0])
+		if who.size() > 2:
+			info.clothes = who[3]
+		npc.setup(self, info, who[1])
+		if who.size() > 2:
+			if int(who[2]) < 0:
+				npc.rest()
+			else:
+				var ground := town.flats.filter(func(f: Flat) -> bool: return (f.room as Apartments).storey == 0)
+				npc.move_in(ground[int(who[2]) % ground.size()])
 		people.append(npc)
 	await Gore.here.warm_up(player.camera, people[0])
 	birds = Birds.new()
@@ -209,13 +219,53 @@ func _process(delta: float) -> void:
 	_dot.visible = player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER]
 	if friends.has(Net.me) and Net.online:
 		_hud_together(delta)
+	if not Net.joined and ready_to_play and Engine.get_process_frames() % 12 == 0:
+		_fill_houses()
 	_tick -= delta
 	if _tick < 0 and not Net.joined:
 		_tick = 1.5
 		_start_a_chat()
 		for p in people:
-			if p.global_position.distance_to(nearest_player(p.global_position)) < 4.0:
+			if p.home and p.home.open and raiding(p.home):
+				p.raided()
+			elif p.global_position.distance_to(nearest_player(p.global_position)) < 4.0 and not p.home:
 				p.player_near()
+
+
+## Somebody kicked their door in. Only the host decides what they do.
+func raided(flat: Flat) -> void:
+	if Net.joined:
+		return
+	for who in flat.people:
+		who.raided()
+
+
+## People for the flats of a house that a player walks into, taken from houses where nobody is.
+func _fill_houses() -> void:
+	var players_: Array = friends.values() if friends else [player]
+	for house in Apartments.houses:
+		if house.upstairs.is_empty() or not players_.any(func(q: Node3D) -> bool: return house.has_inside(q.global_position)):
+			continue
+		if house.lived_in:
+			continue
+		house.lived_in = true
+		var idle := people.filter(func(q: Npc) -> bool:
+			return q.pooled and (q.home == null or not players_.any(func(r: Node3D) -> bool: return ((q.home.room as Apartments).house_of()).has_inside(r.global_position))))
+		var places := []
+		for up in house.upstairs:
+			places.append_array(up.flats)
+		places.shuffle()
+		for i in mini(idle.size(), places.size()):
+			if idle[i].home:
+				(idle[i].home.room as Apartments).house_of().lived_in = false
+			idle[i].wake(places[i])
+
+
+## Is a player in there, who does not live there?
+func raiding(flat: Flat) -> bool:
+	if friends.is_empty():
+		return flat.has(player.global_position)
+	return friends.values().any(func(f: Friend) -> bool: return not f.down() and flat.has(f.global_position))
 
 
 func ground_height(p: Vector3) -> float:
@@ -302,7 +352,7 @@ func _nearest() -> Npc:
 		var to := p.global_position + Vector3(0, 1.4, 0) - player.camera.global_position
 		var ahead := to.normalized().dot(-player.camera.global_basis.z)
 		var d := to.length() + (1.0 - ahead) * 4.0      # prefer whoever you are looking at
-		if ahead > 0.7 and d < best_distance and p.state < Npc.State.GREET:
+		if ahead > 0.7 and d < best_distance and p.state < Npc.State.GREET and (not p.home or p.home.open):
 			best = p
 			best_distance = d
 	return best
@@ -315,7 +365,7 @@ func _start_a_chat() -> void:
 	var map := get_world_3d().navigation_map
 	for a in people:
 		for b in people:
-			if a == b or not a.can_chat() or not b.can_chat():
+			if a == b or a.home != b.home or not a.can_chat() or not b.can_chat():
 				continue
 			var gap := b.global_position - a.global_position
 			gap.y = 0

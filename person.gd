@@ -189,7 +189,59 @@ static func teach(player: AnimationPlayer) -> void:
 	var key := "%s %.2f" % [path, hips.y]
 	if not _moves.has(key):
 		_moves[key] = _read_moves(path, hips)
+		_moves[key].add_animation("lie", _lying(player.get_animation("idle"), path))
+		_moves[key].add_animation("hands_up", _hands_up(player.get_animation("idle"), path, skeleton))
 	player.add_animation_library("moves", _moves[key])
+
+
+## Asleep on their back, breathing.
+static func _lying(from: Animation, path: String) -> Animation:
+	var out := Animation.new()
+	out.length = 4.0
+	out.loop_mode = Animation.LOOP_LINEAR
+	for i in from.get_track_count():
+		var type := from.track_get_type(i)
+		if type != Animation.TYPE_POSITION_3D and type != Animation.TYPE_ROTATION_3D:
+			continue
+		var k := out.add_track(type)
+		out.track_set_path(k, from.track_get_path(i))
+		if type == Animation.TYPE_POSITION_3D:
+			out.position_track_insert_key(k, 0.0, from.position_track_interpolate(i, 0.0))
+			continue
+		var turn := from.rotation_track_interpolate(i, 0.0)
+		if String(from.track_get_path(i)) == path + ":pelvis":
+			turn = Quaternion(Vector3.RIGHT, -PI / 2) * turn
+		out.rotation_track_insert_key(k, 0.0, turn)
+		if String(from.track_get_path(i)) == path + ":chest":
+			out.rotation_track_insert_key(k, 1.7, turn * Quaternion(Vector3.RIGHT, -0.035))
+			out.rotation_track_insert_key(k, 4.0, turn)
+	return out
+
+
+static func _hands_up(idle: Animation, path: String, skeleton: Skeleton3D) -> Animation:
+	var out: Animation = idle.duplicate(true)
+	out.loop_mode = Animation.LOOP_LINEAR
+	for side: String in ["L", "R"]:
+		var upper := skeleton.find_bone("upper_arm_" + side)
+		var around := Quaternion.IDENTITY                 # how the shoulder is turned already
+		var b := skeleton.get_bone_parent(upper)
+		while b >= 0:
+			var k := idle.find_track(path + ":" + skeleton.get_bone_name(b), Animation.TYPE_ROTATION_3D)
+			if k >= 0:
+				around = idle.rotation_track_interpolate(k, 0.0) * around
+			b = skeleton.get_bone_parent(b)
+		var s := signf(skeleton.get_bone_global_rest(upper).origin.x)
+		var first := Quaternion(skeleton.get_bone_rest(skeleton.find_bone("forearm_" + side)).origin.normalized(), Vector3(s * 0.85, 0.22, 0.30).normalized())
+		var second := Quaternion(skeleton.get_bone_rest(skeleton.find_bone("hand_" + side)).origin.normalized(), Vector3(-s * 0.12, 1.0, 0.12).normalized())
+		for pair: Array in [["upper_arm_", around.inverse() * first], ["forearm_", first.inverse() * second], ["hand_", Quaternion.IDENTITY]]:
+			var name := NodePath(path + ":" + pair[0] + side)
+			var old := out.find_track(name, Animation.TYPE_ROTATION_3D)
+			if old >= 0:
+				out.remove_track(old)
+			old = out.add_track(Animation.TYPE_ROTATION_3D)
+			out.track_set_path(old, name)
+			out.rotation_track_insert_key(old, 0.0, pair[1])
+	return out
 
 
 static func moves() -> Dictionary:

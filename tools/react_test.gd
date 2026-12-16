@@ -22,7 +22,7 @@ func _ready() -> void:
 			p.end_chat()
 		p._stroll()
 	var from: Vector3 = pl.global_position
-	var left: Array = game.people.duplicate()
+	var left: Array = game.people.filter(func(p: Npc) -> bool: return p.home == null)
 	var start := Engine.get_physics_frames()
 	var times: Array[float] = []
 	for p: Npc in left:

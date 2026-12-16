@@ -45,7 +45,8 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 ## 4c. Interiors (moved forward: asked for on 17 December 2026): done
 - The cafe, grocery store, pharmacy and apartments of stage 7, with doors, working things and goods that break.
 
-## 4d. Raids (asked for on 17 December 2026)
+## 4d. Raids (asked for on 17 December 2026) - done
+- The houses have two to five storeys with stairs. People, walls, doors and furniture are solid.
 - Most buildings become apartment houses. People live in the flats: they cook, eat, watch TV, phone, wash, sweep and sleep.
 - The doors of the flats are locked: kick them in, or shoot the lock. People at home hide, put their hands up or run.
 

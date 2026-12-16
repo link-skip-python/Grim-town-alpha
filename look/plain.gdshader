@@ -20,7 +20,7 @@ void fragment() {
 	ROUGHNESS = rough_;
 	if (facing.y > 0.5) {
 		vec2 tile = world.xz / 2.0 + 32.0;
-		float layer = texelFetch(blood_map, ivec2(floor(tile)), 0).r - 1.0;
+		float layer = texelFetch(blood_map, ivec2(floor(tile)) + ivec2(0, world.y > 2.0 ? 64 * int(floor((world.y + 0.2) / 3.2)) : 0), 0).r - 1.0;
 		vec3 through;
 		vec3 paint;
 		vec2 slope;

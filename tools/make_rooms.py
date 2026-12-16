@@ -117,3 +117,13 @@ for i, (name, small, back, ink) in enumerate(goods):
     dr.text((S / 2, 238), ["250 g", "400 g", "1 kg", "330 ml"][i % 4], back if style in (0,) else ink, font(16), anchor="mm")
     atlas.paste(im, ((i % 4) * S, (i // 4) * S))
 atlas.save(os.path.join(HERE, "textures", "labels.png"))
+
+
+# a boot against a locked door, and the frame that splits
+x = t(.6); k = band(rng.normal(size=len(x)), 40, 420) * np.exp(-x * 14) * 2; add(k, ring(.35, [62, 88, 131], 16) * 1.2, 0); add(k, ring(.12, [420, 690, 1150], 50) * .5, 0)
+save("kick", k, .85)
+x = t(1.1); c = np.zeros(len(x)); add(c, k, 0)
+for i in range(26):
+    at = .01 + abs(rng.normal(0, .07)); n = t(.09)
+    add(c, band(rng.normal(size=len(n)), 700, 7000) * np.exp(-n * rng.uniform(40, 110)) * rng.uniform(.3, 1.4), at)
+add(c, ring(.4, [74, 118, 190], 13) * .9, .23); save("door_breaks", c, .95)

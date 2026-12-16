@@ -38,7 +38,7 @@ func turn(to: bool) -> void:
 
 func shatter() -> void:
 	if works:
-		turn(false)
+		turn(false)          # a locked door is open then
 		works = false
 		if breaking.is_valid():
 			breaking.call()

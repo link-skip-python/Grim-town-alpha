@@ -17,10 +17,12 @@ var panes: Array[Pane] = []
 var goods: Array[Goods] = []
 var doors: Array[Dictionary] = []
 var loose: Array[RigidBody3D] = []
+var _boxes: Array[MeshInstance3D] = []
 var lamps: Array[Dictionary] = []    # {light, shine, ok, on, group}
 var _probe: ReflectionProbe
 var _tick := 0.0
 var _people: Array[Node3D] = []
+static var _cube := BoxMesh.new()      # one metre, stretched for everything that is merged
 static var _looks := {}
 
 
@@ -75,7 +77,52 @@ func box(at: Vector3, size: Vector3, mat: Material, parent: Node3D = self) -> Me
 	m.material_override = mat
 	m.position = at
 	parent.add_child(m)
+	if not parent.has_meta("moves"):
+		_boxes.append(m)
 	return m
+
+
+## All boxes of one colour become one mesh: hundreds of walls, planks and frames are slow to draw one by one.
+func merge() -> void:
+	var tools := {}
+	var bars := {}
+	var back := global_transform.affine_inverse()
+	for m in _boxes:
+		if not is_instance_valid(m) or not m.visible:
+			continue
+		var key := [m.material_override, m.cast_shadow]
+		var at := back * m.global_transform
+		if m.mesh is BoxMesh:
+			if not bars.has(key):
+				bars[key] = []
+			bars[key].append(at * Transform3D(Basis.from_scale(m.mesh.size), Vector3.ZERO))
+		else:
+			if not tools.has(key):
+				tools[key] = SurfaceTool.new()
+				tools[key].begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[key].append_from(m.mesh, 0, at)
+		m.free()
+	_boxes.clear()
+	for key: Array in bars:
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = _cube
+		many.instance_count = bars[key].size()
+		for i in many.instance_count:
+			many.set_instance_transform(i, bars[key][i])
+		var all_ := MultiMeshInstance3D.new()
+		all_.multimesh = many
+		_add_merged(all_, key)
+	for key: Array in tools:
+		var all_ := MeshInstance3D.new()
+		all_.mesh = tools[key].commit()
+		_add_merged(all_, key)
+
+
+func _add_merged(all_: GeometryInstance3D, key: Array) -> void:
+	all_.material_override = key[0]
+	all_.cast_shadow = key[1]
+	add_child(all_)
 
 
 static func plain(color: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
@@ -110,7 +157,7 @@ func stuff(file: String, size: float, tint := Color.WHITE) -> StandardMaterial3D
 
 ## Put a piece of furniture down. With a `size` (wide, high, long) it is solid and people walk around it.
 func put(file: String, x: float, d: float, yaw := 0.0, y := 0.0, scale_ := 1.0, size := Vector3.ZERO, keep := Callable()) -> Node3D:
-	var n: Node3D = load("res://props/%s.glb" % file).instantiate()
+	var n := Town.model(file)
 	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if keep.is_valid() and not keep.call(town._bounds(m, n)):
 			m.free()
@@ -124,6 +171,13 @@ func put(file: String, x: float, d: float, yaw := 0.0, y := 0.0, scale_ := 1.0, 
 	holder.rotation.y = yaw
 	holder.scale = Vector3.ONE * scale_
 	add_child(holder)
+	if size == Vector3.ZERO and y < 0.05 and not keep.is_valid():       # nobody walks through anything
+		var all_ := AABB()
+		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			var b: AABB = town._bounds(m, n)
+			all_ = b if all_.size == Vector3.ZERO else all_.merge(b)
+		if all_.size.y * scale_ > 0.35:
+			size = all_.size * scale_ * Vector3(0.9, 1.0, 0.9)
 	if size != Vector3.ZERO:
 		var across := absf(sin(yaw)) > 0.7
 		var w := size.z if across else size.x
@@ -135,7 +189,7 @@ func put(file: String, x: float, d: float, yaw := 0.0, y := 0.0, scale_ := 1.0, 
 
 ## Something small that rolls away when it is hit.
 func drop_in(file: String, x: float, d: float, y: float, yaw := 0.0, mass := 0.5, scale_ := 1.0) -> void:
-	var n: Node3D = load("res://props/%s.glb" % file).instantiate()
+	var n := Town.model(file)
 	var piece := RigidBody3D.new()
 	var whole := AABB()
 	var first := true
@@ -162,6 +216,9 @@ func drop_in(file: String, x: float, d: float, y: float, yaw := 0.0, mass := 0.5
 	piece.set_meta("middle", shape.position)
 	add_child(piece)
 	loose.append(piece)
+	if mass >= 1.5 and y < 0.05:                  # in the way until somebody shoots it
+		piece.collision_layer = Gore.LAYER | 1
+		block(x, d, b.size.x, b.size.z)
 
 
 # -- walls ------------------------------------------------------------------------------------------------
@@ -207,20 +264,24 @@ func _wall_piece(a: Vector2, b: Vector2, low: float, high: float, mat: Material,
 
 
 ## Floor, ceiling, the walls around it and the front with its windows.
-func shell(door: int, ground: Material, walls: Material, above: Material) -> void:
+## `well`: where the stairs are, [x, d]; `down`: they come up through this floor, `up`: they go on.
+func shell(door: int, ground: Material, walls: Material, above: Material, well := Rect2(), down := false, up := false) -> void:
 	var mid := p(wide / 2, deep / 2)
-	box(mid + Vector3(0, -0.05, 0), Vector3(wide, 0.1, deep), ground)
-	solid(mid + Vector3(0, -0.5, 0), Vector3(wide, 1.0, deep), 8)
-	box(mid + Vector3(0, HIGH + 0.06, 0), Vector3(wide, 0.12, deep), above)
-	solid(mid + Vector3(0, HIGH + 0.2, 0), Vector3(wide, 0.4, deep))
-	var a := transform * p(0, -0.3)
-	var b := transform * p(wide, deep)
-	town._walkable(a.x, a.z, b.x, b.z)
+	_slab(-0.05, 0.1, ground, well if down else Rect2())
+	_slab(-0.5 if not down and position.y < 1.0 else -0.08, 1.0 if position.y < 1.0 else 0.15, null, well if down else Rect2(), 8)
+	_slab(HIGH + 0.06, 0.12, above, well if up else Rect2())
+	_slab(HIGH + 0.075, 0.15, null, well if up else Rect2(), 8)      # not for people: their heads come past its edge on the stairs
+	var y := position.y - Town.CURB
+	for area in _around(well):
+		var a := transform * p(area.position.x, area.position.y - (0.3 if position.y < 1.0 else 0.0))
+		var b := transform * p(area.end.x, area.end.y)
+		town._walkable(a.x, a.z, b.x, b.z, y)
 	var e := WALL / 2
 	wall(Vector2(e, 0.2), Vector2(e, deep), walls)
 	wall(Vector2(wide - e, 0.2), Vector2(wide - e, deep), walls)
 	wall(Vector2(0, deep - e), Vector2(wide, deep - e), walls)
-	_front(door)
+	if door >= 0:
+		_front(door)
 	_probe = ReflectionProbe.new()
 	_probe.size = Vector3(wide, HIGH + 0.1, deep)
 	_probe.position = mid + Vector3(0, HIGH / 2, 0)
@@ -233,6 +294,24 @@ func shell(door: int, ground: Material, walls: Material, above: Material) -> voi
 	_probe.blend_distance = 0.4
 	_probe.cull_mask = 1
 	add_child(_probe)
+
+
+## A floor or a ceiling. Without a colour it is only solid.
+func _slab(y: float, thick: float, mat: Material, hole: Rect2, layer := 1) -> void:
+	for area in _around(hole):
+		var at := p(area.get_center().x, area.get_center().y, y)
+		var size := Vector3(area.size.x, thick, area.size.y)
+		if mat:
+			box(at, size, mat)
+		else:
+			solid(at, size, layer)
+
+
+## All of the floor except a hole at the back.
+func _around(hole: Rect2) -> Array[Rect2]:
+	if hole.size.x == 0.0:
+		return [Rect2(0, 0, wide, deep)]
+	return [Rect2(0, 0, hole.position.x, deep), Rect2(hole.end.x, 0, wide - hole.end.x, deep), Rect2(hole.position.x, 0, hole.size.x, hole.position.y)]
 
 
 func _front(door: int) -> void:
@@ -279,8 +358,9 @@ func _pane(size: Vector2, at: Vector3, parent: Node3D = self) -> void:
 
 ## A door that opens for whoever comes close, away from them. `turn` 0: in a wall along x, PI / 2: along d.
 ## The wide ones have two leaves.
-func swing(x: float, d: float, width: float, turn: float, glass := false) -> void:
+func swing(x: float, d: float, width: float, turn: float, glass := false, flat: Flat = null) -> void:
 	var leaves := []
+	var locked: AnimatableBody3D
 	var two := width > 1.5
 	var w := width / 2 if two else width - 0.1
 	var mat := plain(paint.darkened(0.25), 0.45) if glass else plain(Color(0.42, 0.40, 0.36), 0.5)
@@ -296,6 +376,7 @@ func swing(x: float, d: float, width: float, turn: float, glass := false) -> voi
 		var leaf := Node3D.new()
 		leaf.position = Vector3(-s * w / 2, 0, 0)
 		hinge.add_child(leaf)
+		leaf.set_meta("moves", true)
 		var high := 2.14 if glass else 2.02
 		if glass:
 			for e: float in [-1.0, 1.0]:
@@ -318,12 +399,75 @@ func swing(x: float, d: float, width: float, turn: float, glass := false) -> voi
 			shape.position.y = high / 2
 			body.add_child(shape)
 			leaf.add_child(body)
+			if flat:
+				body.collision_layer = 8 | Pane.LAYER
+				locked = body
 		for f: float in [-1.0, 1.0]:
 			box(Vector3(s * -(w / 2 - 0.07), 1.02, f * 0.055), Vector3(0.03, 0.30 if glass else 0.03, 0.03), brass, leaf)
 			if not glass:
 				box(Vector3(s * -(w / 2 - 0.12), 1.02, f * 0.07), Vector3(0.12, 0.022, 0.02), brass, leaf)
 		leaves.append([hinge, s])
-	doors.append({"node": at, "leaves": leaves, "angle": 0.0, "to": 0.0, "bell": glass, "reach": 1.5 if glass else 1.25})
+	doors.append({"node": at, "leaves": leaves, "angle": 0.0, "to": 0.0, "bell": glass, "reach": 1.9 if glass else 1.6, "flat": flat, "body": locked, "broken": false})
+	if flat:
+		_lock(doors[-1])
+
+
+## Kick it twice, or shoot the lock.
+func _lock(door: Dictionary) -> void:
+	var t := Thing.new(["Kick the door", "Kick it again"], func(kicked: bool) -> void: _kicked(door, kicked))
+	t.position = door.node.position + Basis(Vector3.UP, door.node.rotation.y) * Vector3(0.40, 1.02, 0)
+	t.breaks = 0.15
+	door.thing = t
+	add_child(t)
+
+
+func _kicked(door: Dictionary, first: bool) -> void:
+	if door.broken:
+		return
+	var at: Vector3 = (door.thing as Thing).global_position
+	var here: Vector3 = game.player.global_position
+	if here.distance_to(at) < 3.0:
+		game.player.shake(0.03 if first else 0.045)
+	if first:
+		Gore.here.sound("sounds/kick.wav", at, 4.0, randf_range(0.92, 1.05))
+		var hinge: Node3D = door.leaves[0][0]
+		var shiver := create_tween()
+		shiver.tween_property(hinge, "rotation:y", 0.035, 0.03)
+		shiver.tween_property(hinge, "rotation:y", 0.0, 0.16)
+		return
+	door.broken = true
+	(door.thing as Thing).works = false
+	(door.body as AnimatableBody3D).collision_layer = 8
+	var flat: Flat = door.flat
+	flat.open = true
+	var middle := p(flat.area.get_center().x, flat.area.get_center().y)
+	door.to = 1.72 if (door.node.transform.affine_inverse() * middle).z < 0.0 else -1.72
+	Gore.here.sound("sounds/door_breaks.wav", at, 7.0, randf_range(0.94, 1.06))
+	_splinters(door.thing.position)
+	game.raided(flat)
+
+
+func _splinters(at: Vector3) -> void:
+	var s := CPUParticles3D.new()
+	s.one_shot = true
+	s.amount = 34
+	s.lifetime = 0.9
+	s.explosiveness = 1.0
+	s.spread = 85.0
+	s.initial_velocity_min = 0.6
+	s.initial_velocity_max = 3.6
+	s.particle_flag_rotate_y = true
+	s.angle_max = 360.0
+	s.scale_amount_min = 0.4
+	s.scale_amount_max = 1.5
+	var bit := BoxMesh.new()
+	bit.size = Vector3(0.008, 0.06, 0.012)
+	bit.material = plain(Color(0.46, 0.32, 0.18), 0.9)
+	s.mesh = bit
+	s.position = at
+	add_child(s)
+	s.emitting = true
+	get_tree().create_timer(1.5).timeout.connect(s.queue_free)
 
 
 func _process(delta: float) -> void:
@@ -331,7 +475,7 @@ func _process(delta: float) -> void:
 		return
 	var camera := get_viewport().get_camera_3d()
 	var middle := global_transform * p(wide / 2, deep / 2)
-	if camera and camera.global_position.distance_to(middle) > 60.0:
+	if not is_visible_in_tree() or camera and camera.global_position.distance_to(middle) > 45.0:
 		return
 	_tick -= delta
 	var look := _tick < 0.0
@@ -347,17 +491,21 @@ func _process(delta: float) -> void:
 		if look:
 			_mind(door)
 		if door.angle != door.to:
-			door.angle = move_toward(lerpf(door.angle, door.to, 1.0 - exp(-7.0 * delta)), door.to, delta * 0.15)
+			door.angle = move_toward(lerpf(door.angle, door.to, 1.0 - exp((-16.0 if door.broken else -11.0) * delta)), door.to, delta * 0.15)
 			for leaf: Array in door.leaves:
 				(leaf[0] as Node3D).rotation.y = leaf[1] * door.angle
 
 
 ## Does anybody want to go through?
 func _mind(door: Dictionary) -> void:
+	if door.broken:
+		return
 	var node: Node3D = door.node
 	var nearest := INF
 	var side := 1.0
 	for who in _people:
+		if door.flat and (not who is Npc or (who as Npc).home != door.flat):       # only who lives there has a key
+			continue
 		var at := node.global_transform.affine_inverse() * who.global_position
 		if at.length_squared() < nearest:
 			nearest = at.length_squared()
@@ -424,7 +572,7 @@ func switch(x: float, d: float, yaw: float, group := 0, y := 1.2) -> void:
 			if one.group == group:
 				one.on = on
 				_show_lamp(one))
-	t.on = true
+	t.on = not lamps.any(func(one: Dictionary) -> bool: return one.group == group and not one.on)
 	t.position = p(x, d, y)
 	t.rotation.y = yaw
 	add_child(t)
@@ -468,6 +616,7 @@ static func _near(at: Vector3, from: Vector3, to: Vector3) -> float:
 
 func _wake(piece: RigidBody3D, speed: Vector3) -> void:
 	piece.freeze = false
+	piece.collision_layer = Gore.LAYER
 	piece.linear_velocity = speed
 	piece.angular_velocity = Vector3(randfn(0, 6), randfn(0, 6), randfn(0, 6))
 

@@ -18,7 +18,7 @@ const MAX_PLAYERS := 4
 const RATE := 20.0                    # snapshots per second
 const HALF := 2000                    # numbers from here on are legs without a body
 const SPAN := 400.0                   # places are sent as 1/400 m
-const BASE_ANIMS := ["idle", "walk", "run", "talk", "wave", "cower"]
+const BASE_ANIMS := ["idle", "walk", "run", "talk", "wave", "cower", "moves/lie", "moves/hands_up"]
 const DEATHS := ["respawn", "revive", "watch"]
 ## What the host may have everybody do to a person (see Npc._show).
 const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at", "_catch_fire", "_fire_out"]
@@ -326,6 +326,7 @@ func start() -> void:
 	cast = []
 	for model: String in models.slice(0, int(rules.people)):
 		cast.append([model, names[Person.info_of(model).sex].pop_back()])
+	cast.append_array(Npc.residents(roundi(rules.people * 0.5) + Npc.POOL, names))
 	_start.rpc(players, rules, cast)
 	_start(players, rules, cast)
 

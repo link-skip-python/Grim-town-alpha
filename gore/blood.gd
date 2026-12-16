@@ -10,6 +10,7 @@ const N := 512                  # cells along one side of a patch
 const LAYERS := 64
 const GROUND := 2.0             # size of a patch, m
 const WALL := 1.6
+const STOREYS := 5               # floors above each other, each with its own square of the map
 const SMALL := 0.7              # on a bench, a lamp post...
 const MASK := 25
 const MAX_MARKS := 260          # in one step
@@ -63,7 +64,7 @@ func _ready() -> void:
 	_deep.resize(LAYERS * 1024)
 	for i in LAYERS:
 		_free.append(LAYERS - 1 - i)
-	_map = Image.create_empty(64, 64, false, Image.FORMAT_RF)
+	_map = Image.create_empty(64, 64 * STOREYS, false, Image.FORMAT_RF)
 	_map_texture = ImageTexture.create_from_image(_map)
 	_rd = RenderingServer.get_rendering_device()
 	if _rd == null:                    # no graphics card: no blood on the ground
@@ -170,7 +171,7 @@ func mist(at: Vector3, normal: Vector3, dir: Vector3, size: float, amount: float
 
 ## How deep the blood is here, in mm (a moment ago).
 func depth_at(at: Vector3) -> float:
-	var patch: Patch = _patches.get(["g", floori(at.x / GROUND), floori(at.z / GROUND)])
+	var patch: Patch = _patches.get(["g", floori(at.x / GROUND), floori(at.z / GROUND), Town.storey(at.y)])
 	if patch == null:
 		return 0.0
 	var s := Vector2i(int(fposmod(at.x, GROUND) * 16.0), int(fposmod(at.z, GROUND) * 16.0))
@@ -206,7 +207,7 @@ func _under(at: Vector3, normal: Vector3, reach: float) -> Array[Patch]:
 	if _is_ground(at, normal):
 		for x in range(floori((at.x - reach) / GROUND), floori((at.x + reach) / GROUND) + 1):
 			for z in range(floori((at.z - reach) / GROUND), floori((at.z + reach) / GROUND) + 1):
-				out.append(_ground_patch(x, z))
+				out.append(_ground_patch(x, z, Town.storey(at.y)))
 		return out
 	var axis := normal.abs().max_axis_index()
 	if absf(normal[axis]) > 0.985 and axis != Vector3.AXIS_Y:
@@ -235,14 +236,14 @@ func _under(at: Vector3, normal: Vector3, reach: float) -> Array[Patch]:
 	return out
 
 
-func _ground_patch(x: int, z: int) -> Patch:
-	var key := ["g", x, z]
+func _ground_patch(x: int, z: int, storey: int) -> Patch:
+	var key := ["g", x, z, storey]
 	var patch: Patch = _patches.get(key)
 	if patch == null:
-		patch = _make(key, GROUND, Transform3D(Basis.IDENTITY, Vector3(x * GROUND, 0, z * GROUND)), true)
+		patch = _make(key, GROUND, Transform3D(Basis.IDENTITY, Vector3(x * GROUND, storey * Town.STOREY, z * GROUND)), true)
 		patch.base = Vector2i(x, z) * N
 		patch.soak = 0.0006 if Town.ground_at(patch.place * Vector3(1, 0, 1)) == "grass" else 0.00002
-		_map.set_pixel(clampi(x + 32, 0, 63), clampi(z + 32, 0, 63), Color(patch.layer + 1, 0, 0))
+		_map.set_pixel(clampi(x + 32, 0, 63), clampi(z + 32, 0, 63) + 64 * storey, Color(patch.layer + 1, 0, 0))
 		_map_texture.update(_map)
 	return patch
 
@@ -351,7 +352,7 @@ func _drop_patch(patch: Patch) -> void:
 	for i in 1024:
 		_deep[patch.layer * 1024 + i] = 0.0
 	if patch.ground:
-		_map.set_pixel(clampi(int(patch.key[1]) + 32, 0, 63), clampi(int(patch.key[2]) + 32, 0, 63), Color(0, 0, 0))
+		_map.set_pixel(clampi(int(patch.key[1]) + 32, 0, 63), clampi(int(patch.key[2]) + 32, 0, 63) + 64 * int(patch.key[3]), Color(0, 0, 0))
 		_map_texture.update(_map)
 	if patch.node:
 		patch.node.queue_free()
@@ -587,7 +588,7 @@ func _got(data: PackedByteArray) -> void:
 			var step: Vector2i = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)][i]
 			var next: Patch
 			if patch.ground:
-				next = _ground_patch(patch.key[1] + step.x, patch.key[2] + step.y)
+				next = _ground_patch(patch.key[1] + step.x, patch.key[2] + step.y, patch.key[3])
 			else:
 				next = _wall_patch(patch.key[1], patch.key[2], patch.key[3], patch.key[4] + step.x, patch.key[5] - step.y, patch.place.origin[patch.key[1]])
 			if next:

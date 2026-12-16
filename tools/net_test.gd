@@ -86,7 +86,7 @@ func _play_respawn() -> void:
 		await wait(0.4)
 		Net.use_thing(0)
 	await at(3.0)
-	print("thing 0 is ", Thing.all[0].on, " (it starts as false)")
+	print("thing 0 is ", Thing.all[0].on, " (it starts as true)")
 	if role == "ann":
 		await stand_at(game.people[0], 2.5)
 		pl.look_toward(game.people[0].middle_of())

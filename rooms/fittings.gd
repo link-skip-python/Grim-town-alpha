@@ -366,19 +366,25 @@ func bath(x: float, d: float, yaw: float) -> void:
 
 ## Curtains on the inside of shop window number i.
 func curtains(i: int, color: Color) -> void:
+	drape(i * 3.0 + 0.15, i * 3.0 + 2.85, 0.36, 2.62, 0.14, color)
+
+
+## Two curtains, drawn open, from x0 to x1 on a rod at height `high`, down to `low`.
+func drape(x0: float, x1: float, d: float, high: float, low: float, color: Color) -> void:
 	var cloth := plain(color, 0.95)
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mid := i * 3.0 + 1.5
-	box(p(mid, 0.36, 2.62), Vector3(2.7, 0.025, 0.025), plain(Color(0.5, 0.42, 0.28), 0.4, 0.8))
+	var mid := (x0 + x1) / 2
+	var half := (x1 - x0) / 2
+	box(p(mid, d, high), Vector3(half * 2.0, 0.025, 0.025), plain(Color(0.5, 0.42, 0.28), 0.4, 0.8))
 	for s: float in [-1.0, 1.0]:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for k in 41:
-			var x := mid + s * (1.32 - 0.62 * k / 40.0)
+			var x := mid + s * half * (0.98 - 0.46 * k / 40.0)
 			var fold := sin(k * 0.95) * 0.035
 			tool.set_normal(Vector3(-cos(k * 0.95) * 0.9 * s, 0, 1).normalized())
-			tool.add_vertex(p(x, 0.36 - fold, 2.62))
-			tool.add_vertex(p(x, 0.36 - fold * 1.3, 0.14))
+			tool.add_vertex(p(x, d - fold, high))
+			tool.add_vertex(p(x, d - fold * 1.3, low))
 		var m := MeshInstance3D.new()
 		m.mesh = tool.commit()
 		m.material_override = cloth

@@ -4,7 +4,7 @@ extends CharacterBody3D
 ## waves when you come close and talks back when you greet them. Gunshots make them run or
 ## cower. A taser drops them until they get up again; bullets and rockets do worse.
 
-enum State { WALK, IDLE, MEET, CHAT, WAVE, GREET, FLEE, COWER, STUNNED, GETUP, DEAD }
+enum State { WALK, IDLE, HOME, MEET, CHAT, WAVE, GREET, FLEE, COWER, STUNNED, GETUP, DEAD }
 
 ## Average human reaction times, in seconds: to a touch or pain, to a sound, to something seen.
 const FEELS := 0.15
@@ -30,9 +30,12 @@ const LINES := {
 	"Sports": ["Ten laps around the square, every day!", "Race you to the big tree?"],
 	"": ["Lovely day, isn't it?", "Oh, hi there!", "I just love this square.", "Nice to see a friendly face.", "Just stretching my legs."],
 }
+const POOL := 10                # of them live upstairs, where somebody goes
+const RAIDED := ["Who the hell are you?!", "Get out of my house!", "Oh my god!", "What do you want?!", "What are you doing?!", "My door!"]
+const BEGGING := ["Please! Take whatever you want!", "Okay, okay! My hands are up!", "Don't hurt me, please!", "I've got nothing, I swear!", "Please, just go!"]
 const NAMES := {
-	"female": ["Anna", "Maya", "Lucia", "Sofia", "Grace", "Nora", "Ivy", "Clara", "Ruth", "Zoe", "Emma", "Hana", "Lily", "Rosa", "Alice", "Petra", "Yuki", "Elena", "Dana", "Mina"],
-	"male": ["Marcus", "Leo", "Daniel", "Omar", "Victor", "Sam", "Felix", "Tom", "Ravi", "Hugo", "Ben", "Carl", "Nico", "Adam", "Max", "Jon", "Theo", "Pablo", "Igor", "Yusuf", "Karl", "Dev", "Otto", "Paul", "Eric", "Noah"],
+	"female": ["Anna", "Maya", "Lucia", "Sofia", "Grace", "Nora", "Ivy", "Clara", "Ruth", "Zoe", "Emma", "Hana", "Lily", "Rosa", "Alice", "Petra", "Yuki", "Elena", "Dana", "Mina", "Kate", "Lena", "Olga", "Priya", "Tess", "Vera", "Wendy", "Nina", "Megan", "Holly", "Fiona", "Carol"],
+	"male": ["Marcus", "Leo", "Daniel", "Omar", "Victor", "Sam", "Felix", "Tom", "Ravi", "Hugo", "Ben", "Carl", "Nico", "Adam", "Max", "Jon", "Theo", "Pablo", "Igor", "Yusuf", "Karl", "Dev", "Otto", "Paul", "Eric", "Noah", "Alan", "Gary", "Keith", "Liam", "Neil", "Oscar", "Pete", "Ross", "Simon", "Toby", "Wayne", "Zack", "Colin"],
 }
 
 var game: Node3D
@@ -44,6 +47,15 @@ var partner: Npc
 var chat_cooldown := 0.0
 var health := 100
 var body := Body.new()
+
+var home: Flat                 # for those who live in one of the flats
+var _spot := {}                # what they are doing there, see rooms/flat.gd
+var _seat := Vector3.ZERO      # where they sit, lie or stand for it
+var _seat_yaw := 0.0
+var _hiding := false
+var _begging := false
+var _leave := Vector3.ZERO     # off the sofa first, on the right side of the wall
+var pooled := false            # lives upstairs in whatever house somebody walks into
 
 var _shape: CollisionShape3D
 var _agent: NavigationAgent3D
@@ -102,7 +114,8 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	info = p_info
 	person_name = p_name
 	collision_layer = 2
-	collision_mask = 0
+	collision_mask = 1 | Pane.LAYER        # walls, furniture, windows and locked doors
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	var job := String(info.name).get_slice("_", 0)
 	_lines = LINES.get(job, LINES[""])
 
@@ -239,9 +252,19 @@ func _physics_process(delta: float) -> void:
 				wish.y = 0
 				wish = wish.normalized() * _speed
 				_check_stuck(delta)
+		State.HOME:
+			_live(delta)
+			return
 		State.IDLE, State.COWER:
+			if _begging:
+				_face = game.nearest_player(global_position)
 			if _timer < 0:
-				_stroll()
+				if state == State.COWER and home and game.raiding(home):
+					_timer = randf_range(3.0, 7.0)          # they are still here
+					if _begging and randf() < 0.6:
+						_show("_say", [BEGGING.pick_random()])
+				else:
+					_stroll()
 		State.CHAT:
 			_chat(delta)
 		State.WAVE, State.GREET:
@@ -293,10 +316,20 @@ func _move(wish: Vector3, delta: float) -> void:
 	var target := _safe if wish != Vector3.ZERO else Vector3.ZERO
 	var hurry := 1.6 if state == State.FLEE else 1.0
 	velocity = velocity.lerp(Vector3(target.x, 0, target.z), 1.0 - exp(-8.0 * hurry * delta))
-	var pos := global_position + velocity * delta
+	if _leave == Vector3.ZERO and velocity.length_squared() > 0.0004:
+		velocity.y = 0.0
+		move_and_slide()
+	var pos := global_position
 	var on_mesh := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, pos)
-	pos.x = on_mesh.x
-	pos.z = on_mesh.z
+	if _leave == Vector3.ZERO and Vector2(on_mesh.x - pos.x, on_mesh.z - pos.z).length() > 0.2:       # never through a wall
+		_leave = game.town.free_near(global_position)
+	if _leave != Vector3.ZERO:
+		on_mesh = global_position.move_toward(Vector3(_leave.x, global_position.y, _leave.z), 1.9 * delta)
+		if Vector2(on_mesh.x - _leave.x, on_mesh.z - _leave.z).length() < 0.03:
+			_leave = Vector3.ZERO
+	if _leave != Vector3.ZERO or test_move(global_transform, Vector3(on_mesh.x - pos.x, 0, on_mesh.z - pos.z)) == false:
+		pos.x = on_mesh.x
+		pos.z = on_mesh.z
 	pos.y = lerpf(global_position.y, game.ground_height(pos), 1.0 - exp(-14.0 * delta))
 	global_position = pos
 	Gore.here.walk(self, rotation.y)
@@ -317,7 +350,7 @@ func _move(wish: Vector3, delta: float) -> void:
 	elif _helping and _patting > 0.0:
 		_play("moves/kneel" if _helping.body.doll else "moves/window", 1.5)
 	elif state == State.COWER:
-		_play("cower")
+		_play("moves/hands_up" if _begging else "cower")
 	elif speed > (0.2 if _anim.assigned_animation == _gaits[_gait][0] else 0.4) or wounded == "crawl":
 		_play(_gaits[_gait][0], speed / float(_gaits[_gait][1]))
 	elif _talking:
@@ -337,7 +370,13 @@ func _stroll() -> void:
 	_talking = false
 	_face = Vector3.ZERO
 	_pick_gait("walk")
-	_agent.target_position = game.random_place()
+	_hiding = false
+	_begging = false
+	if home:
+		_spot = home.free_spot(self, _spot)
+		_agent.target_position = _stand()
+	else:
+		_agent.target_position = game.random_place()
 	_stuck_time = 0.0
 	_stuck_pos = global_position
 
@@ -348,6 +387,10 @@ func _arrived() -> void:
 		if partner.state == State.MEET and partner._agent.is_navigation_finished():
 			start_chat(true)
 			partner.start_chat(false)
+	elif state == State.FLEE and _hiding and not wounded:
+		_hiding = false
+		state = State.COWER
+		_timer = randf_range(14.0, 30.0)
 	elif state == State.FLEE:
 		if _timer > 0 or wounded:
 			_run_away()
@@ -355,6 +398,8 @@ func _arrived() -> void:
 			_stroll()
 	elif wounded:
 		_run_away()
+	elif home:
+		_settle()
 	elif randf() < 0.55:
 		state = State.IDLE
 		_timer = randf_range(2.5, 8.0)
@@ -376,10 +421,147 @@ func _check_stuck(delta: float) -> void:
 		_stuck_pos = global_position
 
 
+# -- at home -----------------------------------------------------------------------------------------
+
+## [model, name, number that picks the flat, clothes] of `count` people for the flats.
+static func residents(count: int, names: Dictionary) -> Array:
+	var out := []
+	var models := Person.infos().map(func(i: Dictionary) -> String: return i.name).filter(func(n: String) -> bool: return n.contains("_Adult_"))
+	models.shuffle()
+	var places := range(20)
+	places.shuffle()
+	for i in count:
+		var pool: Array = names[Person.info_of(models[i % models.size()]).sex]
+		var clothes := Person.wardrobe(models[i % models.size()]).filter(func(n: String) -> bool: return n.contains("_Adult_") and n != models[i % models.size()])
+		out.append([models[i % models.size()], pool.pop_back() if pool else "Alex", places[i % 15] if i < count - POOL else -1, clothes.pick_random() if clothes else models[i % models.size()]])
+	return out
+
+
+func move_in(flat: Flat) -> void:
+	home = flat
+	flat.people.append(self)
+	_spot = flat.free_spot(self, {})
+	state = State.HOME
+	_settle()
+	_timer = randf_range(4.0, 40.0)
+	global_position = _seat
+	rotation.y = _seat_yaw
+	reset_physics_interpolation()
+
+
+func inside() -> bool:
+	return home != null and home.has(global_position)
+
+
+## Sit down, lie down, or stand at it.
+func _settle() -> void:
+	if state == State.WALK and game.ready_to_play and global_position.distance_to(_stand()) > 1.0:
+		_stroll()
+		return
+	_leave = _stand()
+	state = State.HOME
+	_timer = randf_range(18.0, 55.0) if _spot.seat > 0.0 else randf_range(9.0, 24.0)
+	var anim := _anim.get_animation(_spot.move)
+	var path := String(_anim.get_node(_anim.root_node).get_path_to(body.skeleton)) + ":pelvis"
+	var hips: Vector3 = anim.position_track_interpolate(anim.find_track(path, Animation.TYPE_POSITION_3D), 0.0)
+	_seat_yaw = _spot.yaw
+	_seat = _spot.at
+	if _spot.seat > 0.0:             # the hips go on the seat, wherever the feet are then
+		if _spot.move == "moves/lie":
+			var up: Vector3 = anim.rotation_track_interpolate(anim.find_track(path, Animation.TYPE_ROTATION_3D), 0.0) * Vector3.UP
+			_seat_yaw = _spot.yaw + PI - atan2(up.x, up.z)
+		_seat -= Basis(Vector3.UP, _seat_yaw + PI) * (hips * Vector3(1, 0, 1))
+		_seat.y = _spot.at.y + _spot.seat + 0.09 - hips.y
+
+
+## Where to walk to for it, and where they stand when they get up again.
+func _stand() -> Vector3:
+	if _spot.stand == null:
+		_spot.stand = game.town.free_near(_spot.at)
+	return _spot.stand
+
+
+## Nobody needs them now.
+func rest() -> void:
+	pooled = true
+	if home:
+		home.people.erase(self)
+	home = null
+	_spot = {}
+	state = State.IDLE
+	visible = false
+	_agent.avoidance_enabled = false
+	global_position = Vector3(0, -30, 0)
+	process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## Into one of the flats upstairs.
+func wake(flat: Flat) -> void:
+	if home:
+		home.people.erase(self)
+	process_mode = Node.PROCESS_MODE_INHERIT
+	visible = true
+	if state == State.DEAD or body.doll or health < 100:
+		health = 100
+		wounded = ""
+		bleeding = 0.0
+		_show("_anew", [flat.hides[0]])
+	_agent.avoidance_enabled = true
+	move_in(flat)
+
+
+func _live(delta: float) -> void:
+	if _timer < 0.0:
+		_stroll()
+		return
+	velocity = Vector3.ZERO
+	_agent.velocity = Vector3.ZERO
+	global_position = global_position.lerp(_seat, 1.0 - exp(-4.5 * delta))
+	rotation.y = lerp_angle(rotation.y, _seat_yaw, 1.0 - exp(-6.0 * delta))
+	_play(_spot.move)
+
+
+## Somebody broke in.
+func raided() -> void:
+	if state >= State.FLEE or not inside():
+		return
+	var asleep: bool = state == State.HOME and _spot.move == "moves/lie"
+	_react(1.5 if asleep else 0.45, func() -> void:
+		if state >= State.FLEE:
+			return
+		if partner:
+			end_chat()
+		_talking = false
+		_show("_say", [RAIDED.pick_random()])
+		var roll := randf()
+		if roll < 0.4:
+			state = State.COWER
+			_begging = true
+			_timer = randf_range(2.0, 4.0)
+		elif roll < 0.75:
+			scream(0.6)
+			_hide()
+		else:
+			scream(0.6)
+			_run_away()
+			_timer = randf_range(12.0, 20.0))
+
+
+func _hide() -> void:
+	state = State.FLEE
+	_pick_gait("run")
+	_hiding = true
+	_begging = false
+	_timer = 12.0
+	_agent.target_position = home.farthest(game.nearest_player(global_position))
+	_stuck_time = 0.0
+	_stuck_pos = global_position
+
+
 # -- chatting with each other ------------------------------------------------------------------
 
 func can_chat() -> bool:
-	return chat_cooldown < 0 and not wounded and state in [State.WALK, State.IDLE]
+	return chat_cooldown < 0 and visible and not wounded and state in [State.WALK, State.IDLE]
 
 
 func meet(other: Npc, place: Vector3) -> void:
@@ -455,6 +637,8 @@ func _react(after: float, what: Callable, travel := 0.0) -> void:
 
 ## A bang at `from`: the sound has to get here first.
 func hear(from: Vector3) -> void:
+	if inside() and not home.open and from.distance_to(global_position) > 12.0:
+		return                         # behind their own walls
 	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED)
 
 
@@ -477,6 +661,10 @@ func panic() -> void:
 		_show("_say", [""])
 	_talking = false
 	_face = Vector3.ZERO
+	_begging = false
+	if inside() and not wounded and not alight and state != State.FLEE and state != State.COWER and randf() < 0.65:
+		_hide()
+		return
 	if not wounded and (state == State.COWER or (state != State.FLEE and randf() < 0.25)):
 		state = State.COWER
 		_timer = randf_range(6.0, 12.0)
@@ -488,6 +676,8 @@ func panic() -> void:
 
 func _run_away() -> void:
 	state = State.FLEE
+	_hiding = false
+	_begging = false
 	_pick_gait("run")
 	var away: Vector3 = game.nearest_player(global_position)
 	var best := global_position
@@ -1174,12 +1364,13 @@ func renew() -> void:
 	bleeding = 0.0
 	_helping = null
 	_patting = 0.0
-	_show("_anew", [game.random_place()])
+	_show("_anew", [home.hides.pick_random() if home else game.random_place()])
 	_stroll()
 
 
 func _anew(place: Vector3) -> void:
 	_life += 1
+	_leave = Vector3.ZERO
 	_drop_doll()
 	_fire_out()
 	body.heal()
