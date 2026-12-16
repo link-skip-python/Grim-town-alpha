@@ -3,10 +3,11 @@ Fourier transform does it). Writes textures/<name>_map.png: height, roughness an
 
     python tools/make_heights.py
 """
+import sys
 import numpy as np
 from PIL import Image
 
-for name in ["patterned_paving", "concrete_pavers", "asphalt_02", "grass"]:
+for name in sys.argv[1:] or ["patterned_paving", "concrete_pavers", "asphalt_02", "grass"]:
     n = np.asarray(Image.open(f"textures/{name}_2.webp").convert("RGB"), float) / 127.5 - 1
     z = np.maximum(n[..., 2], 0.2)
     gx, gy = -n[..., 0] / z, n[..., 1] / z            # slopes to the right and down

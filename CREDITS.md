@@ -3,6 +3,8 @@
 - People: Microsoft Rocketbox avatars (MIT), prepared with Easy3D
 - Motion capture: CMU Graphics Lab Motion Capture Database
 - Town models, textures and sky: Poly Haven and ambientCG (CC0)
+- Furniture and food in the buildings: Poly Haven (CC0); tiles, wood, marble, carpet, plaster and ceilings: ambientCG (CC0)
+- Product labels and the sounds of glass, doors, taps, fridges, radio and television: made by tools/make_rooms.py
 - RPG-7 model: paolinorenzo, sketchfab.com/3d-models/6c8683f0dbc04d75b610a2e656e639a8 (CC Attribution), scaled
 - Rifle model: "AKM free lowpoly" by Vlasov Daniil, sketchfab.com/3d-models/409c8845a8034f92b860fdff752dc2dc (CC Attribution), parts taken apart
 - Shotgun model: "MR-133 animated" by VITALIY MARUSEV, sketchfab.com/3d-models/567b79c2367e4b0d8090a1bafd7cafcc (CC Attribution), parts taken apart

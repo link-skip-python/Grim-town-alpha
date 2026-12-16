@@ -35,6 +35,7 @@ func _ready() -> void:
 	add_child(town)
 	town.build()
 	add_child(Gore.new())
+	Room.game = self
 	_hud()
 
 	var infos := Person.infos()
@@ -196,7 +197,8 @@ func _hud_together(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	var near := _nearest()
-	_hint.text = "E   Say hi to %s" % (near.person_name if near.met else "this person") if near else ""
+	var thing := _thing()
+	_hint.text = "E   " + thing.text() if thing else "E   Say hi to %s" % (near.person_name if near.met else "this person") if near else ""
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.size()]
 	var gun := player.weapon
 	_ammo.text = Weapon.NAMES[gun.current] + (" (silenced)" if gun.current == Weapon.PISTOL and gun.silenced else "") + "   " + ("Reloading" if gun.reloading > 0 and gun.current != Weapon.SHOTGUN
@@ -222,6 +224,21 @@ func ground_height(p: Vector3) -> float:
 
 func random_place() -> Vector3:
 	return town.random_place()
+
+
+## E: the switch, tap or television I look at, or else the person.
+func use() -> void:
+	var thing := _thing()
+	if thing:
+		Net.use_thing(thing.number)
+	else:
+		greet_nearest()
+
+
+func _thing() -> Thing:
+	if player.is_down() or _fallen():
+		return null
+	return Thing.looked_at(player.camera.global_position, -player.camera.global_basis.z)
 
 
 func greet_nearest() -> void:
@@ -265,6 +282,7 @@ func explode(at: Vector3, normal: Vector3, by := 1) -> void:
 ## What it looks and sounds like.
 func boom(at: Vector3, normal: Vector3) -> void:
 	Gore.here.explosion(at, normal)
+	Room.blast_all(at)
 	if birds:
 		birds.blast(at)
 	for piece: Node in Gore.here.get_children():       # what is already lying around
@@ -325,7 +343,7 @@ func _hud() -> void:
 	_hint.position.y -= 60
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
 	var together := "T chat   H hands up   G dance   " if Net.online else ""
-	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi   " + together + "Esc menu"
+	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi / use   " + together + "Esc menu"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
 	_ammo.position.y -= 34

@@ -62,4 +62,5 @@ func _physics_process(delta: float) -> void:
 			game.explode(at - dir * 0.1, hit.normal if hit and not hit.collider is PhysicalBone3D and not hit.collider is Npc else Vector3.UP, by.number if is_instance_valid(by) else 1)
 		queue_free()
 		return
+	Room.shot_along(global_position, global_position + step)
 	global_position += step

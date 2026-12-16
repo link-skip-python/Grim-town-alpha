@@ -10,8 +10,10 @@ const CURB := 0.12           # pavement height above the road
 const CROSSINGS := [-9.0, 9.0]
 const CROSSING_HALF := 1.7
 const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2), Color(1.7, 2.7, 3.1), Color(1.2, 1.9, 2.4)]
-const SHOPS := ["BAKERY", "BOOKS", "CAFÉ LUNA", "FLOWERS", "GROCERY", "BARBER", "RECORDS", "PIZZA", "TAILOR", "PHARMACY", "TOYS", "HOTEL"]
+const SHOPS := ["BAKERY", "BOOKS", "CAFÉ LUNA", "FLOWERS", "GROCERY", "BARBER", "RECORDS", "PIZZA", "TAILOR", "PHARMACY", "TOYS", "APARTMENTS", "ANTIQUES", "PRINTS", "SHOES", "BIKES"]
 const AWNINGS := [Color(0.55, 0.12, 0.12), Color(0.1, 0.3, 0.22), Color(0.13, 0.2, 0.38), Color(0.7, 0.5, 0.16)]
+
+var _rooms := {2: Cafe, 4: Grocery, 9: Pharmacy, 11: Apartments}     # the buildings you can walk into
 
 static var lawns: Array[Rect2] = []
 static var wet: Array[ShaderMaterial] = []      # what blood can lie on
@@ -30,6 +32,8 @@ func build() -> void:
 	_rng.seed = 7
 	lawns.clear()
 	wet.clear()
+	Room.all.clear()
+	Thing.all.clear()
 	_ground()
 	_buildings()
 	_furniture()
@@ -429,18 +433,17 @@ func _buildings() -> void:
 		row.rotation.y = side * PI / 2
 		row.position = Vector3(0, 0, -WALL).rotated(Vector3.UP, row.rotation.y)
 		add_child(row)
-		_solid(Vector3(0, 8, -WALL - 1).rotated(Vector3.UP, row.rotation.y), Vector3(WALL * 2, 16, 2), row.rotation.y)
 		var column := 0
 		for width: int in [[5, 6, 5, 6], [6, 5, 6, 5], [5, 5, 6, 6], [6, 6, 5, 5]][side]:
 			var floors: int = [2, 3, 2, 4, 3][(number * 2 + side) % 5]
 			_building(row, -WALL + column * 3, width, floors, TINTS[number % TINTS.size()],
-				SHOPS[number % SHOPS.size()], AWNINGS[number % AWNINGS.size()], dark)
+				SHOPS[number % SHOPS.size()], AWNINGS[number % AWNINGS.size()], dark, _rooms.get(number))
 			column += width
 			number += 1
 	_draw_batches()
 
 
-func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, shop: String, awning: Color, dark: Material) -> void:
+func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, shop: String, awning: Color, dark: Material, inside: GDScript) -> void:
 	var door := width / 2
 	var style: float = [8.0, 12.0, 16.0][_rng.randi() % 3]
 	var strip := _cell(-3, 3.4, 0.2)
@@ -451,7 +454,8 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 		var x := x0 + i * 3
 		# street level: the double door, and shop windows either side (the kit's widest windows)
 		var part := Vector3(8, 0, 0) if i == door else Vector3(16, 4, 0)
-		_panel(row, _cell(part.x, part.y), part, Vector3(x, CURB, 0), tint)
+		if not inside:
+			_panel(row, _cell(part.x, part.y), part, Vector3(x, CURB, 0), tint)
 		for f in floors:
 			var y := CURB + 3.2 + f * 3.2
 			var col: float = 12.0 if i == door else style
@@ -465,8 +469,19 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 			a.rotation.x = 0.42
 			_box(Vector3(x + 1.5, CURB + 2.39, 1.02), Vector3(2.3, 0.2, 0.04), cloth, row)
 	var w := width * 3.0
-	_box(Vector3(x0 + w / 2, (top + 0.6) / 2, -2.4), Vector3(w - 0.02, top + 0.6, 4.0), dark, row)
-	_hide_behind(Vector3(x0 + w / 2, top / 2, -2.4), Vector3(w, top, 3.8), row)
+	var low := CURB + 3.2 if inside else 0.0
+	_box(Vector3(x0 + w / 2, (low + top + 0.6) / 2, -2.4), Vector3(w - 0.02, top + 0.6 - low, 4.0), dark, row)
+	_hide_behind(Vector3(x0 + w / 2, (low + top) / 2, -2.4), Vector3(w, top - low, 3.8), row)
+	_solid(row.transform * Vector3(x0 + w / 2, (low + 16.0) / 2, -1), Vector3(w, 16.0 - low, 2), row.rotation.y)
+	if inside:
+		var room: Room = inside.new()
+		room.town = self
+		room.wide = w
+		room.paint = awning
+		room.transform = row.transform * Transform3D(Basis.IDENTITY, Vector3(x0, CURB, 0))
+		add_child(room)
+		Room.all.append(room)
+		room.build()
 	var sign_x := x0 + door * 3 + 1.5
 	_box(Vector3(sign_x, CURB + 3.1, 0.1), Vector3(2.7, 0.5, 0.12), cloth, row)
 	var text := Label3D.new()

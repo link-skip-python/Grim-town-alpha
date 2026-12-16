@@ -30,7 +30,7 @@ You can also open the folder in the Godot 4.8 editor and press F5.
 | X | Screw the silencer on the pistol, or off |
 | R | Reload |
 | Right click | Aim down the sights |
-| E | Talk to somebody |
+| E | Talk to somebody, or use what you look at: lights, TVs, radios, taps, cookers |
 | Esc | Pause, clean up the blood, settings |
 | T / H / G | With friends: chat / hands up / dance |
 

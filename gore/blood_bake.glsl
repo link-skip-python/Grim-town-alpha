@@ -36,6 +36,9 @@ float ground_height(vec2 p) {
 	// the rain puddles of look/ground.gdshader stand in the low spots: blood runs there as well
 	float low = noise(p * 0.22 + 3.1) * 0.62 + noise(p * 0.75 + 11.0) * 0.28 + noise(p * 2.6) * 0.10;
 	float h = -low * 34.0;
+	if (r > 33.0) {              // indoors: flat
+		return -low * 5.0;
+	}
 	vec2 l = abs(q - 10.5);
 	float lawn = max(l.x, l.y);
 	if (lawn < 4.5) {

@@ -80,7 +80,13 @@ func _play_respawn() -> void:
 	await at(2.0)
 	await snap("04_together")
 	dump("walking")
+	if role == "ann":            # a light switch for everybody
+		var light := Thing.all[0]
+		put(light.global_position * Vector3(1, 0, 1) + Vector3(0, 0.12, 1), 0.0)
+		await wait(0.4)
+		Net.use_thing(0)
 	await at(3.0)
+	print("thing 0 is ", Thing.all[0].on, " (it starts as false)")
 	if role == "ann":
 		await stand_at(game.people[0], 2.5)
 		pl.look_toward(game.people[0].middle_of())

@@ -42,3 +42,9 @@ grass_far={
 "type": "float",
 "value": 18.0
 }
+
+[importer_defaults]
+
+scene={
+"gltf/embedded_image_handling": 3
+}

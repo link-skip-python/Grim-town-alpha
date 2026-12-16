@@ -1,7 +1,8 @@
 class_name Player
 extends CharacterBody3D
 ## First-person player: WASD to walk, Shift to run, mouse to look, left click to shoot,
-## right click to aim, 1 to 6 or the wheel to change weapon, R to reload, X for the silencer, E to say hi.
+## right click to aim, 1 to 6 or the wheel to change weapon, R to reload, X for the silencer,
+## E to say hi or to use what you look at.
 
 const EYE := 1.68
 const SENSITIVITY := 0.0024
@@ -33,7 +34,7 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	game = p_game
 	info = p_info
 	collision_layer = 4
-	collision_mask = 1 | 2 | Ragdoll.LAYER
+	collision_mask = 1 | 2 | Ragdoll.LAYER | Pane.LAYER
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 
 	if not Net.online:         # your own body is only there for its shadow
@@ -104,7 +105,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_5, KEY_KP_5: weapon.select(Weapon.RIFLE)
 			KEY_6, KEY_KP_6: weapon.select(Weapon.FLAMER)
 			KEY_X: weapon.silencer()
-			KEY_E: game.greet_nearest()
+			KEY_E: game.use()
 			KEY_R: weapon.reload()
 			KEY_H when friend: gesture = Friend.NOTHING if gesture == Friend.HANDS_UP else Friend.HANDS_UP
 			KEY_G when friend: gesture = Friend.NOTHING if gesture == Friend.DANCE else Friend.DANCE

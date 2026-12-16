@@ -194,7 +194,7 @@ func _mark(kind: Kind, at: Vector3, normal: Vector3, along: Vector3, size: float
 
 ## The height of the visible ground, or INF when a place is not on it.
 static func _is_ground(at: Vector3, normal: Vector3) -> bool:
-	if normal.y < 0.85 or maxf(absf(at.x), absf(at.z)) > 34.0:
+	if normal.y < 0.85 or maxf(absf(at.x), absf(at.z)) > 44.0:
 		return false
 	var lawn := maxf(absf(absf(at.x) - 10.5), absf(absf(at.z) - 10.5)) < 4.66
 	return absf(at.y - (0.2 if lawn else Town.height_at(at))) < 0.05

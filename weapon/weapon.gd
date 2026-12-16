@@ -458,6 +458,8 @@ func _tell(from: Vector3, end: Vector3, normal := Vector3.ZERO, stain := 0.0, ta
 
 
 func _birds(from: Vector3, to: Vector3, wide := 0.0, burnt := false) -> void:
+	if not burnt:
+		Room.shot_along(from, to)
 	if player.game.get("birds"):
 		player.game.birds.shot_along(from, to, wide, burnt)
 

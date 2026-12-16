@@ -597,6 +597,30 @@ func _boom(at: Vector3, normal: Vector3) -> void:
 		game.boom(at, normal)
 
 
+## A light switch, a tap, a television.
+func use_thing(number: int) -> void:
+	if joined:
+		_use_thing.rpc_id(1, number)
+		return
+	var thing := Thing.all[number]
+	thing.turn(not thing.on)
+	if hosting:
+		_thing_is.rpc(number, thing.on)
+
+
+@rpc("any_peer", "reliable")
+func _use_thing(number: int) -> void:
+	var friend := _shooter(-1)
+	if friend and number >= 0 and number < Thing.all.size() and friend.global_position.distance_to(Thing.all[number].global_position) < 5.0:
+		use_thing(number)
+
+
+@rpc("authority", "reliable")
+func _thing_is(number: int, on: bool) -> void:
+	if game and number >= 0 and number < Thing.all.size():
+		Thing.all[number].turn(on)
+
+
 func greet(npc: Npc) -> void:
 	if joined:
 		_greet.rpc_id(1, npc.net_id)
