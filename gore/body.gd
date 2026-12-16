@@ -40,6 +40,9 @@ var _since := 0.0
 var _planes := PackedVector4Array()
 var _blood := 0.0
 var _soot := 0.0
+var _char := 0.0
+var _ember := 0.0
+var _pours: Array[Pour] = []
 var _extra: Array[Node] = []      # everything added to the body
 var _organs: Array[ShaderMaterial] = []
 var _head_inside: Node3D
@@ -73,12 +76,15 @@ func heal() -> void:
 		if is_instance_valid(node):
 			node.queue_free()
 	_extra.clear()
+	_pours.clear()
 	_organs.clear()
 	_head_inside = null
 	_torso_open = false
 	waist = Vector4.ZERO
 	_blood = 0.0
 	_soot = 0.0
+	_char = 0.0
+	_ember = 0.0
 	cut.clear()
 	_reset()
 	for s in mesh.mesh.get_surface_count():
@@ -218,7 +224,7 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 	var head: bool = hit.group == 0 and size_out > 0.03
 	if head:
 		var face: Vector3 = hit.a - rest_of("head")
-		if face.y < 0.065 and face.z > 0.0:           # through the jaw: that breaks open in front as well
+		if size_in > 0.011 and face.y < 0.065 and face.z > 0.0:           # through the jaw: that breaks open in front as well
 			size_in = 0.036
 	if hit.bone_in == hit.bone_out or torso or hit.group == 0:
 		_add_wound(hit.a, size_in, hit.b, size_out, hit.bone_in)
@@ -262,10 +268,59 @@ func _pour(bone: int, at: Vector3, out: Vector3, strength: float, seconds: float
 	if out.length_squared() < 0.0001:         # it only grazed: in and out at the same place
 		out = Vector3.BACK
 	var pour := Pour.new()
-	_attach(skeleton.get_bone_name(bone)).add_child(pour)
+	var near := _skin_bones(at, bone)
+	var first := _attach(skeleton.get_bone_name(near[0]))
+	first.add_child(pour)
 	pour.position = at
 	pour.basis = Basis.looking_at(out, Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT)
+	if near[2] > 0.05:              # the skin there bends along with two bones
+		pour.also(_attach(skeleton.get_bone_name(near[1])), near[2])
+	pour.body = self
+	pour.bone = bone
+	# the neck, thighs and upper arms have an artery; the head a little, and the belly only leaks
+	var name_ := skeleton.get_bone_name(bone)
+	pour.heart = 1.0 if name_ == "neck" or name_.begins_with("thigh") or name_.begins_with("upper_arm") else 0.4 if name_ == "head" else 0.12
 	pour.start(strength, seconds)
+	_pours.append(pour)
+
+
+## [bone, second bone, weight of the second] that carry the skin at a place on the body at rest.
+func _skin_bones(at: Vector3, bone: int) -> Array:
+	var best := INF
+	var out := [bone, bone, 0.0]
+	for surface: Dictionary in _shape().surfaces:
+		if surface.hair:
+			continue
+		var verts: PackedVector3Array = surface.arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = surface.arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = surface.arrays[Mesh.ARRAY_WEIGHTS]
+		for v in range(0, verts.size(), 2):
+			var far := verts[v].distance_squared_to(at)
+			if far < best:
+				best = far
+				var order := [0, 1, 2, 3]
+				order.sort_custom(func(x: int, y: int) -> bool: return weights[v * 4 + x] > weights[v * 4 + y])
+				var a := weights[v * 4 + order[0]]
+				var b := weights[v * 4 + order[1]]
+				out = [bones[v * 4 + order[0]], bones[v * 4 + order[1]], b / maxf(a + b, 0.001)]
+	return out if best < 0.0025 else [bone, bone, 0.0]          # inside the body: no skin near
+
+
+## Is a place on the body at rest still there?
+func still_there(at: Vector3, bone: int, own: float) -> bool:
+	if _is_gone(at, bone):
+		return false
+	for i in _wound_a.size():        # somewhere in a much bigger hole
+		if _wound_a[i].w > 0.05 and own < 1.8 and Vector3(_wound_a[i].x, _wound_a[i].y, _wound_a[i].z).distance_to(at) < _wound_a[i].w * 0.95:
+			return false
+	return true
+
+
+## Where a limb breaks, in the world.
+func cut_at(bone: String, now: Array[Transform3D]) -> Vector3:
+	var base := rest_of(bone)
+	var b := skeleton.find_bone(bone)
+	return now[b] * (skeleton.get_bone_global_rest(b).affine_inverse() * (base + (rest_of(CUTS[bone][1]) - base) * float(CUTS[bone][2])))
 
 
 ## Fresh wounds keep bleeding: stains spread, and blood runs down whichever way is down now.
@@ -299,6 +354,29 @@ func splash(amount: float) -> void:
 
 func burn(amount: float) -> void:
 	_soot = minf(_soot + amount, 0.9)
+	_update()
+
+
+## On fire: a little blacker each time. The embers die when it is out.
+func char_skin(amount: float, ember := 1.0) -> void:
+	_char = minf(_char + amount, 1.0) if Settings.wounds else 0.0
+	_ember = ember
+	if not mesh.get_surface_override_material(0):
+		_update()
+		return
+	for s in mesh.mesh.get_surface_count():
+		var m: ShaderMaterial = mesh.get_surface_override_material(s)
+		m.set_shader_parameter("charred", _char)
+		m.set_shader_parameter("ember", _ember)
+
+
+## Buckshot: many small holes that do not come out on the other side.
+func pepper(at: PackedVector3Array, bones: PackedInt32Array) -> void:
+	if not Settings.wounds:
+		return
+	for i in at.size():
+		var size := randf_range(0.006, 0.010)
+		_add_wound(at[i], size, at[i], size, bones[i])
 	_update()
 
 
@@ -416,6 +494,9 @@ func _attach(bone: String) -> Node3D:
 
 
 func _update() -> void:
+	for i in range(_pours.size() - 1, -1, -1):       # streams that are over, or whose place has gone
+		if not is_instance_valid(_pours[i]) or _pours[i].check():
+			_pours.remove_at(i)
 	if not mesh.get_surface_override_material(0):
 		for s: int in _shape().surfaces.size():
 			var surface: Dictionary = _shape().surfaces[s]
@@ -458,6 +539,8 @@ func _set_wounds(m: ShaderMaterial) -> void:
 			m.set_shader_parameter("mouth", Vector4(mouth.x, mouth.y, mouth.z, 0.965 if woman else 1.0))
 		m.set_shader_parameter("blood", _blood)
 		m.set_shader_parameter("soot", _soot)
+		m.set_shader_parameter("charred", _char)
+		m.set_shader_parameter("ember", _ember)
 		m.set_shader_parameter("show_blood", Settings.blood)
 
 
@@ -528,7 +611,7 @@ func break_head(at: Vector3, out: Vector3) -> void:
 	var bone := skeleton.find_bone("head")
 	_add_wound(at, 0.066, at, 0.066, bone)
 	_crater("head", at, 0.066)
-	_pour(bone, at, out, 2.0, 9.0)
+	_pour(bone, at - out * 0.05, out, 2.0, 9.0)
 	_show_head()
 	_update()
 
@@ -557,7 +640,7 @@ func break_torso(at: Vector3, second: Vector3) -> void:
 		return
 	_torso_open = true
 	_add_wound(at, 0.105, at, 0.105, skeleton.find_bone("chest"))
-	_pour(skeleton.find_bone("chest"), at, Vector3(0, 0, 1), 3.0, 9.0)
+	_pour(skeleton.find_bone("chest"), at - Vector3(0, 0.03, signf(at.z) * 0.05), Vector3(0, 0, signf(at.z)), 3.0, 9.0)
 	_add_wound(second, 0.085, second, 0.085, skeleton.find_bone("spine"))
 	var upper := _attach("chest")
 	_organ(upper, "ribs", 0.60, 0.34)
@@ -643,6 +726,7 @@ func take_lower(from: Body, plane: Vector4) -> void:
 	_flow = from._flow.duplicate()
 	_wound_bone = from._wound_bone.duplicate()
 	_soot = from._soot
+	_char = from._char
 	_blood = maxf(from._blood, 0.3)
 	for limb in 5:
 		_planes[limb] = from._planes[limb] if limb > 2 else Vector4(0, 0, 0, -1)
@@ -680,7 +764,7 @@ func burst(how: int, hit: Dictionary) -> void:
 			var at := head + Vector3(randf_range(-0.02, 0.02), 0.175, randf_range(-0.02, 0.03))
 			_add_wound(at, 0.07, at, 0.07, bone)
 			_crater("head", at, 0.07)
-			_pour(bone, at, Vector3.UP, 2.5, 9.0)
+			_pour(bone, at - Vector3(0, 0.055, 0), Vector3(0, 0.5, 1).normalized(), 2.0, 9.0)
 		2:
 			var at: Vector3 = hit.b.lerp(head + Vector3(signf(hit.b.x) * 0.05, 0.07, 0.07), 0.6)
 			_add_wound(at, 0.058, at, 0.058, bone)

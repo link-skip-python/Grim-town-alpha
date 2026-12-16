@@ -2,6 +2,13 @@ class_name Pour
 extends CPUParticles3D
 ## Blood running out of a wound in pulses, weaker and weaker. It feeds puddles where it lands.
 
+var body: Body
+var bone := 0
+var heart := 1.0                # how much of it comes in spurts
+var _also: Node3D               # the second bone that the skin there hangs on
+var _share := 0.0
+var _time := 0.0                # of the heart
+var _alive := 1.0
 var _age := 0.0
 var _lasts := 6.0
 var _force := 1.0
@@ -60,8 +67,25 @@ func _line(from: float, to: float) -> Curve:
 	return c
 
 
+func also(holder: Node3D, share: float) -> void:
+	_also = holder
+	_share = share
+
+
+## True when it is over: the part of the body it came out of has gone.
+func check() -> bool:
+	if body and not body.still_there(_hole.origin, bone, _force):
+		emitting = false
+		visible = false
+		queue_free()
+		return true
+	return false
+
+
 func _follow(delta: float) -> void:
 	var at: Transform3D = get_parent().get_global_transform_interpolated() * _hole
+	if is_instance_valid(_also):
+		at = at.interpolate_with(_also.get_global_transform_interpolated() * _hole, _share)
 	if delta > 0.0:
 		var moved := (at.origin - global_position) / delta
 		_speed = lerpf(_speed, Vector2(moved.x, moved.z).length(), 1.0 - exp(-8.0 * delta))
@@ -79,13 +103,17 @@ func _process(delta: float) -> void:
 		if _age > _lasts + 1.0:
 			queue_free()
 		return
-	var beat := pow(maxf(0.0, sin(_age * TAU * 1.35)), 3.0)        # the heart
+	# the heart: it races, gets weaker, and stops when they die; then it only runs out
+	var npc := body.get_parent() as Npc if is_instance_valid(body) else null
+	_alive = move_toward(_alive, 0.0 if npc == null or npc.state == Npc.State.DEAD else 1.0, delta * 0.3)
+	_time += delta * lerpf(0.8, 2.1, left)
+	var beat := pow(maxf(0.0, sin(_time * TAU)), 3.0) * _alive
 	var run := clampf(_speed / 1.5, 0.0, 1.0)           # on the run: small drops close to the body
 	scale_amount_min = lerpf(0.75, 0.2, run)
 	scale_amount_max = lerpf(1.15, 0.45, run)
 	var push := left * sqrt(_force) * (1.0 - 0.8 * run)
-	initial_velocity_min = (0.4 + 0.9 * beat) * push
-	initial_velocity_max = (0.5 + 1.15 * beat) * push
+	initial_velocity_min = (lerpf(0.08, 0.22, heart) + 1.15 * beat * heart) * push
+	initial_velocity_max = (lerpf(0.14, 0.32, heart) + 1.45 * beat * heart) * push
 	_next -= delta
 	if _next < 0.0:
 		_next = 0.12

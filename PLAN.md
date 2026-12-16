@@ -26,10 +26,20 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Light shining through skin. Bricks and paving with depth, real bullet holes, puddles of water. Wind, birds, falling leaves.
 - FPS counter switch. Quality is never lowered by itself.
 
-## 4. Weapons
+## 4. Weapons (done)
 - Pump shotgun, AK-style full-auto rifle, flamethrower (about 6 m), and a silencer to screw onto the pistol (heard up to about 15 m).
 - Right click aims down the iron sights. Realistic recoil, endless ammo, small dot crosshair, number keys.
 - People on fire run around; rolling or helpers can put it out.
+
+## 4b. More realistic blood (from 20 questions on 17 December 2026; comes before People)
+- Everything looked fake: flying drops, puddles, stains on clothes, splats on walls. Dark red, as thick as real blood, medium shine, realistic amounts.
+- Wounds: neck and thigh spurt, the belly leaks slowly. The heart races first, then gets weaker and stops.
+- In the air: a mix of mist, drops and stringy blobs. Splats like at a crime scene: stretched drops that point away from the shot. On walls and windows thin streams run down and slowly stop.
+- Puddles follow the gaps between the bricks and run downhill, and flow together into one. Big ones get dark clots and a clear yellowish edge. Dries in a few minutes, brown and dull from the edges.
+- Clothes soak slowly first, then drip off the edges. On skin: streams that follow the shape, blood from nose and mouth, bloody hands from holding a wound, smears where skin touches something.
+- Crawling or dragged bodies leave a streaky wet smear with hand prints. Shoes stay red after stepping in blood (no splashes or ripples).
+- On you: only drops on the screen; hands and gun stay clean.
+- 60 fps comes first: old blood far away gets simpler.
 
 ## 5. People
 - **How people move is the most annoying thing now:** better walking, running and falling, and more walking styles.
@@ -51,9 +61,14 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Parked cars with alarms, glass, tires and doors that fly off. Windows, lamps, benches, bins and walls break; rockets leave holes you can walk through.
 - Night, picked in the menu: dark corners, flashlight, fewer people, neon.
 
+## 8. More maps (asked for on 17 December 2026; after the new blood and the menu)
+- A map picker in the menu, also for playing with friends.
+- First: an abandoned hospital with dark hallways, flickering lights, operating rooms and a morgue. It shares dirty tiles and bad light with the menu.
+- Then: subway station, shopping mall, old factory, night street with rain and neon.
+
 ## Along the way
 - The song "Bring Me To Life" from the Downloads folder: in the menu, and in the game from the first shot to its end, with a switch in the settings. **Never put it on GitHub.**
-- Dark horror menu: running blood, flickering light, anatomy art.
+- Dark horror menu, right after the new blood, with the feeling of Saw (own room, nothing copied): filthy tiled bathroom, one flickering tube light, sickly green and yellow, rust, blood running down the tiles, anatomy drawings, dripping water and a humming lamp, buttons scratched into the wall.
 - Photo mode: free camera, stepping through time, filters and blur.
 - Settings: own keys, controller, voice volume, a switch per kind of gore. Statistics are saved.
 - Later: an .exe.

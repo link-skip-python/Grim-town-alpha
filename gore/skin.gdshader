@@ -16,6 +16,8 @@ uniform vec4 waist = vec4(0.0);             // torn in half: beyond this plane o
 uniform vec4 keep = vec4(0.0, 0.0, 0.0, -1.0);   // a severed limb: only what is beyond this plane
 uniform float blood : hint_range(0, 1) = 0.0;
 uniform float soot : hint_range(0, 1) = 0.0;
+uniform float charred : hint_range(0, 1) = 0.0;   // burned: black skin with raw cracks
+uniform float ember = 0.0;                 // still glowing
 uniform bool show_blood = true;
 uniform vec4 mouth = vec4(0.0);             // the avatar's own mouth is left out when the w is set
 
@@ -53,6 +55,9 @@ void fragment() {
 		discard;
 	}
 	vec3 p = rest + 10.0;
+	if (cutout && charred > 0.12 + noise(p * 60.0) * 0.6) {       // hair goes first
+		discard;
+	}
 	float fine = noise(p * 130.0) * 0.6 + noise(p * 310.0) * 0.4;
 	float wide = noise(p * 34.0) * 0.6 + noise(p * 85.0) * 0.4;
 	float raw = 0.0;                        // torn flesh at the edge of a hole
@@ -130,6 +135,17 @@ void fragment() {
 	vec3 color = tex.rgb * (1.0 - soot * (0.55 + 0.4 * wide));
 	float rough = 0.75;
 	float shine = 0.4;
+	float glow = 0.0;
+	if (charred > 0.0) {
+		float big = noise(p * 11.0);
+		float gone = smoothstep(0.0, 0.5, charred * 2.0 - big * 0.8 - wide * 0.7);
+		float crack = (1.0 - smoothstep(0.0, 0.055, abs(noise(p * 48.0 + wide) - 0.5))) * smoothstep(0.45, 0.65, big + fine * 0.2) * smoothstep(0.6, 1.0, charred) * gone;
+		color = mix(color, mix(vec3(0.006, 0.005, 0.005), vec3(0.055, 0.032, 0.022), fine * wide), gone);
+		color = mix(color, vec3(0.26, 0.022, 0.012), crack * 0.75);
+		rough = mix(rough, 0.62 - crack * 0.3, gone);
+		shine = mix(shine, 0.3, gone);
+		glow = max(crack * 0.35, gone * (1.0 - gone) * 1.2) * ember;
+	}
 	if (show_blood) {
 		vec3 red = mix(vec3(0.15, 0.004, 0.003), vec3(0.03, 0.001, 0.001), wide);
 		color = mix(color, red, wet * 0.94);
@@ -159,6 +175,7 @@ void fragment() {
 		NORMAL = normalize(bent);
 	}
 	ALBEDO = color;
+	EMISSION = vec3(1.0, 0.22, 0.03) * glow * 1.6;
 	ROUGHNESS = rough;
 	SSS_STRENGTH = skin * (1.0 - wet * 0.7);
 	SSS_TRANSMITTANCE_COLOR = vec4(0.65, 0.12, 0.05, 1.0) * step(0.01, skin);

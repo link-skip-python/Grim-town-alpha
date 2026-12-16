@@ -10,7 +10,7 @@ signal go                             # everybody has loaded it
 signal ended(message: String)
 signal said(who: String, text: String)
 
-const VERSION := 2
+const VERSION := 3
 const PORT := 47624
 const FIND_PORT := 47625
 const ASK := "town-square?"
@@ -21,7 +21,7 @@ const SPAN := 400.0                   # places are sent as 1/400 m
 const BASE_ANIMS := ["idle", "walk", "run", "talk", "wave", "cower"]
 const DEATHS := ["respawn", "revive", "watch"]
 ## What the host may have everybody do to a person (see Npc._show).
-const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at"]
+const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at", "_catch_fire", "_fire_out"]
 
 var me := 1                           # my number; the host is 1
 var connected := false                # in a lobby or a game
@@ -37,7 +37,7 @@ var joined: bool:
 
 var anims: Array = []                 # every movement has a number
 var players := {}                     # number -> {name, head, clothes, seat}
-var rules := {"people": 25, "weapons": [true, true, true], "friendly_fire": true, "death": "respawn"}
+var rules := {"people": 25, "weapons": [true, true, true, true, true, true], "friendly_fire": true, "death": "respawn"}
 var stats := {}                       # number -> {kills, headshots, limbs}
 var cast: Array = []                  # [model, name] of every townsperson
 var games := {}                       # what find_games() has found: key -> details
@@ -483,7 +483,7 @@ func tell_shot(npc: Npc, hit: Dictionary, dir: Vector3) -> void:
 @rpc("any_peer", "reliable")
 func _shot(id: int, hit: Dictionary, dir: Vector3) -> void:
 	var npc := _who(id)
-	if not _shooter(Weapon.PISTOL) or not npc or not _is_hit(hit, npc) or not dir.is_normalized():
+	if not (_shooter(Weapon.PISTOL) or _shooter(Weapon.SHOTGUN) or _shooter(Weapon.RIFLE)) or not npc or not _is_hit(hit, npc) or not dir.is_normalized():
 		return
 	var by := multiplayer.get_remote_sender_id()
 	if npc is Friend and not rules.friendly_fire:
@@ -510,7 +510,20 @@ func _is_hit(hit: Dictionary, npc: Npc) -> bool:
 	for key: String in ["bone_in", "bone_out"]:
 		if not hit.get(key) is int or hit[key] < 0 or hit[key] >= npc.body.skeleton.get_bone_count():
 			return false
-	if not hit.get("burst", 0) is int:
+	if not hit.get("burst", 0) is int or not hit.get("pellets", 0) is int or hit.get("pellets", 0) < 0 or hit.get("pellets", 0) > Weapon.PELLETS:
+		return false
+	if not hit.get("power", 1.0) is float or not hit.get("distance") is float or absf(hit.get("power", 1.0) - 1.0) > 0.6:
+		return false
+	if hit.get("pellets", 0) > 0:
+		if not hit.get("more") is PackedVector3Array or not hit.get("bones") is PackedInt32Array or hit.more.size() != hit.bones.size() or hit.more.size() > Weapon.PELLETS:
+			return false
+		for at: Vector3 in hit.more:
+			if not at.is_finite():
+				return false
+		for bone: int in hit.bones:
+			if bone < 0 or bone >= npc.body.skeleton.get_bone_count():
+				return false
+	elif hit.has("more") or hit.has("bones"):
 		return false
 	return hit.get("group") is int and hit.group >= -1 and hit.group <= 4
 
@@ -526,6 +539,18 @@ func _tase(id: int, at: Vector3, dir: Vector3) -> void:
 		npc.tase(at, dir)
 
 
+func ask_ignite(npc: Npc) -> void:
+	_ignite.rpc_id(1, npc.net_id)
+
+
+@rpc("any_peer", "reliable")
+func _ignite(id: int) -> void:
+	var npc := _who(id)
+	var friend := _shooter(Weapon.FLAMER)
+	if friend and npc and (rules.friendly_fire or not npc is Friend) and friend.middle_of().distance_to(npc.middle_of()) < Weapon.FLAME_RANGE + 3.0:
+		npc.ignite(friend.number)
+
+
 ## Everything the others see and hear of my shot, besides the people it hits.
 func tell_fired(shot: Dictionary) -> void:
 	if hosting:
@@ -537,18 +562,23 @@ func tell_fired(shot: Dictionary) -> void:
 @rpc("any_peer", "reliable")
 func _fired(shot: Dictionary) -> void:
 	var by := multiplayer.get_remote_sender_id()
-	if not shot.get("weapon") is int or shot.weapon < 0 or shot.weapon > 2 or not _shooter(shot.weapon):
+	if not shot.get("weapon") is int or shot.weapon < 0 or shot.weapon >= Weapon.COUNT or not _shooter(shot.weapon):
 		return
 	for key: String in ["from", "end", "normal"]:
 		if not shot.get(key) is Vector3 or not shot[key].is_finite():
 			return
-	if not shot.get("stain") is float or not shot.get("target") is int:
+	if not shot.get("stain") is float or not shot.get("target") is int or not shot.get("silenced") is bool:
 		return
+	if not shot.get("holes") is Array or shot.holes.size() > Weapon.PELLETS:
+		return
+	for hole: Variant in shot.holes:
+		if not hole is Array or hole.size() != 2 or not hole[0] is Vector3 or not hole[1] is Vector3 or not hole[0].is_finite() or not hole[1].is_normalized():
+			return
 	for other: int in players:
 		if other != 1 and other != by:
 			_fired_seen.rpc_id(other, by, shot)
 	_fired_seen(by, shot)
-	game._on_shot(shot.from, Weapon.LOUDNESS[shot.weapon])
+	game._on_shot(shot.from, Weapon.SILENCED if shot.silenced and shot.weapon == Weapon.PISTOL else Weapon.LOUDNESS[shot.weapon])
 
 
 @rpc("authority", "reliable")

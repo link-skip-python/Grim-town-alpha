@@ -84,7 +84,7 @@ func _bring_friends() -> void:
 		friend.join_in(self, id, Net.players[id])
 		friends[id] = friend
 	player.friend = friends[Net.me]
-	for which in 3:
+	for which in Weapon.COUNT:
 		if not player.weapon.allowed(player.weapon.current):
 			player.weapon.select(which)
 	chat = Chat.new()
@@ -196,11 +196,13 @@ func _process(delta: float) -> void:
 	var near := _nearest()
 	_hint.text = "E   Say hi to %s" % (near.person_name if near.met else "this person") if near else ""
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.size()]
-	_ammo.text = Weapon.NAMES[player.weapon.current] + "   " + ("Reloading" if player.weapon.reloading > 0 else "%d / %d" % [player.weapon.ammo[player.weapon.current], Weapon.MAGAZINE[player.weapon.current]])
+	var gun := player.weapon
+	_ammo.text = Weapon.NAMES[gun.current] + (" (silenced)" if gun.current == Weapon.PISTOL and gun.silenced else "") + "   " + ("Reloading" if gun.reloading > 0 and gun.current != Weapon.SHOTGUN
+		else "Fuel %d%%" % gun.ammo[gun.current] if gun.current == Weapon.FLAMER else "%d / %d" % [gun.ammo[gun.current], Weapon.MAGAZINE[gun.current]])
 	_fps.visible = Settings.show_fps
 	if _fps.visible:
 		_fps.text = "%d fps" % Engine.get_frames_per_second()
-	_dot.visible = player.weapon.aim_amount() < 0.5 or player.weapon.current == Weapon.RPG
+	_dot.visible = player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER]
 	if friends.has(Net.me) and Net.online:
 		_hud_together(delta)
 	_tick -= delta
@@ -313,9 +315,10 @@ func _hud() -> void:
 	_hint.position.y -= 60
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
 	var together := "T chat   H hands up   G dance   " if Net.online else ""
-	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol   2 taser   3 RPG   R reload   E say hi   " + together + "Esc menu"
+	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi   " + together + "Esc menu"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
+	_ammo.position.y -= 34
 	_red = ColorRect.new()
 	_red.color = Color(0.6, 0.0, 0.0, 0.0)
 	_red.mouse_filter = Control.MOUSE_FILTER_IGNORE

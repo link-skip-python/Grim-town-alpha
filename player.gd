@@ -1,7 +1,7 @@
 class_name Player
 extends CharacterBody3D
 ## First-person player: WASD to walk, Shift to run, mouse to look, left click to shoot,
-## right click to aim, 1 2 3 or the wheel to change weapon, R to reload, E to say hi.
+## right click to aim, 1 to 6 or the wheel to change weapon, R to reload, X for the silencer, E to say hi.
 
 const EYE := 1.68
 const SENSITIVITY := 0.0024
@@ -77,18 +77,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw -= event.relative.x * scale_
 		_pitch = clampf(_pitch - event.relative.y * scale_, -1.5, 1.5)
 	elif event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			weapon.trigger = false
+		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if captured and is_down():
 				_watch_next()
 			elif captured:
 				gesture = Friend.NOTHING
+				weapon.trigger = true
 				weapon.shoot()
 			else:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			aiming = event.pressed
 		elif event.pressed and captured and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			weapon.select(posmod(weapon._next + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), 3))
+			_next_weapon(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_ESCAPE:
@@ -97,6 +100,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_KP_1: weapon.select(Weapon.PISTOL)
 			KEY_2, KEY_KP_2: weapon.select(Weapon.TASER)
 			KEY_3, KEY_KP_3: weapon.select(Weapon.RPG)
+			KEY_4, KEY_KP_4: weapon.select(Weapon.SHOTGUN)
+			KEY_5, KEY_KP_5: weapon.select(Weapon.RIFLE)
+			KEY_6, KEY_KP_6: weapon.select(Weapon.FLAMER)
+			KEY_X: weapon.silencer()
 			KEY_E: game.greet_nearest()
 			KEY_R: weapon.reload()
 			KEY_H when friend: gesture = Friend.NOTHING if gesture == Friend.HANDS_UP else Friend.HANDS_UP
@@ -104,6 +111,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T when friend:
 				get_viewport().set_input_as_handled()      # or the T would be the first letter
 				game.chat.open()
+
+
+## The wheel skips what the host does not allow.
+func _next_weapon(step: int) -> void:
+	var which := weapon._next
+	for i in Weapon.COUNT:
+		which = posmod(which + step, Weapon.COUNT)
+		if weapon.allowed(which):
+			weapon.select(which)
+			return
 
 
 func is_down() -> bool:
@@ -145,9 +162,11 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
 
-func recoil(amount: float) -> void:
+## The view jumps up and comes back, except for `stay`.
+func recoil(amount: float, stay := 0.0) -> void:
 	_recoil += amount
-	_yaw += randfn(0, amount * 0.25)
+	_pitch = minf(_pitch + stay, 1.5)
+	_yaw += randfn(0, amount * 0.25 + stay * 0.6)
 
 
 func _process(delta: float) -> void:

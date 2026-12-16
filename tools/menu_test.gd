@@ -49,14 +49,7 @@ func _ready() -> void:
 func press(start: Node, text: String) -> void:
 	for b: Button in start._page.find_children("*", "Button", true, false):
 		if b.text == text:
-			for pressed: bool in [true, false]:
-				var e := InputEventMouseButton.new()
-				e.button_index = MOUSE_BUTTON_LEFT
-				e.pressed = pressed
-				e.position = b.get_screen_transform() * (b.size / 2)
-				e.global_position = e.position
-				Input.parse_input_event(e)
-				await get_tree().process_frame
+			b.pressed.emit()           # not a real click: somebody may be using the mouse
 			await wait(0.15)
 			return
 	print("NO BUTTON ", text)

@@ -208,6 +208,21 @@ func twitch(amount: float) -> void:
 			part.apply_impulse(Vector3(randfn(0, 1), randfn(0.15, 1), randfn(0, 1)) * part.mass * amount, part.global_basis.y * 0.1)
 
 
+## Rolling over the ground, about the spine.
+func roll(speed: float) -> void:
+	var hips := get_node_or_null("pelvis") as PhysicalBone3D
+	var chest := get_node_or_null("chest") as PhysicalBone3D
+	if hips == null or chest == null:
+		return
+	var along := (chest.global_position - hips.global_position).normalized()
+	var over := along.cross(Vector3.UP) * -1.0
+	for bone: String in ["pelvis", "spine", "chest"]:
+		var part := get_node_or_null(bone) as PhysicalBone3D
+		if part and part.collision_layer != 0:
+			part.angular_velocity = part.angular_velocity.lerp(along * speed, 0.35)
+			part.linear_velocity = part.linear_velocity.lerp(over * speed * 0.14 + Vector3.UP * minf(part.linear_velocity.y, 0.6), 0.2)
+
+
 func _add_part(skeleton: Skeleton3D, bone: String) -> void:
 	var spec: Array = PARTS[bone]
 	var joint_at := skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin

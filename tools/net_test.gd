@@ -39,7 +39,7 @@ func _ready() -> void:
 	if role == "host":
 		lobby._rules()
 		Net.rules.people = 20
-		Net.rules.death = args[3]
+		Net.rules.death = "respawn" if args[3] == "guns" else args[3]
 		await wait(0.2)
 		await snap("02_rules")
 		print("hosting ", Net.host(lobby.looks(), "abc"))
@@ -154,6 +154,63 @@ func _play_respawn() -> void:
 		Net.finish()
 	await wait(7.0)
 	await snap("12_scores")
+
+
+## The joined player uses every new weapon: the same has to happen on both PCs.
+func _play_guns() -> void:
+	var f: Dictionary = {}
+	for id: int in Net.players:
+		f[Net.players[id].seat] = game.friends[id]
+	await at(1.5)
+	put(Vector3(0, 0.12, 12) if role == "host" else Vector3(0, 0.12, 8), 0.0)
+	for which: int in [Weapon.PISTOL, Weapon.SHOTGUN, Weapon.RIFLE, Weapon.FLAMER]:
+		await at(2.0 + which * 1.5)
+		if role == "ann":
+			pl.weapon.select(which)
+			if which == Weapon.PISTOL:
+				await wait(0.6)
+				pl.weapon.silencer()
+		pl.look_toward(Vector3(3.0, 1.6, 4.0))
+		pl.aiming = true
+		await at(3.3 + which * 1.5 + (0.8 if which == 0 else 0.0))
+		if role == "host":
+			var eye := Camera3D.new()
+			add_child(eye)
+			eye.fov = 40
+			eye.look_at_from_position(f[1].global_position + Vector3(1.7, 1.5, -2.0), f[1].global_position + Vector3(0, 1.1, 0))
+			eye.make_current()
+			await snap("hold%d" % which)
+			pl.camera.make_current()
+	pl.aiming = false
+	await at(11.0)
+	var chest := func(i: int) -> Vector3: return game.people[i].body.pose()[game.people[i].body.skeleton.find_bone("chest")].origin
+	for i in 3:
+		if role == "ann":
+			var which: int = [Weapon.SHOTGUN, Weapon.RIFLE, Weapon.FLAMER][i]
+			pl.weapon.select(which)
+			await wait(0.6)
+			await stand_at(game.people[i], 2.2)
+			pl.look_toward(chest.call(i))
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			if which == Weapon.SHOTGUN:
+				for k in 2:
+					await stand_at(game.people[i], 2.2)
+					pl.look_toward(chest.call(i))
+					print("aim ", pl.camera.global_position, " at ", chest.call(i), " wall ", pl.weapon._wall(pl.camera.global_position, -pl.camera.global_basis.z, 5.0).get("position"), " along ", pl.weapon._exactly_along(pl.camera.global_position, -pl.camera.global_basis.z, 5.0, 0.0).size())
+					pl.weapon.shoot()
+					await wait(0.9)
+			else:
+				for k in 8:
+					pl.look_toward(chest.call(i))
+					pl.weapon.shoot()
+					await wait(0.12)
+		await at(13.5 + i * 2.5)
+		print(i, " ", game.people[i].health, " ", game.people[i].state, " alight ", game.people[i].alight, " cut ", game.people[i].body.cut, " waist ", game.people[i].body.waist != Vector4.ZERO)
+		await look_at_person(game.people[i], "g%d" % i)
+	await at(34.0)
+	print("fire ", game.people.filter(func(p: Npc) -> bool: return p.alight).size(), " charred ", game.people.filter(func(p: Npc) -> bool: return p.body._char > 0.1).map(func(p: Npc) -> int: return p.net_id), " patches ", Flames._patches.size())
+	dump("guns")
+	await look_at_person(game.people[2], "g9")
 
 
 func _play_revive() -> void:

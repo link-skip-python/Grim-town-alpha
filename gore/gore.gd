@@ -66,6 +66,9 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	for kind: String in ["brain", "skull", "meat"]:
 		chunks(kind, 2, at, Vector3.UP, 1.0)
 	explosion(at, Vector3.UP)
+	Flames.patch(at, Vector3.UP, 1)
+	var fire := Flames.on(person.body)
+	person.body.char_skin(1.0)
 	for file: String in ["gore_0.mp3", "gore_1.mp3", "sever.mp3", "crowd.mp3"]:
 		sound("sounds/" + file, at)
 	for file: String in ["head_m", "head_f"]:
@@ -78,6 +81,7 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	set_meta("ready", ready)
 	for i in 5:
 		await get_tree().process_frame
+	fire._stop()
 	person.body.heal()
 	person.global_position = home
 	person.reset_physics_interpolation()
@@ -103,6 +107,7 @@ func clear() -> void:
 			node.queue_free()
 	_decals.clear()
 	_pieces.clear()
+	Flames.clear()
 
 
 func sound(file: String, at: Vector3, volume := 0.0, pitch := 1.0, bus := &"Master") -> AudioStreamPlayer3D:

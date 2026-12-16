@@ -32,6 +32,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var middle := (shoulder_r + shoulder_l) / 2.0
 	var right_at := middle + dir * (0.47 - kick * 0.05) + Vector3.UP * lerpf(-0.06, 0.04, ready_amount) + top * kick * 0.04
 	var left_at := right_at + left * 0.035 - top * 0.035 - dir * 0.01
+	if weapon >= Weapon.SHOTGUN:         # the stock against the shoulder
+		right_at = shoulder_r + dir * (0.27 - kick * 0.05) - top * 0.09 + left * 0.07
+		left_at = right_at + dir * (0.40 if weapon == Weapon.SHOTGUN else 0.30) + top * 0.02 + left * 0.03
 	if weapon == Weapon.RPG:
 		right_at = shoulder_r + dir * 0.20 - top * 0.02 + left * 0.03
 		left_at = shoulder_r + dir * 0.52 + top * 0.02 + left * 0.06
@@ -44,7 +47,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	if gun and gun.visible:
 		var hand := s.get_bone_global_pose(s.find_bone("hand_R"))
 		var palm := hand * Vector3(0, -0.07, 0.015)
-		var grip: Vector3 = [Weapon.GRIP, Weapon.TASER_GRIP, Weapon.RPG_GRIP * Weapon.RPG_SCALE][weapon]
+		var grip: Vector3 = Weapon.GRIPS[weapon] * (Weapon.RPG_SCALE if weapon == Weapon.RPG else 1.0)
 		var along := dir if weapon != Weapon.RPG else -dir
 		var basis_ := Basis(along, top, along.cross(top))
 		gun.global_transform = (s.global_transform * Transform3D(basis_, palm - basis_ * grip)).orthonormalized()

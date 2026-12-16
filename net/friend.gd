@@ -25,6 +25,9 @@ var _wires: MeshInstance3D
 var _wire_time := 0.0
 var _wire_to: Npc
 var _wire_end := Vector3.ZERO
+var silenced := false
+var _stream: CPUParticles3D
+var _roar: AudioStreamPlayer3D
 var _shot_at := -10.0
 var _hurt_at := -100.0
 var _healing := 0.0
@@ -49,7 +52,7 @@ func join_in(p_game: Node3D, p_number: int, who: Dictionary) -> void:
 		add_child(obstacle)
 	_hold.body = body
 	body.skeleton.add_child(_hold)
-	for i in 3:
+	for i in Weapon.COUNT:
 		var gun := Weapon.model_of(i)
 		gun.visible = false
 		add_child(gun)
@@ -91,7 +94,7 @@ func write() -> PackedByteArray:
 	b.put_16(roundi(clampf(going.x, -60, 60) * 500.0))
 	b.put_16(roundi(clampf(going.z, -60, 60) * 500.0))
 	b.put_u8(weapon)
-	b.put_u8(gesture | (4 if aiming else 0))
+	b.put_u8(gesture | (4 if aiming else 0) | (8 if silenced else 0))
 	b.put_u8(moves % 256)
 	b.put_u8(0)
 	return b.data_array
@@ -104,10 +107,11 @@ func read(bytes: PackedByteArray, time: float) -> void:
 	var turned := b.get_16() / 10000.0
 	var data := {"pitch": clampf(b.get_16() / 10000.0, -1.5, 1.5)}
 	data.going = Vector3(b.get_16() / 500.0, 0, b.get_16() / 500.0)
-	data.weapon = mini(b.get_u8(), 2)
+	data.weapon = mini(b.get_u8(), Weapon.COUNT - 1)
 	var flags := b.get_u8()
 	data.gesture = flags & 3
 	data.aiming = flags & 4 != 0
+	data.silenced = flags & 8 != 0
 	if b.get_u8() == moves % 256:            # or it is from before they were moved
 		_track.add(time, place, turned, data)
 
@@ -123,6 +127,7 @@ func _process(delta: float) -> void:
 			going = player.velocity
 			weapon = player.weapon.current
 			aiming = player.aiming
+			silenced = player.weapon.silenced
 			gesture = player.gesture
 		elif _track.at(Net.now() - NetTrack.BEHIND):
 			global_position = _track.place
@@ -143,9 +148,16 @@ func _process(delta: float) -> void:
 	_hold.amount = move_toward(_hold.amount, 0.0 if gesture == DANCE else 1.0, delta * 4.0)
 	_hold.kick = maxf(0.0, _hold.kick - delta * 6.0)
 	_hold.gun = _guns[weapon]
-	for i in 3:
+	for i in Weapon.COUNT:
 		_guns[i].visible = i == weapon and not lying and gesture == NOTHING
-	_flash.visible = time - _shot_at < 0.05 and weapon == Weapon.PISTOL
+	_guns[Weapon.PISTOL].get_node("Silencer").visible = silenced
+	_flash.visible = time - _shot_at < 0.05 and (weapon in [Weapon.SHOTGUN, Weapon.RIFLE] or weapon == Weapon.PISTOL and not silenced)
+	if _stream:
+		_stream.emitting = weapon == Weapon.FLAMER and time - _shot_at < 0.3 and not lying
+		if _stream.emitting:
+			_stream.global_transform = Transform3D(Basis.looking_at(_hold.aim, Vector3.UP if absf(_hold.aim.y) < 0.95 else Vector3.RIGHT), muzzle())
+		elif _roar.playing:
+			_roar.stop()
 	_tag.global_position = (middle_of() + Vector3.UP * 0.5) if lying else global_position + Vector3.UP * (float(info.height) + 0.22)
 	_tag.text = person_name + ("   (down)" if state == State.DEAD else "")
 	if _wire_time > 0.0:
@@ -192,7 +204,7 @@ func _dress_up(lying: bool) -> void:
 
 func muzzle() -> Vector3:
 	var gun := _guns[weapon]
-	return gun.global_transform * [Weapon.MUZZLE, Weapon.TASER_MUZZLE, Weapon.RPG_MUZZLE * Weapon.RPG_SCALE][weapon]
+	return gun.global_transform * Weapon.muzzle_of(weapon)
 
 
 # -- shooting ------------------------------------------------------------------------------------------------
@@ -205,13 +217,35 @@ func fire(shot: Dictionary) -> void:
 	_hold.kick = 1.0
 	var from := muzzle()
 	match shot.weapon:
-		Weapon.PISTOL:
+		Weapon.PISTOL, Weapon.RIFLE:
+			silenced = shot.silenced
 			_flash.global_position = from
-			Gore.here.sound("weapon/shot.wav", from, 10.0, randf_range(0.95, 1.05))
+			var quiet: bool = silenced and shot.weapon == Weapon.PISTOL
+			Gore.here.sound("weapon/%s.wav" % ("rifle" if shot.weapon == Weapon.RIFLE else "silenced" if quiet else "shot"), from, -8.0 if quiet else 10.0, randf_range(0.95, 1.05))
 			if shot.normal != Vector3.ZERO:
 				game.player.weapon._impact(shot.end, shot.normal)
 				if shot.stain > 0.0:
 					Gore.here.stain(shot.end, shot.normal, clampf(shot.stain, 0.1, 0.6))
+		Weapon.SHOTGUN:
+			_flash.global_position = from
+			Gore.here.sound("weapon/shotgun.wav", from, 12.0, randf_range(0.95, 1.05))
+			var loud := true
+			for hole: Array in shot.holes:
+				game.player.weapon._impact(hole[0], hole[1], loud)
+				loud = false
+		Weapon.FLAMER:
+			if not _stream:
+				_stream = Flames.stream()
+				add_child(_stream)
+				_roar = AudioStreamPlayer3D.new()
+				_roar.stream = load("res://sounds/flames.wav")
+				_roar.unit_size = 8.0
+				add_child(_roar)
+			if not _roar.playing:
+				_roar.play()
+			_stream.lifetime = clampf(shot.from.distance_to(shot.end) / 12.5, 0.12, 0.5)
+			for hole: Array in shot.holes:
+				Flames.patch(hole[0], hole[1], number)
 		Weapon.TASER:
 			Gore.here.sound("sounds/taser.wav", from, 4.0)
 			_wire_to = game.by_id(shot.target)
@@ -231,6 +265,9 @@ func _physics_process(delta: float) -> void:
 	if body.doll and Net.joined:
 		body.doll.follow(body.skeleton)
 		return
+	if alight and not Net.joined:
+		_hurt_at = Time.get_ticks_msec() / 1000.0
+		_burn(delta)
 	if state == State.STUNNED:
 		_timer -= delta
 		if _twitch > 0.0:
@@ -321,6 +358,13 @@ func help_up() -> void:
 func _patched() -> void:
 	_life += 1
 	body.heal()
+
+
+func _catch_fire() -> void:
+	super()
+	_changed = true
+	if mine:
+		game.ouch()
 
 
 func _cripple(_hit: Dictionary, _dir: Vector3) -> void:

@@ -25,7 +25,11 @@ You can also open the folder in the Godot 4.8 editor and press F5.
 
 | Key | |
 |---|---|
-| 1 / 2 / 3 | Gun / taser / rocket launcher |
+| 1 / 2 / 3 | Pistol / taser / rocket launcher |
+| 4 / 5 / 6 | Shotgun / rifle (hold to keep firing) / flamethrower |
+| X | Screw the silencer on the pistol, or off |
+| R | Reload |
+| Right click | Aim down the sights |
 | E | Talk to somebody |
 | Esc | Pause, clean up the blood, settings |
 | T / H / G | With friends: chat / hands up / dance |

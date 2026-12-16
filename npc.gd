@@ -68,6 +68,18 @@ var _gaits := {}               # "walk" ... -> [animation, its speed over the gr
 var _track := NetTrack.new()   # where the host says they are
 var _life := 0                 # counts newcomers, so that old timers leave them alone
 
+var alight := false            # on fire
+var _fire: Flames
+var _fire_by := 1
+var _burnt := 0.0              # for how long already
+var _burn_left := 0.0          # once dead
+var _pain := 0.0
+var _roll_at := INF
+var _rolling := 0.0
+var _helping: Npc              # somebody on fire that they run to
+var _patting := 0.0
+var _help_time := 0.0
+
 static var _voices := 0
 var _timer := 0.0
 var _speed := 1.3
@@ -184,6 +196,8 @@ func _physics_process(delta: float) -> void:
 	if Net.joined:
 		_follow(delta)
 		return
+	if alight:
+		_burn(delta)
 	if state == State.DEAD:
 		return
 	_timer -= delta
@@ -209,6 +223,8 @@ func _physics_process(delta: float) -> void:
 		return
 	chat_cooldown -= delta
 	_wave_cooldown -= delta
+	if _helping:
+		_help(delta)
 	var wish := Vector3.ZERO
 	match state:
 		State.WALK, State.MEET, State.FLEE:
@@ -296,6 +312,8 @@ func _move(wish: Vector3, delta: float) -> void:
 
 	if state == State.WAVE:
 		_play("wave")
+	elif _helping and _patting > 0.0:
+		_play("moves/kneel" if _helping.body.doll else "moves/window", 1.5)
 	elif state == State.COWER:
 		_play("cower")
 	elif speed > (0.2 if _anim.assigned_animation == _gaits[_gait][0] else 0.4) or wounded == "crawl":
@@ -537,19 +555,31 @@ func shot(hit: Dictionary, dir: Vector3, by := Net.me) -> void:
 func _wound(hit: Dictionary, dir: Vector3) -> void:
 	var gore := Gore.here
 	if hit.group == 0:
-		body.pierce(hit, 0.013, 0.046 if Settings.brains else 0.02)
+		var small: bool = hit.get("burst", 0) == 0
+		body.pierce(hit, 0.010 if small else 0.013, (0.031 if small else 0.046) if Settings.brains else 0.02)
 		if hit.get("burst", 0) > 0:
 			body.burst(hit.burst, hit)
-		gore.spray(hit.to, dir, 1.5)
+		gore.spray(hit.to, dir, 0.9 if small else 1.5)
 		gore.spray(hit.from, -dir, 0.5, 1.2)
+		body.pepper(hit.get("more", PackedVector3Array()), hit.get("bones", PackedInt32Array()))
 		if Settings.brains:
-			gore.chunks("brain", randi_range(9, 13), hit.to, dir, 4.2)
-			gore.chunks("skull", randi_range(4, 6), hit.to, dir, 4.8)
+			gore.chunks("brain", randi_range(2, 4) if small else randi_range(9, 13), hit.to, dir, 4.2)
+			gore.chunks("skull", randi_range(1, 3) if small else randi_range(4, 6), hit.to, dir, 4.8)
 			gore.sound("sounds/gore_0.mp3", hit.to, 2.0, randf_range(0.9, 1.1))
 	else:
-		body.pierce(hit, 0.0125, 0.0215)
-		gore.spray(hit.to, dir, 0.8)
-		gore.spray(hit.from, -dir, 0.35, 1.0)
+		var pellets: int = hit.get("pellets", 0)
+		if pellets:
+			var size := minf(0.008 + 0.004 * pellets, 0.034)
+			body.pierce(hit, size, size * 0.9)
+			body.pepper(hit.more, hit.bones)
+			if pellets > 3:
+				gore.chunks("meat", pellets / 2, hit.from, -dir, 3.0, 0.8, 0.6)
+		elif hit.get("power", 1.0) > 1.2:
+			body.pierce(hit, 0.0135, 0.029)
+		else:
+			body.pierce(hit, 0.0125, 0.0215)
+		gore.spray(hit.to, dir, 0.8 * hit.get("power", 1.0))
+		gore.spray(hit.from, -dir, 0.35 + 0.1 * pellets, 1.0 + 0.1 * pellets)
 		if state != State.DEAD:
 			body.splash(0.04)
 	gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
@@ -558,11 +588,20 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 ## What it does to them. Only the host decides that.
 func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
 	var head: bool = hit.group == 0
+	var pellets: int = hit.get("pellets", 0)
+	var close: bool = pellets >= 4 and hit.distance < 4.5 and not head
 	if state == State.DEAD:
 		if body.doll:
-			_push(hit.from, dir * 30.0)
+			_push(hit.from, dir * (30.0 + 12.0 * pellets))
+			if close:
+				_shred(hit, dir, by)
 		return
-	health -= 100 if head else 50 if hit.group == -1 else 34
+	if close and _shred(hit, dir, by):
+		return
+	if pellets:
+		health -= 100 if head and pellets > 1 else (18 if hit.group == -1 else 11) * pellets
+	else:
+		health -= 100 if head else roundi((50 if hit.group == -1 else 34) * float(hit.get("power", 1.0)))
 	if health > 0:
 		if state == State.STUNNED:
 			return
@@ -581,7 +620,7 @@ func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
 	else:
 		_react(FEELS, scream.bind(0.6))
 	_shot_by = by
-	die(hit.from, dir * 55.0)
+	die(hit.from, dir * (55.0 + 14.0 * pellets))
 
 
 func die(at: Vector3, impulse: Vector3) -> void:
@@ -654,6 +693,218 @@ func _puddle(life: int) -> void:
 		Gore.here.pool(body.pose()[body.skeleton.find_bone("neck")].origin, 0.9)
 
 
+## A shotgun from close by: tears them in half, opens the body or takes a limb off.
+func _shred(hit: Dictionary, dir: Vector3, by: int) -> bool:
+	var middle := middle_of()
+	var damage := {"center": hit.from - dir * 0.5, "middle": middle, "distance": 1.0, "limbs": [], "broken": [], "shot": true}
+	var bone: String = body.skeleton.get_bone_name(hit.bone_in)
+	if body.doll == null:
+		_fall(hit.from, dir * (40.0 + 8.0 * hit.pellets))
+	if hit.group == -1:
+		if hit.pellets >= 6 and hit.distance < 3.2 and body.waist == Vector4.ZERO and randf() < 0.6:
+			damage.waist = body.plan_waist()
+			Net.last_piece += 1
+			damage.half = [(dir + Vector3(randfn(0, 0.2), 0.35, randfn(0, 0.2))) * randf_range(1.2, 2.4), Net.last_piece]
+		elif not body._torso_open:
+			damage.torso = body.plan_torso(hit.from - dir)
+		else:
+			return false
+	else:
+		bone = bone.replace("hand", "forearm").replace("foot", "shin")
+		if not Body.CUTS.has(bone) or body.cut.has(hit.group):
+			return false
+		damage.limbs = [_plan_limb(bone, damage.center)]
+		damage.limbs[0][1] *= 0.45
+		Net.score(by, "limbs")
+	_show("_torn", [damage])
+	if state == State.DEAD:
+		return true
+	_shot_by = by
+	if hit.group == -1:
+		_after_tear(damage, middle)
+		return true
+	health -= 60
+	_worst = [bone, body.rest_of(bone), Vector3.DOWN]
+	bleeding = randf_range(10.0, 17.0)
+	if health <= 0:
+		die(hit.from, Vector3.ZERO)
+		return true
+	wounded = "crawl" if hit.group >= 3 else "hold_belly"
+	state = State.STUNNED
+	_twitch = 0.0
+	_timer = randf_range(1.5, 2.6)
+	_react(FEELS, scream)
+	return true
+
+
+## Dead, or the top half is still alive for a little while.
+func _after_tear(damage: Dictionary, middle: Vector3) -> void:
+	if damage.has("waist") and not self is Friend and randf() < 0.4 and not damage.has("head") and damage.limbs.all(func(l: Array) -> bool: return not l[0].contains("arm") and l[0] != "neck"):
+		state = State.STUNNED
+		wounded = "crawl"
+		health = 1
+		_twitch = 0.0
+		_timer = randf_range(1.6, 2.6)
+		bleeding = randf_range(9.0, 16.0)
+		_worst = ["spine", body.rest_of("spine"), Vector3.DOWN]
+		scream()
+	else:
+		die(middle, Vector3.ZERO)
+	for other: Npc in game.people:         # somebody saw that
+		if other != self and other.global_position.distance_to(middle) < 25.0:
+			other.witness()
+
+
+# -- fire ------------------------------------------------------------------------------------------
+
+## Set somebody on fire.
+func ignite(by := Net.me) -> void:
+	if alight:
+		return
+	if Net.joined:
+		Net.ask_ignite(self)
+		return
+	_fire_by = by
+	_burnt = 0.0
+	_pain = 0.0
+	_rolling = 0.0
+	_burn_left = randf_range(8.0, 14.0)
+	_roll_at = randf_range(2.2, 4.5) if randf() < 0.5 and not self is Friend else INF
+	_show("_catch_fire")
+	if state == State.DEAD:
+		return
+	_react(FEELS, func() -> void:
+		if alight and state != State.DEAD:
+			_voice.stop()
+			scream()
+			if state < State.STUNNED:
+				state = State.WALK
+				panic())
+	if self is Friend:
+		return
+	for other: Npc in game.people:
+		if other == self or other.global_position.distance_to(global_position) > 14.0 or other.state >= State.STUNNED or other.alight:
+			continue
+		if not other.wounded and not other._helping and other.global_position.distance_to(global_position) < 11.0 and randf() < 0.22:
+			other._react(SEES + 0.7, other._go_help.bind(self))
+		else:
+			other._react(SEES, other.panic)
+
+
+func _catch_fire() -> void:
+	alight = true
+	if _fire:
+		_fire._stop()
+	_fire = Flames.on(body)
+
+
+func _fire_out() -> void:
+	alight = false
+	if is_instance_valid(_fire):
+		_fire._stop()
+		body.char_skin(0.0, 0.0)
+	_fire = null
+
+
+## Only on the host: what the fire does to them.
+func _burn(delta: float) -> void:
+	_burnt += delta
+	if state == State.DEAD:
+		_burn_left -= delta
+		if _burn_left < 0.0:
+			_show("_fire_out")
+		return
+	_pain += delta * (5.0 if _rolling > 0.0 else 11.5)
+	if _pain >= 1.0:
+		health -= int(_pain)
+		_pain -= int(_pain)
+	if health <= 0:
+		_shot_by = _fire_by
+		_burn_left = randf_range(9.0, 15.0)
+		die(middle_of(), Vector3.ZERO)
+		return
+	if self is Friend:
+		if _burnt > 3.5:
+			_show("_fire_out")
+		return
+	if randf() < delta * 0.9:
+		scream()
+	if state == State.FLEE and not _helping and (randf() < delta * 1.3 or _agent.is_navigation_finished()):      # this way, that way
+		_agent.target_position = global_position + Vector3(randfn(0, 1), 0, randfn(0, 1)).normalized() * randf_range(3.0, 8.0)
+		_timer = 9.0
+	if randf() < delta * 0.8:
+		for other: Npc in game.everyone():
+			if not other.alight and other != self and other.middle_of().distance_to(middle_of()) < 0.75 and not other is Friend:
+				other.ignite(_fire_by)
+	if _burnt > _roll_at and state < State.STUNNED:
+		_roll_at = INF
+		_fall(middle_of(), -global_basis.z * 14.0)
+		state = State.STUNNED
+		_twitch = 0.0
+		_rolling = randf_range(2.6, 3.6)
+		_timer = _rolling + randf_range(0.8, 2.0)
+	if state != State.STUNNED:
+		_rolling = 0.0
+	elif _rolling > 0.0:
+		_rolling -= delta
+		body.doll.roll(7.5 * (1.0 if fmod(_rolling, 1.7) > 0.75 else -1.0))
+		if _rolling <= 0.3:
+			_rolling = 0.0
+			if randf() < 0.75:
+				_saved_from_fire()
+
+
+func _saved_from_fire() -> void:
+	_show("_fire_out")
+	if not wounded and health < 60 and randf() < 0.6:
+		wounded = "limp"
+		_pick_gait("run")
+
+
+func _go_help(who: Npc) -> void:
+	if state >= State.STUNNED or alight or wounded or not who.alight:
+		return
+	if partner:
+		end_chat()
+	_helping = who
+	_help_time = 0.0
+	_patting = 0.0
+
+
+## Run to somebody on fire and beat the flames out.
+func _help(delta: float) -> void:
+	_help_time += delta
+	if not _helping.alight or _helping.state == State.DEAD or _help_time > 12.0 or alight:
+		_helping = null
+		_patting = 0.0
+		_face = Vector3.ZERO
+		_timer = randf_range(8.0, 14.0)
+		if state < State.STUNNED:
+			_run_away()
+		return
+	var to := _helping.middle_of() - global_position
+	to.y = 0.0
+	if to.length() < 1.15:
+		state = State.IDLE
+		_timer = 5.0
+		_face = _helping.middle_of()
+		_patting += delta
+		if _helping.state == State.FLEE:         # hold still!
+			_helping.state = State.COWER
+			_helping._timer = 5.0
+		if _patting > 2.2:
+			_helping._saved_from_fire()
+	else:
+		_patting = 0.0
+		_face = Vector3.ZERO
+		if state != State.FLEE:
+			_gait = "run"
+			_pick_gait("run")
+		state = State.FLEE
+		_timer = 5.0
+		_agent.target_position = global_position + to
+
+
 ## The electric kind of hit: down, cramping and screaming, but they get up again.
 func tase(at: Vector3, dir: Vector3) -> void:
 	if Net.joined:
@@ -712,20 +963,7 @@ func blast(center: Vector3, by := Net.me) -> void:
 	_show("_torn", [damage])
 	if state != State.DEAD:
 		_shot_by = by
-		if damage.has("waist") and not self is Friend and randf() < 0.4 and not damage.has("head") and damage.limbs.all(func(l: Array) -> bool: return not l[0].contains("arm") and l[0] != "neck"):
-			state = State.STUNNED          # the top half is still alive, for a little while
-			wounded = "crawl"
-			health = 1
-			_twitch = 0.0
-			_timer = randf_range(1.6, 2.6)
-			bleeding = randf_range(9.0, 16.0)
-			_worst = ["spine", body.rest_of("spine"), Vector3.DOWN]
-			scream()
-		else:
-			die(middle, Vector3.ZERO)
-		for other: Npc in game.people:         # somebody saw that
-			if other != self and other.global_position.distance_to(middle) < 25.0:
-				other.witness()
+		_after_tear(damage, middle)
 
 
 ## The pose to tear apart: just gone limp, the physics bodies need a moment to take it over.
@@ -746,7 +984,7 @@ func _torn(damage: Dictionary) -> void:
 	var distance: float = damage.distance
 	var middle: Vector3 = damage.middle
 	var away := (middle - damage.center as Vector3).normalized()
-	if distance < 4.5:
+	if distance < 4.5 and not damage.has("shot"):
 		body.burn(0.75 / (1.0 + distance * 0.5))
 		body.splash(0.5 / (1.0 + distance * 0.35))
 	for bone: String in damage.broken:
@@ -776,7 +1014,7 @@ func _torn(damage: Dictionary) -> void:
 
 
 func _lose_limb(limb: Array, center: Vector3, now: Array[Transform3D]) -> void:
-	var at := now[body.skeleton.find_bone(limb[0])].origin
+	var at := body.cut_at(limb[0], now)
 	var away := (at - center).normalized()
 	var piece := body.sever(limb[0], limb[1], now)
 	if piece == null:
@@ -907,6 +1145,8 @@ func renew() -> void:
 	health = 100
 	wounded = ""
 	bleeding = 0.0
+	_helping = null
+	_patting = 0.0
 	_show("_anew", [game.random_place()])
 	_stroll()
 
@@ -914,6 +1154,7 @@ func renew() -> void:
 func _anew(place: Vector3) -> void:
 	_life += 1
 	_drop_doll()
+	_fire_out()
 	body.heal()
 	_quiet_now()
 	_anim.speed_scale = 1.0

@@ -193,7 +193,7 @@ func _rules() -> void:
 	count.add_child(slider)
 	ui._row(box, "People in town", count)
 	var checks: Array[CheckButton] = []
-	for i in 3:
+	for i in Weapon.COUNT:
 		var check := CheckButton.new()
 		check.button_pressed = Net.rules.weapons[i]
 		checks.append(check)
@@ -300,7 +300,7 @@ func _lobby() -> void:
 		ui._label(box, "%d   %s" % [i + 1, text], 28, Color.WHITE if i < by_seat.size() else Color(0.5, 0.48, 0.46))
 	ui._space(box, 8)
 	var weapons := []
-	for i in 3:
+	for i in Weapon.COUNT:
 		if Net.rules.weapons[i]:
 			weapons.append(Weapon.NAMES[i])
 	ui._label(box, "%d people in town.   %s.\nPlayers %s hurt each other.   When a player dies: %s." % [Net.rules.people, ", ".join(weapons),
