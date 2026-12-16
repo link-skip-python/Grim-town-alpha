@@ -11,6 +11,7 @@ uniform float near = 0.0;                  // > 0: only there this close to a wo
 uniform float shine = 0.45;                // less deep inside, where no sky is to be mirrored
 uniform float blood = 0.45;
 uniform float grain = 1.0;
+uniform bool both = false;                // seen from both sides
 uniform vec3 offset = vec3(0.0);            // where the model's origin is on the body at rest
 
 varying vec3 rest;
@@ -56,10 +57,10 @@ void fragment() {
 		discard;
 	}
 	vec3 color = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
-	float coat = smoothstep(0.0, 0.16, wide * 0.7 + fine * 0.3 - 1.0 + blood + torn * 0.5);
-	color = mix(color * mix(vec3(0.75, 0.42, 0.38), vec3(1.0), 0.35 + 0.65 * fine), mix(vec3(0.20, 0.006, 0.004), vec3(0.07, 0.002, 0.002), fine), coat * 0.9);
-	if (!FRONT_FACING) {
-		color = mix(vec3(0.24, 0.014, 0.010), vec3(0.08, 0.003, 0.003), wide);
+	float coat = smoothstep(0.0, 0.16, wide * 0.7 + fine * 0.3 - 1.0 + blood * mix(0.35, 1.0, COLOR.a) + torn * 0.5);
+	color = mix(color * mix(vec3(0.75, 0.42, 0.38), vec3(1.0), 0.35 + 0.65 * fine), mix(vec3(0.050, 0.0012, 0.0009), vec3(0.010, 0.0004, 0.0004), fine), coat * 0.9);
+	if (!FRONT_FACING && !both) {
+		color = mix(vec3(0.07, 0.004, 0.003), vec3(0.02, 0.0009, 0.0009), wide);
 	}
 	ALBEDO = color;
 	ROUGHNESS = mix(0.42, 0.16, coat) + 0.16 * wide + (0.45 - shine) * 0.9;

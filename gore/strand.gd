@@ -43,9 +43,9 @@ static func rag(parent: Node, holder: Node3D, at: Vector3, length: float, cloth:
 	s._uv = uv
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = cloth
-	m.albedo_color = Color(0.75, 0.6, 0.58) if Settings.blood else Color.WHITE
+	m.albedo_color = Color(0.46, 0.085, 0.075).lerp(Color(0.75, 0.5, 0.48), randf() * 0.4) if Settings.blood else Color.WHITE
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 0.85
+	m.roughness = 0.6
 	s.material_override = m
 	s._begin(parent, holder, at, length, Vector3.ZERO, 0.03)
 	return s

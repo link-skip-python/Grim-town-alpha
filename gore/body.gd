@@ -43,6 +43,12 @@ var _soot := 0.0
 var _char := 0.0
 var _ember := 0.0
 var _pours: Array[Pour] = []
+var _shoes := 0.0
+var _hands := 0.0                 # bloody from holding a wound
+var _lives := 0
+static var _rings := {}           # worked out once for everybody with the same body
+static var _ends := {}
+var _lies := Vector4.ZERO         # in a puddle: where, how much
 var _extra: Array[Node] = []      # everything added to the body
 var _organs: Array[ShaderMaterial] = []
 var _head_inside: Node3D
@@ -72,11 +78,15 @@ func _reset() -> void:
 
 ## As good as new.
 func heal() -> void:
+	_lives += 1
 	for node in _extra:
 		if is_instance_valid(node):
 			node.queue_free()
 	_extra.clear()
 	_pours.clear()
+	_shoes = 0.0
+	_hands = 0.0
+	_lies = Vector4.ZERO
 	_organs.clear()
 	_head_inside = null
 	_torso_open = false
@@ -193,9 +203,9 @@ func trace(from: Vector3, dir: Vector3, reach: float) -> Array:
 				var group: int = GROUPS[skeleton.get_bone_name(b)]
 				var g: Dictionary = found.get_or_add(group, {"group": group, "distance": INF, "last": -INF})
 				if gone < g.distance:
-					g.merge({"distance": gone, "bone_in": b, "a": at, "from": from + dir * gone}, true)
+					g.merge({"distance": gone, "bone_in": b, "a": at, "na": (hit.normal as Vector3), "from": from + dir * gone}, true)
 				if gone > g.last:
-					g.merge({"last": gone, "bone_out": b, "b": at, "to": from + dir * gone}, true)
+					g.merge({"last": gone, "bone_out": b, "b": at, "nb": (hit.normal as Vector3), "to": from + dir * gone}, true)
 			gone += 0.0005
 	var out := found.values()
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.distance < y.distance)
@@ -213,6 +223,11 @@ static func _beyond(at: Vector3, plane: Vector4) -> bool:
 	return Vector3(plane.x, plane.y, plane.z).dot(at) > plane.w
 
 
+## Where a place on the body at rest is now.
+func place_of(bone: int, at: Vector3) -> Vector3:
+	return pose()[bone] * skeleton.get_bone_global_rest(bone).affine_inverse() * at
+
+
 # -- wounds -------------------------------------------------------------------------------------------
 
 ## A shot through the body, as found by trace().
@@ -221,7 +236,7 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 		splash(0.12)
 		return
 	var torso: bool = hit.group == -1
-	var head: bool = hit.group == 0 and size_out > 0.03
+	var head: bool = hit.group == 0 and size_out > 0.02
 	if head:
 		var face: Vector3 = hit.a - rest_of("head")
 		if size_in > 0.011 and face.y < 0.065 and face.z > 0.0:           # through the jaw: that breaks open in front as well
@@ -239,8 +254,8 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 	if through == Vector3.ZERO:
 		through = Vector3.BACK
 	var bad := 2.0 if size_out > 0.03 else 1.0
-	_pour(hit.bone_in, hit.a, -through, 0.7, 5.0 * bad)
-	_pour(hit.bone_out, hit.b, through, bad, 6.0 * bad)
+	_pour(hit.bone_in, hit.a, -through, 0.7, 5.0 * bad, randf_range(0.7, 1.6))
+	_pour(hit.bone_out, hit.b, through, bad, 6.0 * bad, randf_range(0.3, 0.9))
 	_update()
 
 
@@ -262,7 +277,7 @@ func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void
 
 
 ## Blood runs out at a place on the body at rest, towards `out`.
-func _pour(bone: int, at: Vector3, out: Vector3, strength: float, seconds: float) -> void:
+func _pour(bone: int, at: Vector3, out: Vector3, strength: float, seconds: float, soaks := 0.0) -> void:
 	if not Settings.blood:
 		return
 	if out.length_squared() < 0.0001:         # it only grazed: in and out at the same place
@@ -280,7 +295,9 @@ func _pour(bone: int, at: Vector3, out: Vector3, strength: float, seconds: float
 	# the neck, thighs and upper arms have an artery; the head a little, and the belly only leaks
 	var name_ := skeleton.get_bone_name(bone)
 	pour.heart = 1.0 if name_ == "neck" or name_.begins_with("thigh") or name_.begins_with("upper_arm") else 0.4 if name_ == "head" else 0.12
-	pour.start(strength, seconds)
+	if name_ in ["pelvis", "spine", "chest"]:          # first the shirt fills up
+		pour.soaks = soaks
+	pour.start(strength, seconds + pour.soaks)
 	_pours.append(pour)
 
 
@@ -352,6 +369,39 @@ func splash(amount: float) -> void:
 	_update()
 
 
+## Their own hands on the wound.
+func red_hands(amount: float) -> void:
+	_hands = minf(_hands + amount, 0.74)
+	_update()
+
+
+## Clothes that lie in blood soak it up.
+func lie_in(at: Vector3, amount: float) -> void:
+	_lies = Vector4(at.x, at.y, at.z, maxf(_lies.w, amount))
+	_update()
+
+
+## Out of the nose ("nose") or the mouth ("mouth"): it runs over the skin.
+func leak(where: String) -> void:
+	if cut.has(0) or not Settings.blood:
+		return
+	var head := rest_of("head")
+	var bone := skeleton.find_bone("head")
+	for side: float in ([-1.0, 1.0] if where == "nose" else [0.7]):
+		var from := head + (Vector3(side * 0.007, 0.047, 0.2) if where == "nose" else Vector3(side * 0.022, 0.018, 0.2))
+		var tri: TriangleMesh = _shape().hit[bone]
+		var hit := tri.intersect_ray(from, Vector3.FORWARD)
+		if hit:
+			_add_wound(hit.position, -0.003 if where == "nose" else -0.005, hit.position, -0.003, bone)
+	_update()
+
+
+## They stepped in blood.
+func red_shoes(amount: float) -> void:
+	_shoes = minf(_shoes + amount, 1.0)
+	_update()
+
+
 func burn(amount: float) -> void:
 	_soot = minf(_soot + amount, 0.9)
 	_update()
@@ -380,50 +430,96 @@ func pepper(at: PackedVector3Array, bones: PackedInt32Array) -> void:
 	_update()
 
 
-## The wet walls of a bullet hole, from one side of the body to the other.
+## The wet walls of a bullet hole: a torn lip around it, then every layer it went through (see Flesh).
+## Each end hangs on the bone there, and they meet inside.
 func _tunnel(hit: Dictionary, size_in: float, size_out: float, head := false) -> void:
 	var a: Vector3 = hit.a
 	var b: Vector3 = hit.b
-	var along := (b - a).normalized()
+	var middle := a.lerp(b, 0.5)
+	var brain := head and size_out > 0.02
+	var life := _lives
+	for work: Callable in [_hole.bind(hit.bone_in, a, middle, hit.get("na", a - b), size_in, lerpf(size_in, size_out, 0.5), brain, false),
+			_hole.bind(hit.bone_out, b, middle, hit.get("nb", b - a), size_out, lerpf(size_in, size_out, 0.5), brain, true)]:
+		Gore.here.soon(func() -> void:
+			if life == _lives and still_there(a, hit.bone_in, 1.0) and still_there(b, hit.bone_out, 1.0):
+				work.call())
+
+
+func _hole(bone_: int, a: Vector3, end: Vector3, normal: Vector3, size: float, size_end: float, brain: bool, exit: bool) -> void:
+	var bone := skeleton.get_bone_name(bone_)
+	var along := (end - a).normalized()
+	if normal.dot(along) > 0.0:
+		normal = -normal
+	normal = normal.normalized()
+	var slant := minf(normal.dot(along), -0.35)
 	var side := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()
 	var up := side.cross(along)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const SIDES := 18
-	var rings := clampi(int(a.distance_to(b) / (0.005 if head else 0.012)), 4, 48)
+	const SIDES := 24
+	var deep := a.distance_to(end)
+	# [how deep, how wide]: the skin curls up around the hole, out of a wound that it leaves
+	var curl := 0.0016 if exit else 0.0005
+	var skin: TriangleMesh = _shape().hit[bone_]
+	var rows := [[0.0003, 1.34], [-curl, 1.16], [-curl * 0.8, 1.05], [0.0006, 0.98], [0.0018, 0.95]]
+	var fat := Flesh.fat_depth(bone)
+	for share: float in [0.35, 0.7, 1.0]:
+		rows.append([0.0016 + fat * share, 1.02 - 0.10 * share])
+	var d := fat + 0.004
+	while d < deep:
+		rows.append([d, lerpf(0.80, 0.62 if not brain else 1.0, minf(d / 0.02, 1.0))])
+		d += 0.0025 if d < 0.016 else 0.006
+	rows.append([deep, 0.62 if not brain else 1.0])
 	var kinds: Array[String] = []
-	for r in rings + 1:
-		var t := float(r) / rings
-		var kind := _matter(a.lerp(b, t)) if head else "meat"
+	var flaps := randf() * TAU
+	for row: Array in rows:
+		var depth: float = row[0]
+		var t := clampf(depth / maxf(deep, 0.001), 0.0, 1.0)
+		var kind := _matter(a + along * depth) if brain and depth > 0.004 else "meat"
 		kinds.append(kind)
-		var size := lerpf(size_in, size_out, t if head else t * t)
-		if kind == "brain" and size > 0.03:
-			size *= BITES.brain
+		var wide: float = lerpf(size, size_end, t) * row[1]
+		if kind == "brain" and wide > 0.03:
+			wide *= BITES.brain
 		for k in SIDES:
 			var angle := TAU * k / SIDES
 			var out := side * cos(angle) + up * sin(angle)
-			var radius := size * (randf_range(0.98, 1.10) if head else randf_range(0.92, 1.28)) + 0.001
-			var color := Color(0.45, 0.06, 0.05).lerp(Color(0.75, 0.5, 0.28), 0.22 if (t < 0.08 or t > 0.92) and randf() < 0.5 else 0.0)
+			var tear := Flesh.noise(Vector3(cos(angle), sin(angle), 0) * 1.5 + a * 40.0, 1.0) - 0.5        # torn the same all the way
+			var radius := wide * (1.0 + tear * (0.5 if exit else 0.28)) + (Flesh.noise(a + along * depth + out * wide, 330.0) - 0.5) * minf(0.006, wide * 0.35) * smoothstep(0.0, 0.004, depth)
+			if depth < 0.0 and row[1] < 1.3:          # a few flaps stand up higher
+				depth = row[0] * (1.0 + 1.1 * maxf(0.0, sin(angle * 3.0 + flaps)))
+			# near the skin the rings lie along the skin, deeper inside across the hole
+			var lean := out - along * (out.dot(normal) / slant) * (1.0 - smoothstep(0.004, 0.02, depth))
+			var at := a + lean * radius + along * depth
+			if depth < 0.001:                           # the rim lies on the skin, whichever way that bends
+				var on := skin.intersect_ray(a + lean * radius - along * 0.03, along)
+				if on and (on.position as Vector3).distance_to(a) < radius * 3.0 + 0.01:
+					at = on.position + along * depth
+				else:
+					at = a + lean * radius * 0.6 + along * 0.004
+			var color := Flesh.at(self, at, maxf(depth, 0.0) if depth > 0.0004 else 0.0, bone)
+			if depth <= 0.0:
+				color = Color(0.50, 0.20, 0.17, 0.55).lerp(Color(0.30, 0.06, 0.05, 0.9), Flesh.noise(at, 500.0))       # scraped and bruised
 			if kind == "brain":
 				color = Color(0.80, 0.50, 0.45).lerp(Color(0.50, 0.12, 0.11), randf() * 0.8)
 			st.set_color(color)
-			st.set_normal(-out)
-			st.add_vertex(a.lerp(b, t) + out * radius)
-	for r in rings:
+			st.add_vertex(at)
+	for r in rows.size() - 1:
 		if kinds[r] != kinds[r + 1] or kinds[r] in ["bone", "mouth"]:     # there the skull, the teeth and the tongue show
 			continue
 		for k in SIDES:
 			var i := r * SIDES + k
 			var j := r * SIDES + (k + 1) % SIDES
-			for v: int in [i, i + SIDES, j, j, i + SIDES, j + SIDES]:
+			for v: int in [i, j, i + SIDES, j, j + SIDES, i + SIDES]:
 				st.add_index(v)
+	st.generate_normals()
 	var tube := MeshInstance3D.new()
 	tube.mesh = st.commit()
-	var wet := Gore.wet(0.5 if head else 0.62)
-	if head:
+	var wet := Gore.wet(0.5 if brain else 0.72)
+	wet.set_shader_parameter("both", true)
+	if brain:
 		wet.set_shader_parameter("shine", 0.15)
 	tube.material_override = wet
-	_attach(skeleton.get_bone_name(hit.bone_in)).add_child(tube)
+	_attach(bone).add_child(tube)
 	tube.layers = 2
 
 
@@ -464,6 +560,13 @@ func _crater(bone: String, at: Vector3, size: float) -> void:
 
 func _is_woman() -> bool:
 	return rest_of("chest").y < 1.305
+
+
+func through_brain(hit: Dictionary) -> bool:
+	for i in 9:
+		if _matter((hit.a as Vector3).lerp(hit.b, i / 8.0)) == "brain":
+			return true
+	return false
 
 
 ## What a place in the head is made of; sizes as in tools/make_head.py.
@@ -542,6 +645,12 @@ func _set_wounds(m: ShaderMaterial) -> void:
 		m.set_shader_parameter("charred", _char)
 		m.set_shader_parameter("ember", _ember)
 		m.set_shader_parameter("show_blood", Settings.blood)
+		m.set_shader_parameter("shoes", _shoes)
+		m.set_shader_parameter("lies", _lies)
+		for side: String in ["L", "R"]:
+			var palm := rest_of("hand_" + side)
+			palm += (palm - rest_of("forearm_" + side)).normalized() * 0.07
+			m.set_shader_parameter("palm_" + side.to_lower(), Vector4(palm.x, palm.y, palm.z, _hands))
 
 
 # -- insides --------------------------------------------------------------------------------------------
@@ -559,13 +668,72 @@ static func parts(file: String) -> Dictionary:
 
 func _organ(holder: Node3D, part: String, bite: float, blood: float, file := "insides") -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = parts(file + ("_f" if _is_woman() else "_m"))[part]
+	var model := file + ("_f" if _is_woman() else "_m")
+	m.mesh = parts(model)[part] if file == "head" else _fitted(model, part)
 	var wet := Gore.wet(blood)
 	wet.set_shader_parameter("bite", bite)
 	m.material_override = wet
 	m.layers = 2
 	_organs.append(wet)
 	holder.add_child(m)
+
+
+## Work out the inside of the body in quiet moments, so that it is there when it is needed.
+func get_ready() -> void:
+	var model := "insides" + ("_f" if _is_woman() else "_m")
+	for part: String in ["ribs", "spine_top", "lungs", "heart", "spine_low", "belly", "pelvis"]:
+		Gore.here.idle(_fitted.bind(model, part))
+
+
+## Organs and ribs, made to fit inside this body: nothing comes closer to the skin than it should.
+func _fitted(model: String, part: String) -> Mesh:
+	var key := avatar + part
+	if _inside.has(key):
+		return _inside[key]
+	const TURNS := 32
+	const RINGS := 24
+	if not _inside.has(avatar):
+		var far := PackedFloat32Array()           # from the middle to the skin, all around and from 0.80 to 1.60 m
+		var torso: Array = ["pelvis", "spine", "chest", "neck", "upper_arm_L", "upper_arm_R"].map(func(b: String) -> TriangleMesh: return _shape().hit[skeleton.find_bone(b)])
+		for r in RINGS:
+			for k in TURNS:
+				var from := Vector3(0, 0.80 + 0.80 * r / (RINGS - 1), -0.01)
+				var dir := Vector3(cos(TAU * k / TURNS), 0, sin(TAU * k / TURNS))
+				var near := 0.40
+				for t: int in torso.size():
+					var hit: Dictionary = torso[t].intersect_ray(from, dir) if torso[t] else {}
+					if hit and (t < 4 or r > 19):
+						near = minf(near, from.distance_to(hit.position))
+				far.append(near)
+		_inside[avatar] = far
+	var skin: PackedFloat32Array = _inside[avatar]
+	var gap := 0.013 if part == "ribs" else 0.021
+	var old: Mesh = parts(model)[part]
+	var new := ArrayMesh.new()
+	for s in old.get_surface_count():
+		var a := old.surface_get_arrays(s)
+		var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		for v in verts.size():
+			var p := verts[v]
+			var flat := Vector2(p.x, p.z + 0.01)
+			var out := flat.length()
+			if out < 0.03:
+				continue
+			var r := clampf((p.y - 0.80) / 0.80 * (RINGS - 1), 0.0, RINGS - 1.001)
+			var k := fposmod(flat.angle() / TAU, 1.0) * TURNS
+			var r0 := int(r)
+			var k0 := int(k) % TURNS
+			var k1 := (k0 + 1) % TURNS
+			var room := lerpf(lerpf(skin[r0 * TURNS + k0], skin[r0 * TURNS + k1], k - int(k)), lerpf(skin[(r0 + 1) * TURNS + k0], skin[(r0 + 1) * TURNS + k1], k - int(k)), r - r0) - gap
+			if out > room * 0.8:                     # pressed flatter and flatter, never through it
+				var most := maxf(room, 0.02)
+				out = most * (1.0 - 0.2 * exp(-(out - most * 0.8) / (most * 0.2)))
+				flat = flat.normalized() * out
+				verts[v] = Vector3(flat.x, p.y, flat.y - 0.01)
+		a[Mesh.ARRAY_VERTEX] = verts
+		new.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_inside[key] = new
+	return new
 
 
 func _show_head() -> void:
@@ -643,6 +811,7 @@ func break_torso(at: Vector3, second: Vector3) -> void:
 	_pour(skeleton.find_bone("chest"), at - Vector3(0, 0.03, signf(at.z) * 0.05), Vector3(0, 0, signf(at.z)), 3.0, 9.0)
 	_add_wound(second, 0.085, second, 0.085, skeleton.find_bone("spine"))
 	var upper := _attach("chest")
+	var first := _organs.size()
 	_organ(upper, "ribs", 0.60, 0.34)
 	_organ(upper, "spine_top", 0.0, 0.4)
 	_organ(upper, "lungs", 0.12, 0.4)
@@ -651,6 +820,8 @@ func break_torso(at: Vector3, second: Vector3) -> void:
 	_organ(lower, "spine_low", 0.0, 0.4)
 	_organ(lower, "belly", 0.1, 0.4)
 	_organ(_attach("pelvis"), "pelvis", 0.0, 0.4)
+	for i in range(first, _organs.size()):          # only where the body is open: they do not bend along with it
+		_organs[i].set_shader_parameter("near", 0.035)
 	_guts(lower, second + Vector3(0, 0, -0.03), 2, skeleton.global_basis * Vector3(0, 0.3, 1.2))
 	_update()
 
@@ -976,6 +1147,13 @@ func _loose(bone: String, limb: int, plane: Vector4, now: Array[Transform3D]) ->
 
 ## The outline of the limb where a plane cuts it: {center, radii} (36 directions).
 func _cross_section(limb: int, at: Vector3, n: Vector3) -> Dictionary:
+	var key := [mesh.mesh, limb, at.snapped(Vector3.ONE * 0.001), n.snapped(Vector3.ONE * 0.01)]
+	if not _rings.has(key):
+		_rings[key] = _cross(limb, at, n)
+	return _rings[key]
+
+
+func _cross(limb: int, at: Vector3, n: Vector3) -> Dictionary:
 	var points := PackedVector3Array()
 	if limb < 0:
 		return _ring(_waist_points(at, n), at, n)
@@ -1045,44 +1223,29 @@ func _ring(points: PackedVector3Array, at: Vector3, n: Vector3) -> Dictionary:
 	return {"center": center, "radii": radii, "side": side, "up": up}
 
 
-## The raw end of a limb: skin, fat, muscle, a broken bone and some shreds. `out` points away from it.
+## The raw end of a limb: skin, fat, bundles of muscle, the broken bone and some shreds. `out` points away from it.
 func _cap(holder: Node3D, _at: Vector3, out: Vector3, ring: Dictionary, bone_size: float) -> void:
-	var skin := Color(0.36, 0.05, 0.04)
-	var fat := Color(0.82, 0.60, 0.28)
-	var muscle := Color(0.50, 0.06, 0.05)
-	var deep := Color(0.30, 0.03, 0.03)
-	var rows := [[1.0, -0.014, skin], [0.97, -0.004, skin], [0.94, 0.0, fat], [0.86, 0.001, fat], [0.80, -0.003, muscle], [0.62, 0.004, muscle],
-		[0.46, 0.0, deep], [0.40, 0.005, muscle], [0.24, 0.002, muscle], [0.12, -0.004, deep]]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var center: Vector3 = ring.center
+	var bone := String((holder.get_parent() as BoneAttachment3D).bone_name) if holder.get_parent() is BoneAttachment3D else ""
+	if bone.is_empty():                      # a loose piece: the limb it came from
+		for name_: String in CUTS:
+			if absf((rest_of(name_) + (rest_of(CUTS[name_][1]) - rest_of(name_)) * float(CUTS[name_][2])).distance_to(_at)) < 0.002:
+				bone = name_
+	var face := MeshInstance3D.new()
+	var key := [mesh.mesh, bone, _at.snapped(Vector3.ONE * 0.001), out.snapped(Vector3.ONE * 0.01)]
+	var id := face.get_instance_id()
+	Gore.here.soon(func() -> void:
+		if is_instance_id_valid(id):
+			if not _ends.has(key):
+				_ends[key] = _cut_face(bone, out, ring)
+			(instance_from_id(id) as MeshInstance3D).mesh = _ends[key])
 	var average := 0.0
 	for r: float in ring.radii:
 		average += r / 36.0
-	for row: Array in rows:
-		for k in 36:
-			var angle := TAU * k / 36
-			var dir: Vector3 = ring.side * cos(angle) + ring.up * sin(angle)
-			var rough := randf_range(-0.0035, 0.0035) if row[0] < 0.97 else 0.0
-			st.set_color((row[2] as Color).lerp(deep, randf() * 0.4))
-			st.add_vertex(center + dir * ring.radii[k] * row[0] + out * (row[1] + rough - 0.004))
-	st.set_color(deep)
-	st.add_vertex(center - out * 0.008)
-	var flip := out.dot(ring.side.cross(ring.up)) < 0.0
-	for r in rows.size():
-		for k in 36:
-			var i := r * 36 + k
-			var j := r * 36 + (k + 1) % 36
-			var tris := [i, j, i + 36, j, j + 36, i + 36] if r < rows.size() - 1 else [i, j, rows.size() * 36]
-			if flip:
-				tris.reverse()
-			for v: int in tris:
-				st.add_index(v)
-	st.generate_normals()
+	var center: Vector3 = ring.center
 	var bits := parts("bits")
 	var y := out
 	var x := y.cross(Vector3.BACK if absf(y.z) < 0.8 else Vector3.RIGHT).normalized()
-	var things := [[st.commit(), Transform3D.IDENTITY, 0.36],
+	var things := [[face, Transform3D.IDENTITY, 0.56],
 		[bits.bone, Transform3D(Basis(x, y, x.cross(y)).scaled_local(Vector3(bone_size, randf_range(0.8, 1.5), bone_size)), center), 0.30]]
 	for i in 4:
 		var angle := randf() * TAU
@@ -1090,9 +1253,48 @@ func _cap(holder: Node3D, _at: Vector3, out: Vector3, ring: Dictionary, bone_siz
 		var turn := Basis(x, y, x.cross(y)) * Basis(Vector3.UP, randf() * TAU)
 		things.append([bits["meat_%d" % i], Transform3D(turn.scaled_local(Vector3(0.45, randf_range(0.6, 1.3), 0.45) * average / 0.06), center + dir * average * randf_range(0.35, 0.8)), 0.42])
 	for thing: Array in things:
-		var m := MeshInstance3D.new()
-		m.mesh = thing[0]
+		var m: MeshInstance3D = thing[0] if thing[0] is MeshInstance3D else MeshInstance3D.new()
+		if thing[0] is Mesh:
+			m.mesh = thing[0]
 		m.transform = thing[1]
 		m.layers = 2
 		m.material_override = Gore.wet(thing[2])
 		holder.add_child(m)
+
+
+func _cut_face(bone: String, out: Vector3, ring: Dictionary) -> Mesh:
+	const SIDES := 72
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var center: Vector3 = ring.center
+	var rows := [1.0, 1.0, 0.985, 0.96, 0.93, 0.90, 0.86, 0.80, 0.73, 0.66, 0.58, 0.50, 0.42, 0.34, 0.26, 0.18, 0.10]
+	for r in rows.size():
+		var share: float = rows[r]
+		for k in SIDES:
+			var angle := TAU * k / SIDES
+			var dir: Vector3 = ring.side * cos(angle) + ring.up * sin(angle)
+			var radius := lerpf(ring.radii[k / 2], ring.radii[(k / 2 + 1) % 36], 0.5 * (k % 2))
+			var p := center + dir * radius * share
+			var depth := radius * (1.0 - share)
+			var color := Flesh.at(self, p, depth if r > 1 else 0.0, bone)
+			if r <= 1:
+				color = Color(0.45, 0.14, 0.12, 0.7)
+			# every bundle is torn at its own length
+			var lump := (Flesh.noise(p, 62.0) - 0.5) * 0.024 + (Flesh.noise(p, 240.0) - 0.5) * 0.009
+			var high := -0.014 if r == 0 else lump * smoothstep(0.0, 0.25, 1.0 - share) - 0.004
+			st.set_color(color)
+			st.add_vertex(p + out * high)
+	st.set_color(Flesh.MARROW)
+	st.add_vertex(center - out * 0.008)
+	var flip := out.dot(ring.side.cross(ring.up)) < 0.0
+	for r in rows.size():
+		for k in SIDES:
+			var i := r * SIDES + k
+			var j := r * SIDES + (k + 1) % SIDES
+			var tris := [i, j, i + SIDES, j, j + SIDES, i + SIDES] if r < rows.size() - 1 else [i, j, rows.size() * SIDES]
+			if flip:
+				tris.reverse()
+			for v: int in tris:
+				st.add_index(v)
+	st.generate_normals()
+	return st.commit()

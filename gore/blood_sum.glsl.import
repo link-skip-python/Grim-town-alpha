@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://blcphsdlqviti"
+path="res://.godot/imported/blood_sum.glsl-faa41d1fd464112fb69712685bf23bf8.res"
+
+[deps]
+
+source_file="res://gore/blood_sum.glsl"
+dest_files=["res://.godot/imported/blood_sum.glsl-faa41d1fd464112fb69712685bf23bf8.res"]
+
+[params]
+

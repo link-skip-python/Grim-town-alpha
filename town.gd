@@ -14,6 +14,7 @@ const SHOPS := ["BAKERY", "BOOKS", "CAFÉ LUNA", "FLOWERS", "GROCERY", "BARBER",
 const AWNINGS := [Color(0.55, 0.12, 0.12), Color(0.1, 0.3, 0.22), Color(0.13, 0.2, 0.38), Color(0.7, 0.5, 0.16)]
 
 static var lawns: Array[Rect2] = []
+static var wet: Array[ShaderMaterial] = []      # what blood can lie on
 
 var _nav := NavigationMeshSourceGeometryData3D.new()
 var _region: NavigationRegion3D
@@ -28,6 +29,7 @@ var _batches := {}           # [mesh, tint] -> transforms: the fronts are drawn 
 func build() -> void:
 	_rng.seed = 7
 	lawns.clear()
+	wet.clear()
 	_ground()
 	_buildings()
 	_furniture()
@@ -91,6 +93,7 @@ func _floor(file: String, texture_size: float, tint: Vector3, depth: float, pudd
 	mat.set_shader_parameter("tint", tint)
 	mat.set_shader_parameter("depth", depth)
 	mat.set_shader_parameter("puddles", puddles)
+	wet.append(mat)
 	return mat
 
 
@@ -167,6 +170,16 @@ func _falling(at: Vector3, box: Vector3, count: int) -> void:
 	p.visibility_aabb = AABB(-box - Vector3(3, 7, 3), box * 2.0 + Vector3(6, 9, 6))
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
+
+
+## One colour, but blood shows on it. The colour is in light, not as you see it.
+func _bare(colour: Vector3, rough: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://look/plain.gdshader")
+	mat.set_shader_parameter("colour", colour)
+	mat.set_shader_parameter("rough_", rough)
+	wet.append(mat)
+	return mat
 
 
 func _plain(color: Color, roughness := 0.8) -> StandardMaterial3D:
@@ -287,8 +300,8 @@ func _ground() -> void:
 	var pavers := _floor("concrete_pavers", 2.2, Vector3(2.0, 1.9, 1.8), 0.020, 0.45)
 	var grass := _floor("grass", 2.0, Vector3(0.95, 0.62, 0.9), 0.0, 0.0)
 	grass.set_shader_parameter("specular", 0.1)
-	var curb := _plain(Color(0.6, 0.59, 0.56))
-	var paint := _plain(Color(0.85, 0.85, 0.82), 0.7)
+	var curb := _bare(Vector3(0.32, 0.31, 0.27), 0.8)
+	var paint := _bare(Vector3(0.69, 0.69, 0.64), 0.7)
 
 	_box(Vector3(0, -0.1, 0), Vector3(WALL * 2 + 4, 0.2, WALL * 2 + 4), asphalt)
 	_bullet_stop(Vector3(0, -0.5, 0), Vector3(WALL * 2, 1, WALL * 2))

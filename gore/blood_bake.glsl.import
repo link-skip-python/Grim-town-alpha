@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dtosp2xrsod8h"
+path="res://.godot/imported/blood_bake.glsl-eb48fdac0fcc2594e2a72995f6168b14.res"
+
+[deps]
+
+source_file="res://gore/blood_bake.glsl"
+dest_files=["res://.godot/imported/blood_bake.glsl-eb48fdac0fcc2594e2a72995f6168b14.res"]
+
+[params]
+

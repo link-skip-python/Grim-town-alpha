@@ -31,7 +31,7 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Right click aims down the iron sights. Realistic recoil, endless ammo, small dot crosshair, number keys.
 - People on fire run around; rolling or helpers can put it out.
 
-## 4b. More realistic blood (from 20 questions on 17 December 2026; comes before People)
+## 4b. More realistic blood (done; from 20 questions on 17 December 2026)
 - Everything looked fake: flying drops, puddles, stains on clothes, splats on walls. Dark red, as thick as real blood, medium shine, realistic amounts.
 - Wounds: neck and thigh spurt, the belly leaks slowly. The heart races first, then gets weaker and stops.
 - In the air: a mix of mist, drops and stringy blobs. Splats like at a crime scene: stretched drops that point away from the shot. On walls and windows thin streams run down and slowly stop.
@@ -40,6 +40,10 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Crawling or dragged bodies leave a streaky wet smear with hand prints. Shoes stay red after stepping in blood (no splashes or ripples).
 - On you: only drops on the screen; hands and gun stay clean.
 - 60 fps comes first: old blood far away gets simpler.
+- Bullet holes show every layer of the body. Birds can be shot: a little blood and some feathers.
+
+## 4c. Interiors (moved forward: asked for on 17 December 2026)
+- The cafe, grocery store, pharmacy and apartments of stage 7, with doors, working things and goods that break.
 
 ## 5. People
 - **How people move is the most annoying thing now:** better walking, running and falling, and more walking styles.

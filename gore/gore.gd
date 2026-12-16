@@ -11,19 +11,43 @@ signal splashed(drops: int)        # blood hits the eyes of whoever is looking
 static var here: Gore
 
 var _mute := false
-var _layer := 0
+var _idle: Array[Callable] = []
+var _soon: Array[Callable] = []   # work that may wait a frame or two
 
 var _decals: Array[Node3D] = []
 var _walkers := {}
 var _pieces: Array[RigidBody3D] = []
-var _splats: Array[Texture2D] = []
 static var _soft: PhysicsMaterial
 
 
 func _ready() -> void:
 	here = self
-	for i in 4:
-		_splats.append(load("res://gore/splat_%d.png" % i))
+	add_child(Blood.new())
+	add_child(Drops.new())
+
+
+## Heavy work for a hit, a little every frame, so that a shot never makes the picture stutter.
+func soon(what: Callable) -> void:
+	_soon.append(what)
+
+
+## What can be worked out before anybody needs it, when there is nothing else to do.
+func idle(what: Callable) -> void:
+	_idle.append(what)
+
+
+func _process(_delta: float) -> void:
+	if _soon.is_empty() and _idle and Engine.get_process_frames() % 12 == 0:
+		var early: Callable = _idle.pop_front()
+		if early.is_valid():
+			early.call()
+	var until := Time.get_ticks_usec() + 2500
+	while _soon:
+		var what: Callable = _soon.pop_front()
+		if what.is_valid():
+			what.call()
+		if Time.get_ticks_usec() > until and _soon.size() < 120:
+			return
 
 
 static func wet(blood: float) -> ShaderMaterial:
@@ -62,7 +86,6 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	person.body.open_torso(chest + Vector3(0, 0, 2))
 	add_piece(person.body.sever("forearm_L", Vector3.ZERO))
 	spray(at, Vector3.UP, 1.0)
-	stain(at, Vector3.UP, 1.0)
 	for kind: String in ["brain", "skull", "meat"]:
 		chunks(kind, 2, at, Vector3.UP, 1.0)
 	explosion(at, Vector3.UP)
@@ -106,7 +129,10 @@ func clear() -> void:
 		if node is Half:
 			node.queue_free()
 	_decals.clear()
+	_soon.clear()
 	_pieces.clear()
+	Blood.here.clear()
+	Drops.here.clear()
 	Flames.clear()
 
 
@@ -128,105 +154,82 @@ func sound(file: String, at: Vector3, volume := 0.0, pitch := 1.0, bus := &"Mast
 
 # -- blood -------------------------------------------------------------------------------------------
 
-## Droplets and a fine mist out of a wound, and stains where they land.
+## Out of a wound, away from the shot: drops, threads and mist, and what they leave where they land.
 func spray(at: Vector3, dir: Vector3, amount: float, reach := 3.5) -> void:
 	if not Settings.blood:
 		return
-	var drops := _burst(at, dir, int(46 * amount) + 8, 0.9, 32.0)
-	drops.initial_velocity_min = 0.6
-	drops.initial_velocity_max = 2.6 + 2.4 * amount
-	drops.gravity = Vector3(0, -9.8, 0)
-	drops.scale_amount_min = 0.35
-	drops.scale_amount_max = 1.5
-	var drop := SphereMesh.new()
-	drop.radius = 0.0065
-	drop.height = 0.018
-	drop.radial_segments = 6
-	drop.rings = 3
-	var red := StandardMaterial3D.new()
-	red.albedo_color = Color(0.30, 0.008, 0.006)
-	red.roughness = 0.3
-	drop.material = red
-	drops.mesh = drop
-	var mist := _burst(at, dir, int(9 * amount) + 3, 0.5, 26.0)
+	dir = dir.normalized()
+	var air := Drops.here
+	var drops := int(20 * amount) + 5
+	while drops > 0:
+		var now := mini(drops, 6)
+		drops -= now
+		soon(func() -> void:
+			for i in now:
+				var way := (dir + Vector3(randfn(0, 0.30), randfn(0.08, 0.26), randfn(0, 0.30))).normalized()
+				air.toss(at, way * (0.8 + absf(randfn(0, 2.2)) * sqrt(amount)), randf_range(0.0008, 0.0022) * (1.0 + 0.35 * randf() * amount)))
+	for i in int(3.5 * amount) + 1:          # stringy: one end is faster than the other
+		soon(func() -> void:
+			var way := (dir + Vector3(randfn(0, 0.24), randfn(0.12, 0.2), randfn(0, 0.24))).normalized()
+			var fast := randf_range(1.0, 3.0) * sqrt(amount)
+			air.toss(at, way * fast, randf_range(0.0012, 0.0024), randf_range(0.02, 0.05), 1.0, -way * fast * randf_range(0.2, 0.5) + Vector3(randfn(0, 0.15), randfn(0, 0.15), randfn(0, 0.15))))
+	soon(func() -> void:
+		for i in int(34 * amount):               # too fine to follow
+			var way := (dir + Vector3(randfn(0, 0.36), randfn(0.04, 0.36), randfn(0, 0.36))).normalized()
+			air.fling(at, way * randf_range(0.8, 5.0), randf_range(0.0003, 0.0008), randf_range(0.10, 0.34)))
+	var mist := _burst(at, dir, int(6 * amount) + 3, 0.45, 24.0)
 	mist.initial_velocity_min = 0.5
-	mist.initial_velocity_max = 2.4
-	mist.gravity = Vector3(0, -1.5, 0)
+	mist.initial_velocity_max = 2.6
+	mist.gravity = Vector3(0, -1.2, 0)
 	mist.damping_min = 2.0
 	mist.damping_max = 4.0
-	_puffs(mist, "smoke_04", 0.16 + 0.14 * amount, Color(0.34, 0.01, 0.01, 0.55), false)
+	_puffs(mist, "smoke_04", 0.12 + 0.12 * amount, Color(0.20, 0.006, 0.005, 0.34), false)
 
 	var eyes := get_viewport().get_camera_3d()
 	if eyes and not _mute:                # in your face
 		var to := eyes.global_position - at
-		if to.length() < 2.6 and to.normalized().dot(dir.normalized()) > -0.35 and to.normalized().dot(eyes.global_basis.z) > 0.2:
+		if to.length() < 2.6 and to.normalized().dot(dir) > -0.35 and to.normalized().dot(eyes.global_basis.z) > 0.2:
 			splashed.emit(int((2.7 - to.length()) * 3.5 * amount))
-	for i in int(1 + 3 * amount):       # on whatever is behind, then on the ground
-		var away := (dir + Vector3(randfn(0, 0.22), randfn(-0.05, 0.22), randfn(0, 0.22))).normalized()
-		if not _stain_along(at, away, reach, randf_range(0.18, 0.5) * (0.7 + 0.5 * amount)):
-			_stain_along(at + away * randf_range(0.3, 1.6), Vector3.DOWN, 4.0, randf_range(0.14, 0.42) * (0.7 + 0.5 * amount))
+	# the mist that reaches a wall, and what settles on the ground on the way
+	var ahead := _look_along(at, dir, reach)
+	if ahead:
+		var far: float = at.distance_to(ahead.position)
+		Blood.here.mist(ahead.position, ahead.normal, dir, 0.07 + far * 0.16, clampf(0.75 * amount / (1.0 + far * far * 0.35), 0.0, 0.8))
+	for i in int(amount) + 1:
+		var away := (dir + Vector3(randfn(0, 0.15), 0.0, randfn(0, 0.15))) * Vector3(1, 0, 1) * randf_range(0.5, 1.3)
+		var below := _look_along(at + away, Vector3.DOWN, 3.0)
+		if below:
+			Blood.here.mist(below.position, below.normal, away.normalized() * 0.8 + Vector3.DOWN, randf_range(0.12, 0.26), 0.28 * minf(amount, 1.6))
+
+
+func _look_along(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * reach, Ragdoll.WORLD))
 
 
 func _stain_along(from: Vector3, dir: Vector3, reach: float, size: float) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(from, from + dir * reach, Ragdoll.WORLD)
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	if hit.is_empty():
-		return false
-	stain(hit.position, hit.normal, size)
-	return true
+	var hit := _look_along(from, dir, reach)
+	if hit:
+		Blood.here.drop(hit.position, hit.normal, dir + Vector3(randfn(0, 0.3), 0, randfn(0, 0.3)), size * 0.12)
+	return not hit.is_empty()
 
 
-func stain(at: Vector3, normal: Vector3, size: float, picture := "") -> Node3D:
-	if not Settings.blood and picture != "scorch":
-		return null
-	var wall := absf(normal.y) < 0.5
-	var mark: Node3D
-	if picture == "scorch":
-		var d := Decal.new()
-		d.texture_albedo = load("res://fx/scorch_01.png")
-		d.modulate = Color(0.02, 0.018, 0.015)
-		d.size = Vector3(size, 0.35, size)
-		d.upper_fade = 0.05
-		d.lower_fade = 0.05
-		d.normal_fade = 0.3
-		d.cull_mask = 1
-		mark = d
-	else:                           # a real surface, so that it can mirror its surroundings
-		var file := picture if picture else "streak" if wall and randf() < 0.45 else ""
-		var look: Texture2D = load("res://gore/%s.png" % file) if file else _splats.pick_random()
-		var film := ShaderMaterial.new()
-		film.shader = load("res://gore/puddle.gdshader")
-		film.set_shader_parameter("shape", look)
-		film.set_shader_parameter("bumps", load(look.resource_path.replace(".png", "_normal.png")))
-		film.set_shader_parameter("seed", randf() * 9.0)
-		film.set_shader_parameter("born", fmod(Time.get_ticks_msec() / 1000.0, 3600.0))
-		var m := MeshInstance3D.new()
-		m.mesh = PlaneMesh.new()
-		m.mesh.size = Vector2.ONE
-		m.material_override = film
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.layers = 2
-		mark = m
-		picture = file
-		size = _room(at, normal, size)
-		_layer = (_layer + 1) % 24
-		at += normal * (0.003 + _layer * 0.00025)      # overlapping stains do not flicker
-	add_child(mark)
-	var z := Vector3.DOWN if wall else Vector3.BACK
+## Black from an explosion or a fire.
+func scorch(at: Vector3, normal: Vector3, size: float) -> void:
+	var d := Decal.new()
+	d.texture_albedo = load("res://fx/scorch_01.png")
+	d.modulate = Color(0.02, 0.018, 0.015)
+	d.size = Vector3(size, 0.35, size)
+	d.upper_fade = 0.05
+	d.lower_fade = 0.05
+	d.normal_fade = 0.3
+	d.cull_mask = 1
+	add_child(d)
+	var z := Vector3.DOWN if absf(normal.y) < 0.5 else Vector3.BACK
 	z = (z - normal * z.dot(normal)).normalized()
-	var basis_ := Basis(normal.cross(z), normal, z)
-	if picture != "streak":
-		basis_ = basis_ * Basis(Vector3.UP, randf() * TAU)
-	mark.global_transform = Transform3D(basis_ if mark is Decal else basis_.scaled_local(Vector3(size, 1, size)), at)
-	if not mark is Decal:           # spreads as it lands
-		var full := mark.scale
-		mark.scale = Vector3(full.x * 0.3, 1, full.z * 0.3)
-		if picture not in ["pool", "step"]:
-			mark.create_tween().tween_property(mark, "scale", full, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_decals.append(mark)
+	d.global_transform = Transform3D(Basis(normal.cross(z), normal, z) * Basis(Vector3.UP, randf() * TAU), at)
+	_decals.append(d)
 	if _decals.size() > MAX_DECALS:
 		_decals.pop_front().queue_free()
-	return mark
 
 
 ## Somebody walks: blood that they step in leaves about ten footprints, each lighter than the last.
@@ -239,55 +242,29 @@ func walk(who: Node3D, yaw: float) -> void:
 	steps.last = at
 	if far > 3.0 or not Settings.blood:
 		return
-	for mark in _decals:
-		if is_instance_valid(mark) and mark is MeshInstance3D and mark.scale.x > 0.28 and mark.global_basis.y.y > 0.9 and not mark.has_meta("step") \
-				and Vector2(mark.global_position.x - at.x, mark.global_position.z - at.z).length() < mark.scale.x * 0.36:
-			if steps.left < 9:
-				sound("sounds/step_wet.wav", at, -8.0, randf_range(0.9, 1.15))
-			steps.left = 10
-			return
-	if steps.left <= 0:
-		return
 	steps.side = -steps.side
 	var forward := Vector3(-sin(yaw), 0, -cos(yaw))
 	var right := Vector3(-forward.z, 0, forward.x)
 	var spot: Vector3 = at + right * 0.10 * steps.side
-	var mark := stain(Vector3(spot.x, Town.height_at(spot) + 0.002, spot.z), Vector3.UP, 0.3, "step")
-	mark.set_meta("step", true)
-	mark.scale = Vector3.ONE * 0.3
-	mark.global_basis = Basis(right * -1.0, Vector3.UP, -forward).scaled_local(Vector3(0.3 * steps.side, 1, 0.3))
-	(mark.material_override as ShaderMaterial).set_shader_parameter("amount", steps.left / 11.0)
+	if Blood.here.depth_at(spot) > 0.07:
+		if steps.left < 9:
+			sound("sounds/step_wet.wav", at, -8.0, randf_range(0.9, 1.15))
+		steps.left = 11
+		if "body" in who and who.body:
+			who.body.red_shoes(0.35)
+	if steps.left <= 0:
+		return
+	var ground := _look_along(spot + Vector3.UP * 0.3, Vector3.DOWN, 0.6)
+	if ground and ground.normal.y > 0.9:
+		Blood.here.shoe(ground.position, forward, steps.side, steps.left / 11.0)
 	steps.left -= 1
-
-
-## How large a stain can be here without sticking out over an edge.
-func _room(at: Vector3, normal: Vector3, size: float) -> float:
-	var side := normal.cross(Vector3.BACK if absf(normal.z) < 0.8 else Vector3.RIGHT).normalized()
-	var space := get_world_3d().direct_space_state
-	for attempt in 4:
-		var fits := true
-		for i in 8:
-			var edge := at + side.rotated(normal, TAU * i / 8) * size * 0.38
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(edge + normal * 0.05, edge - normal * 0.03, Ragdoll.WORLD))
-			fits = fits and not hit.is_empty()
-		if fits:
-			break
-		size *= 0.65
-	return size
 
 
 ## A puddle that slowly spreads under somebody.
 func pool(at: Vector3, size: float) -> void:
-	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 3.0, Ragdoll.WORLD)
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	if hit.is_empty():
-		return
-	var d := stain(hit.position, hit.normal, size, "pool")
-	if d:
-		var tween := d.create_tween()
-		var full := Vector3(d.scale.x / 0.3, 1, d.scale.z / 0.3)
-		d.scale = Vector3(full.x * 0.1, 1, full.z * 0.1)
-		tween.tween_property(d, "scale", full, 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var hit := _look_along(at + Vector3.UP * 0.3, Vector3.DOWN, 3.3)
+	if hit:
+		Blood.here.puddle(hit.position, hit.normal, size)
 
 
 # -- pieces ----------------------------------------------------------------------------------------------
@@ -375,31 +352,15 @@ func eye(at: Vector3, velocity: Vector3) -> void:
 func bleed(piece: RigidBody3D, at: Vector3) -> void:
 	if not Settings.blood:
 		return
-	var p := CPUParticles3D.new()
-	p.amount = 40
-	p.lifetime = 0.7
-	p.local_coords = false
-	p.direction = Vector3.UP
-	p.spread = 60.0
-	p.initial_velocity_max = 1.2
-	p.gravity = Vector3(0, -9.8, 0)
-	p.scale_amount_min = 0.4
-	p.scale_amount_max = 1.5
-	var drop := SphereMesh.new()
-	drop.radius = 0.007
-	drop.height = 0.016
-	drop.radial_segments = 6
-	drop.rings = 3
-	var red := StandardMaterial3D.new()
-	red.albedo_color = Color(0.30, 0.008, 0.006)
-	red.roughness = 0.3
-	drop.material = red
-	p.mesh = drop
-	piece.add_child(p)
-	p.global_position = at
-	var later := piece.create_tween()         # goes when the piece goes
-	later.tween_callback(p.set_emitting.bind(false)).set_delay(1.6)
-	later.tween_callback(func() -> void: pool(piece.global_position, randf_range(0.35, 0.7))).set_delay(1.4)
+	var place := piece.to_local(at)
+	var flow := piece.create_tween()         # goes when the piece goes
+	for i in 46:
+		flow.tween_callback(func() -> void:
+			var from := piece.to_global(place)
+			var speed := piece.linear_velocity * 0.75 + Vector3(randfn(0, 0.35), randfn(0.2, 0.3), randfn(0, 0.35))
+			Drops.here.toss(from, speed, randf_range(0.0012, 0.003), randf_range(0.006, 0.03), float(i % 3 == 0), -speed * 0.2))
+		flow.tween_interval(0.015 + i * 0.0022)
+	flow.tween_callback(func() -> void: pool(piece.global_position, randf_range(0.25, 0.45)))
 
 
 # -- particles ----------------------------------------------------------------------------------------------
@@ -510,11 +471,11 @@ func explosion(at: Vector3, normal: Vector3) -> void:
 	tween.tween_property(light, "light_energy", 0.0, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tween.tween_callback(light.queue_free)
 	if normal.y < 0.5:
-		stain(at, normal, 3.0, "scorch")
+		scorch(at, normal, 3.0)
 	_scorch_below(at + normal * 0.6)
 
 
 func _scorch_below(from: Vector3) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.5, Ragdoll.WORLD))
 	if hit:
-		stain(hit.position, hit.normal, 3.4, "scorch")
+		scorch(hit.position, hit.normal, 3.4)

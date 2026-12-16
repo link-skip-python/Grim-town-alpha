@@ -64,6 +64,7 @@ var _shot_by := 1
 var _next_ooze := 0.0
 var _worst: Array = []         # [bone, place, out] of the wound that bleeds most
 var _low := LowCrawl.new()
+var _mess := Mess.new(self)
 var _gaits := {}               # "walk" ... -> [animation, its speed over the ground]
 var _track := NetTrack.new()   # where the host says they are
 var _life := 0                 # counts newcomers, so that old timers leave them alone
@@ -193,6 +194,7 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_low.want = body.doll == null and _anim.assigned_animation == "moves/crawl"
 	_low.holding = body.doll == null and _anim.assigned_animation == "moves/hold_belly"
+	_mess.tick(delta)
 	if Net.joined:
 		_follow(delta)
 		return
@@ -556,13 +558,15 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 	var gore := Gore.here
 	if hit.group == 0:
 		var small: bool = hit.get("burst", 0) == 0
-		body.pierce(hit, 0.010 if small else 0.013, (0.031 if small else 0.046) if Settings.brains else 0.02)
+		var brainy := body.through_brain(hit)
+		body.pierce(hit, 0.0065 if small else 0.010, (0.024 if small else 0.044) if Settings.brains and brainy else 0.013)
 		if hit.get("burst", 0) > 0:
 			body.burst(hit.burst, hit)
 		gore.spray(hit.to, dir, 0.9 if small else 1.5)
 		gore.spray(hit.from, -dir, 0.5, 1.2)
+		_leaks("nose", randf_range(0.2, 0.8))
 		body.pepper(hit.get("more", PackedVector3Array()), hit.get("bones", PackedInt32Array()))
-		if Settings.brains:
+		if Settings.brains and brainy:
 			gore.chunks("brain", randi_range(2, 4) if small else randi_range(9, 13), hit.to, dir, 4.2)
 			gore.chunks("skull", randi_range(1, 3) if small else randi_range(4, 6), hit.to, dir, 4.8)
 			gore.sound("sounds/gore_0.mp3", hit.to, 2.0, randf_range(0.9, 1.1))
@@ -575,14 +579,23 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 			if pellets > 3:
 				gore.chunks("meat", pellets / 2, hit.from, -dir, 3.0, 0.8, 0.6)
 		elif hit.get("power", 1.0) > 1.2:
-			body.pierce(hit, 0.0135, 0.029)
+			body.pierce(hit, 0.0075, 0.024)
 		else:
-			body.pierce(hit, 0.0125, 0.0215)
+			body.pierce(hit, 0.0065, 0.0125)
 		gore.spray(hit.to, dir, 0.8 * hit.get("power", 1.0))
 		gore.spray(hit.from, -dir, 0.35 + 0.1 * pellets, 1.0 + 0.1 * pellets)
 		if state != State.DEAD:
 			body.splash(0.04)
+		if hit.group == -1 and hit.a.y > body.rest_of("chest").y:       # through a lung
+			_leaks("mouth", randf_range(1.0, 2.5))
 	gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
+
+
+func _leaks(where: String, after: float) -> void:
+	var life := _life
+	await get_tree().create_timer(after).timeout
+	if life == _life:
+		body.leak(where)
 
 
 ## What it does to them. Only the host decides that.
@@ -640,6 +653,8 @@ func _dead() -> void:
 	if body.cut.has(0):
 		_quiet_now()
 	_puddle(_life)
+	if body._wound_a:
+		_leaks("mouth", randf_range(0.8, 2.0))
 
 
 func _push(at: Vector3, impulse: Vector3) -> void:
@@ -688,9 +703,21 @@ func _puddle(life: int) -> void:
 	await get_tree().create_timer(2.2).timeout
 	if life != _life or not body.doll or not Settings.blood or body._wound_a.is_empty() and body.cut.is_empty():
 		return
-	Gore.here.pool(body.doll.get_node("chest").global_position, randf_range(0.9, 1.5))
+	var from: Vector3 = body.doll.get_node("chest").global_position
+	var worst := 0.0
+	for i in body._wound_a.size():          # under the biggest hole
+		var b := body._wound_b[i]
+		if b.w > worst and body.still_there(Vector3(b.x, b.y, b.z), body._wound_bone[i], 1.0):
+			worst = b.w
+			from = body.place_of(body._wound_bone[i], Vector3(b.x, b.y, b.z))
+	Gore.here.pool(from, randf_range(0.9, 1.5))
 	if body.cut.has(0):
 		Gore.here.pool(body.pose()[body.skeleton.find_bone("neck")].origin, 0.9)
+	for i in 8:
+		await get_tree().create_timer(2.0).timeout
+		if life != _life:
+			return
+		_mess.settle()
 
 
 ## A shotgun from close by: tears them in half, opens the body or takes a limb off.
@@ -1088,7 +1115,7 @@ func _lose_blood(delta: float) -> void:
 func _ooze(bone: String, at: Vector3, out: Vector3) -> void:
 	body._pour(body.skeleton.find_bone(bone), at, out, 0.6, 3.5)
 	if Settings.blood and body.doll == null:
-		Gore.here.stain(global_position + Vector3(randfn(0, 0.06), 0.0, randfn(0, 0.06)), Vector3.UP, randf_range(0.1, 0.25))
+		Blood.here.pour(global_position + Vector3(randfn(0, 0.06), 0.0, randfn(0, 0.06)), Vector3.UP, randf_range(2.0, 5.0))
 
 
 func _get_up() -> void:

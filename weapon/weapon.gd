@@ -320,6 +320,7 @@ func _shoot_bullet(from: Vector3, dir: Vector3) -> void:
 	var wall := _wall(from, dir, RANGE)
 	var reach: float = from.distance_to(wall.position) if wall else RANGE
 	var hurt := _people_along(from, dir, reach)
+	_birds(from, from + dir * reach)
 	var stain := 0.0
 	for pair: Array in hurt:                # goes right through, and on to whatever is behind
 		for hit: Dictionary in pair[1]:
@@ -332,7 +333,7 @@ func _shoot_bullet(from: Vector3, dir: Vector3) -> void:
 		_impact(wall.position, wall.normal)
 		if hurt and reach - hurt[-1][1][-1].last < 6.0:
 			stain = randf_range(0.3, 0.6)
-			Gore.here.stain(wall.position, wall.normal, stain)
+			Blood.here.mist(wall.position, wall.normal, dir, stain * 0.5, 0.6)
 	_tell(from, from + dir * reach, wall.normal if wall else Vector3.ZERO, stain)
 	if rifle:             # climbs, and wanders off to the side
 		player.recoil(lerpf(0.013, 0.008, _aim), lerpf(0.0075, 0.0055, _aim) * (1.0 - _heat * 0.35))
@@ -354,6 +355,7 @@ func _shoot_pellets(from: Vector3, dir: Vector3) -> void:
 		var wall := _wall(from, d, 60.0)
 		var reach: float = from.distance_to(wall.position) if wall else 60.0
 		var hurt := _exactly_along(from, d, reach, 0.0)
+		_birds(from, from + d * reach)
 		if hurt:
 			var hit: Dictionary = hurt[0][1][0]
 			found.get_or_add(hurt[0][0], {}).get_or_add(hit.group, []).append(hit)
@@ -385,6 +387,7 @@ func _shoot_flames(from: Vector3, dir: Vector3) -> void:
 	var wall := _wall(from, dir, FLAME_RANGE)
 	var reach: float = from.distance_to(wall.position) if wall else FLAME_RANGE
 	_stream.lifetime = clampf(reach / 12.5, 0.12, 0.5)
+	_birds(from + dir * 0.4, from + dir * reach, 0.2, true)
 	var level := Vector2(dir.x, dir.z).length()
 	for p: Npc in player.game.targets():
 		var foot := p.global_position
@@ -452,6 +455,11 @@ func _throw_case() -> void:
 func _tell(from: Vector3, end: Vector3, normal := Vector3.ZERO, stain := 0.0, target := -1, holes := []) -> void:
 	if Net.online:
 		Net.tell_fired({"weapon": current, "from": from, "end": end, "normal": normal, "stain": stain, "target": target, "holes": holes, "silenced": silenced})
+
+
+func _birds(from: Vector3, to: Vector3, wide := 0.0, burnt := false) -> void:
+	if player.game.get("birds"):
+		player.game.birds.shot_along(from, to, wide, burnt)
 
 
 func _wall(from: Vector3, dir: Vector3, reach: float) -> Dictionary:

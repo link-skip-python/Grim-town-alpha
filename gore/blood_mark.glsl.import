@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bgqrtb2o1kjhm"
+path="res://.godot/imported/blood_mark.glsl-817a7427da85a8f7b12c2a6a208de272.res"
+
+[deps]
+
+source_file="res://gore/blood_mark.glsl"
+dest_files=["res://.godot/imported/blood_mark.glsl-817a7427da85a8f7b12c2a6a208de272.res"]
+
+[params]
+

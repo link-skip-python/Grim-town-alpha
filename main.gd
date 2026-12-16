@@ -71,6 +71,8 @@ func _ready() -> void:
 	birds.game = self
 	add_child(birds)
 	ready_to_play = true
+	for p in people:
+		p.body.get_ready()
 	if capture_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -247,16 +249,24 @@ func pause() -> void:
 func explode(at: Vector3, normal: Vector3, by := 1) -> void:
 	if Net.hosting:
 		Net.tell_boom(at, normal)
-	for p in everyone():
-		if not p is Friend or Net.rules.friendly_fire:
-			p.blast(at, by)
 	boom(at, normal)
 	_on_shot(at, 80.0)
+	var near := everyone()
+	near.sort_custom(func(a: Npc, b: Npc) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
+	for p: Npc in near:                  # one every frame: tearing somebody up is a lot of work
+		if not is_instance_valid(p) or p is Friend and not Net.rules.friendly_fire:
+			continue
+		var close := p.global_position.distance_to(at) < 6.0
+		p.blast(at, by)
+		if close:
+			await get_tree().process_frame
 
 
 ## What it looks and sounds like.
 func boom(at: Vector3, normal: Vector3) -> void:
 	Gore.here.explosion(at, normal)
+	if birds:
+		birds.blast(at)
 	for piece: Node in Gore.here.get_children():       # what is already lying around
 		if piece is RigidBody3D and piece.global_position.distance_to(at) < 6.0:
 			piece.apply_central_impulse(((piece.global_position - at).normalized() + Vector3.UP * 0.6) * piece.mass * 7.0)

@@ -1,6 +1,8 @@
 shader_type spatial;
 // Paving, asphalt and lawns: stones with real depth between them, and puddles that stand in the low spots.
 
+#include "res://gore/blood.gdshaderinc"
+uniform sampler2D blood_map : filter_nearest, repeat_disable;       // which patch of blood is where
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D map : filter_linear_mipmap_anisotropic, repeat_enable;        // height, roughness, shade
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -82,6 +84,25 @@ void fragment() {
 		c = mix(c, c * 0.62, under);
 		rough = mix(rough, 0.03, under);
 		shine = mix(shine, 0.5, under);
+	}
+	if (top) {
+		vec2 spot = uv * size;             // where the ray ends up between the stones
+		vec2 tile = spot / 2.0 + 32.0;
+		float layer = texelFetch(blood_map, ivec2(floor(tile)), 0).r - 1.0;
+		vec3 through;
+		vec3 paint;
+		vec2 slope;
+		float cover;
+		float b_rough;
+		float b_shine;
+		if (layer >= 0.0 && blood_at(fract(tile), layer, spot, 3.90625, far, through, paint, slope, cover, b_rough, b_shine)) {
+			float a = 1.0 - through.g;
+			c = c * through + paint;
+			rough = mix(rough, b_rough, a);
+			shine = mix(shine, b_shine, a);
+			n = mix(n, vec3(0.5, 0.5, 1.0), cover);
+			n.xy += slope * vec2(0.5, -0.5);
+		}
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

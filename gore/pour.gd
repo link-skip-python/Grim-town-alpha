@@ -1,70 +1,38 @@
 class_name Pour
-extends CPUParticles3D
-## Blood running out of a wound in pulses, weaker and weaker. It feeds puddles where it lands.
+extends Node3D
+## Blood running out of a wound: spurts from an artery, a leak from the belly, and drops at the end.
+## The heart races first, gets weaker, and stops when they die.
+
+const EVERY := 1.0 / 40.0
 
 var body: Body
 var bone := 0
 var heart := 1.0                # how much of it comes in spurts
+var soaks := 0.0                # clothes: it takes this long before it comes through
 var _also: Node3D               # the second bone that the skin there hangs on
 var _share := 0.0
-var _time := 0.0                # of the heart
+var _time := randf()            # of the heart
 var _alive := 1.0
 var _age := 0.0
 var _lasts := 6.0
 var _force := 1.0
-var _next := 0.25
-var _puddle: Node3D
-var _puddle_at := Vector3.INF
+var _next := 0.0
 var _hole: Transform3D          # the wound, on the body part it belongs to
 var _out := Vector3.FORWARD
-var _speed := 0.0               # of the body, over the ground
+var _moves := Vector3.ZERO      # how fast the wound itself moves
+var _was: Array = []            # place and speed when it last came out
+var _saved := 0.0               # ml, for the next drop
+var _last_at := Vector3.INF
 
 
 ## `strength`: 1 for a bullet hole, more for something worse. The wound opens towards -Z of this node.
 func start(strength: float, seconds: float) -> void:
 	_force = strength
-	_lasts = seconds
-	# The blood keeps the speed of the body it came from, so it falls next to somebody who runs
-	# instead of hanging in the air behind them. Only the place follows, not the turning: down stays down.
+	_lasts = seconds * 1.7
 	_hole = transform
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_follow(0.0)
-	amount = int(170 * sqrt(strength))
-	lifetime = 0.75
-	fixed_fps = 90                        # an even stream, also when the game runs slowly
-	local_coords = true
-	spread = 2.5
-	gravity = Vector3(0, -9.8, 0)
-	emission_shape = EMISSION_SHAPE_SPHERE
-	emission_sphere_radius = 0.0012 * strength
-	scale_amount_min = 0.75
-	scale_amount_max = 1.15
-	particle_flag_align_y = true
-	split_scale = true                    # the faster it falls the longer and thinner it gets
-	scale_curve_x = _line(1.0, 0.55)
-	scale_curve_y = _line(0.8, 5.0)
-	scale_curve_z = _line(1.0, 0.55)
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var drop := CapsuleMesh.new()         # drawn out along the way they fall: together they make a stream
-	drop.radius = 0.0023 * sqrt(strength)
-	drop.height = 0.036
-	drop.radial_segments = 6
-	drop.rings = 2
-	var red := StandardMaterial3D.new()
-	red.albedo_color = Color(0.27, 0.006, 0.005)
-	red.roughness = 0.22
-	red.metallic_specular = 0.35
-	drop.material = red
-	mesh = drop
-
-
-func _line(from: float, to: float) -> Curve:
-	var c := Curve.new()
-	c.max_value = maxf(from, to)
-	c.add_point(Vector2(0, from), 0, to - from, Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR)
-	c.add_point(Vector2(1, to), to - from, 0, Curve.TANGENT_LINEAR, Curve.TANGENT_LINEAR)
-	return c
 
 
 func also(holder: Node3D, share: float) -> void:
@@ -75,8 +43,6 @@ func also(holder: Node3D, share: float) -> void:
 ## True when it is over: the part of the body it came out of has gone.
 func check() -> bool:
 	if body and not body.still_there(_hole.origin, bone, _force):
-		emitting = false
-		visible = false
 		queue_free()
 		return true
 	return false
@@ -87,11 +53,9 @@ func _follow(delta: float) -> void:
 	if is_instance_valid(_also):
 		at = at.interpolate_with(_also.get_global_transform_interpolated() * _hole, _share)
 	if delta > 0.0:
-		var moved := (at.origin - global_position) / delta
-		_speed = lerpf(_speed, Vector2(moved.x, moved.z).length(), 1.0 - exp(-8.0 * delta))
+		_moves = _moves.lerp(((at.origin - global_position) / delta).limit_length(8.0), 1.0 - exp(-12.0 * delta))
 	_out = -at.basis.z.normalized()
 	global_transform = Transform3D(Basis.IDENTITY, at.origin)
-	direction = _out
 
 
 func _process(delta: float) -> void:
@@ -99,43 +63,63 @@ func _process(delta: float) -> void:
 	_follow(delta)
 	var left := 1.0 - _age / _lasts
 	if left <= 0.0:
-		emitting = false
-		if _age > _lasts + 1.0:
-			queue_free()
+		queue_free()
 		return
-	# the heart: it races, gets weaker, and stops when they die; then it only runs out
-	var npc := body.get_parent() as Npc if is_instance_valid(body) else null
-	_alive = move_toward(_alive, 0.0 if npc == null or npc.state == Npc.State.DEAD else 1.0, delta * 0.3)
-	_time += delta * lerpf(0.8, 2.1, left)
-	var beat := pow(maxf(0.0, sin(_time * TAU)), 3.0) * _alive
-	var run := clampf(_speed / 1.5, 0.0, 1.0)           # on the run: small drops close to the body
-	scale_amount_min = lerpf(0.75, 0.2, run)
-	scale_amount_max = lerpf(1.15, 0.45, run)
-	var push := left * sqrt(_force) * (1.0 - 0.8 * run)
-	initial_velocity_min = (lerpf(0.08, 0.22, heart) + 1.15 * beat * heart) * push
-	initial_velocity_max = (lerpf(0.14, 0.32, heart) + 1.45 * beat * heart) * push
+	if _age < soaks or not Settings.blood:
+		return
 	_next -= delta
-	if _next < 0.0:
-		_next = 0.12
-		_feed(left)
+	if _next > 0.0:
+		return
+	var span := EVERY - _next
+	_next = EVERY
+	span = minf(span, 0.08)
+	var npc := body.get_parent() as Npc if is_instance_valid(body) else null
+	_alive = move_toward(_alive, 0.0 if npc == null or npc.state == Npc.State.DEAD else 1.0, span * 0.3)
+	_time += span * lerpf(0.8, 2.2, left)
+	var beat := pow(maxf(0.0, sin(_time * TAU)), 2.5) * _alive * heart
+	var ml := _force * left * (1.2 + 2.6 * heart + 20.0 * beat)            # per second
+	var push := sqrt(_force) * (0.12 + 0.25 * heart + 2.3 * beat * sqrt(left))
+	var speed := _out * push + _moves * 0.9
+	var at := global_position + _out * 0.004
+	var thick := sqrt(ml * 1e-6 / (PI * maxf(push, 0.3))) * 1.25
+	if thick < 0.00085 or _age < soaks + 0.1:       # too little for a stream
+		_was.clear()
+		_saved += ml * span
+		if _saved > 0.06:
+			_drip(at, speed)
+		return
+	if _was and at.distance_to(_was[0]) < 0.5:
+		var first: Vector3 = _was[1]
+		var land := Drops.here.flight(at, speed)
+		Drops.here.fling(_was[0], first, thick, land[0] if land else 1.5, span, 1.0, speed - first, at - _was[0])
+		if land:
+			_arrive(land, ml * span)
+	_was = [at, speed]
 
 
-func _feed(left: float) -> void:
-	if _speed < 0.4 and randf() < 0.12 and left < 0.8:
-		Gore.here.sound("sounds/drip_%d.wav" % (randi() % 3), global_position, -6.0, randf_range(0.8, 1.2))
-	var out := _out
-	var from := global_position + Vector3(out.x, 0, out.z) * randf_range(0.02, 0.3) * left
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, Ragdoll.WORLD))
-	if hit.is_empty():
-		return
-	if is_instance_valid(_puddle) and _puddle_at.distance_to(hit.position) < 0.28:
-		var most := 0.55 * sqrt(_force)
-		var grown := minf(most, _puddle.scale.x + 0.02 * left * _force)
-		_puddle.scale = Vector3(maxf(_puddle.scale.x, grown), 1, maxf(_puddle.scale.z, grown))
-		return
-	# somewhere new: somebody who runs leaves a small spot here and there
-	var running := _speed > 0.7
-	if running and _puddle_at != Vector3.INF and _puddle_at.distance_to(hit.position) < randf_range(0.8, 1.8):
-		return
-	_puddle_at = hit.position
-	_puddle = Gore.here.stain(hit.position, hit.normal, randf_range(0.04, 0.09) if running else randf_range(0.08, 0.16), "pool" if randf() < 0.5 else "")
+func _drip(at: Vector3, speed: Vector3) -> void:
+	var size := 0.0011 + 0.0011 * pow(minf(_saved, 1.0), 0.33)
+	var ml := _saved
+	_saved = 0.0
+	var go := speed * 0.5
+	var land := Drops.here.flight(at, go)
+	Drops.here.fling(at, go, size, land[0] if land else 1.5)
+	if land:
+		_arrive(land, ml)
+
+
+func _arrive(land: Array, ml: float) -> void:
+	var at: Vector3 = land[1] + Vector3(randfn(0, 0.003), 0, randfn(0, 0.003))
+	var fast: Vector3 = land[3]
+	var moved := _last_at.distance_to(at)
+	_last_at = at
+	Drops.here.later(land[0], func() -> void:
+		if moved > 0.035 or ml < 0.12:                 # somewhere new: a drop with its splash
+			Blood.here.drop(at, land[2], fast, clampf(0.0045 + 0.005 * sqrt(ml * 4.0), 0.004, 0.016), 0.35)
+		else:
+			Blood.here.pour(at, land[2], ml)
+		if fast.length() > 2.0 and randf() < 0.25:     # it jumps up again in tiny drops
+			var away := Vector3(randfn(0, 1), 0, randfn(0, 1)).normalized()
+			Blood.here.drop(at + away * randf_range(0.015, 0.09), land[2], away * 2.0 + Vector3.DOWN, randf_range(0.0012, 0.003), 0.2)
+		if land[0] > 0.2 and randf() < 0.05:
+			Gore.here.sound("sounds/drip_%d.wav" % (randi() % 3), at, -7.0, randf_range(0.8, 1.2)))

@@ -222,15 +222,17 @@ func fire(shot: Dictionary) -> void:
 			_flash.global_position = from
 			var quiet: bool = silenced and shot.weapon == Weapon.PISTOL
 			Gore.here.sound("weapon/%s.wav" % ("rifle" if shot.weapon == Weapon.RIFLE else "silenced" if quiet else "shot"), from, -8.0 if quiet else 10.0, randf_range(0.95, 1.05))
+			game.player.weapon._birds(from, shot.end)
 			if shot.normal != Vector3.ZERO:
 				game.player.weapon._impact(shot.end, shot.normal)
 				if shot.stain > 0.0:
-					Gore.here.stain(shot.end, shot.normal, clampf(shot.stain, 0.1, 0.6))
+					Blood.here.mist(shot.end, shot.normal, (shot.end - from).normalized(), clampf(shot.stain, 0.1, 0.6) * 0.5, 0.6)
 		Weapon.SHOTGUN:
 			_flash.global_position = from
 			Gore.here.sound("weapon/shotgun.wav", from, 12.0, randf_range(0.95, 1.05))
 			var loud := true
 			for hole: Array in shot.holes:
+				game.player.weapon._birds(from, hole[0])
 				game.player.weapon._impact(hole[0], hole[1], loud)
 				loud = false
 		Weapon.FLAMER:

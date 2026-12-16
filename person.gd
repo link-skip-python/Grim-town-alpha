@@ -214,11 +214,15 @@ static func _read_moves(path: String, hips: Vector3) -> AnimationLibrary:
 		for bone: String in head.bones:
 			anim.track_set_path(anim.add_track(Animation.TYPE_ROTATION_3D), path + ":" + bone)
 		var at := int(move.at) * 2
-		for time: float in move["keys"]:
-			anim.position_track_insert_key(place, time, hips + Vector3(data.decode_s16(at), data.decode_s16(at + 2), data.decode_s16(at + 4)) / 8000.0)
+		var back := name == "crawl"          # that recording goes backwards: turn it round and play it from the end
+		for key: float in move["keys"]:
+			var time: float = anim.length - key if back else key
+			var off := Vector3(data.decode_s16(at), data.decode_s16(at + 2), data.decode_s16(at + 4)) / 8000.0
+			anim.position_track_insert_key(place, time, hips + (off * Vector3(-1, 1, -1) if back else off))
 			at += 6
 			for b in head.bones.size():
-				anim.rotation_track_insert_key(b + 1, time, Quaternion(data.decode_s16(at) / 32767.0, data.decode_s16(at + 2) / 32767.0, data.decode_s16(at + 4) / 32767.0, data.decode_s16(at + 6) / 32767.0).normalized())
+				var turn := Quaternion(data.decode_s16(at) / 32767.0, data.decode_s16(at + 2) / 32767.0, data.decode_s16(at + 4) / 32767.0, data.decode_s16(at + 6) / 32767.0).normalized()
+				anim.rotation_track_insert_key(b + 1, time, Quaternion(Vector3.UP, PI) * turn if back and head.bones[b] == "pelvis" else turn)
 				at += 8
 		out.add_animation(name, anim)
 	return out

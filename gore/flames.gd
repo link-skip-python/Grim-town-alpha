@@ -142,7 +142,7 @@ static func patch(at: Vector3, normal: Vector3, p_by: int) -> void:
 	if randf() < 0.35:
 		f._all.append(smoke(6, 1.1))
 		f.add_child(f._all[-1])
-	Gore.here.stain(at, normal, randf_range(0.9, 1.4), "scorch")
+	Gore.here.scorch(at, normal, randf_range(0.9, 1.4))
 	f._begin(1.2, 4.0)
 
 

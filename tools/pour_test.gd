@@ -1,6 +1,5 @@
 extends "res://tools/gore_test.gd"
-# Test: how blood runs out of a wound over time.
-#   godot --path . res://tools/pour_test.tscn -- <output folder>
+# Test: how blood runs out of wounds over time, and what a shot throws on a wall.
 
 func _ready() -> void:
 	out = OS.get_cmdline_user_args()[0]
@@ -16,31 +15,46 @@ func _ready() -> void:
 	add_child(cam)
 	cam.fov = 40
 	cam.make_current()
-	await wait(1.0)
 	for p: Npc in game.people:
 		p.set_physics_process(false)
-	var names := ["Male_Adult_01", "Female_Adult_01", "Male_Adult_06", "Female_Adult_05", "Business_Male_01"]
+		p.global_position = Vector3(30, 0.12, 30)
+	await wait(1.5)
 	var p := who("Male_Adult_01", Vector3(0, 0.12, 14.5), 0.0)
 	freeze(p)
-	await wait(0.2)
-	await wait(1.5)
-	print("fps before ", Engine.get_frames_per_second())
-	var c := p.middle_of() + Vector3(0.05, 0.0, 0)
+	var q := who("Female_Adult_01", Vector3(2.0, 0.12, 14.5), 0.0)
+	freeze(q)
+	var r := who("Male_Adult_06", Vector3(5.0, 0.12, 31.9), PI)
+	freeze(r)
+	await wait(0.4)
 	var f := p.body.pose()[0].basis.z
-	p.body.pierce(p.body.trace(c + f * 2.0, -f, 4.0)[0], 0.0125, 0.0215)
+	var neck := p.body.pose()[p.body.skeleton.find_bone("neck")].origin + Vector3(0.0, 0.03, 0)
+	var c := q.middle_of()
+	slowest = 0
+	p._wound(p.body.trace(neck + f * 2.0, -f, 4.0)[0], -f)
+	q._wound(q.body.trace(c + f * 2.0, -f, 4.0)[0], -f)
+	var rf := r.body.pose()[0].basis.z
+	var rc := r.middle_of() + Vector3(0, 0.25, 0)
+	print("toward the wall ", -rf)
+	r._wound(r.body.trace(rc + rf * 2.0, -rf, 4.0)[0], -rf)
 	var t := 0.0
-	for at: float in [0.2, 0.9, 2.5, 6.0]:
+	for at: float in [0.06, 0.25, 0.9, 3.0, 8.0]:
 		await wait(at - t)
 		t = at
-		cam.look_at_from_position(c + f * 2.1 + Vector3(0.9, 0.1, 0), c + Vector3(0, -0.35, 0))
-		await snap("t%.1f" % at)
-	cam.look_at_from_position(c + f * 0.8, c + Vector3(0, -0.12, 0))
-	await snap("close")
+		cam.look_at_from_position(Vector3(1.0, 1.3, 14.5) + f * 3.2 + Vector3(0.6, 0, 0), Vector3(1.0, 0.95, 14.5))
+		await snap("t%.2f" % at)
+		if at in [0.25, 3.0]:
+			cam.look_at_from_position(neck + f * 0.7 + Vector3(0.45, 0.05, 0), neck + Vector3(0, -0.1, 0))
+			await snap("neck%.2f" % at)
+	cam.look_at_from_position(Vector3(1.0, 1.5, 14.5) + f * 1.9, Vector3(1.0, 0.1, 14.5) + f * 0.2)
+	await snap("ground")
+	cam.look_at_from_position(r.global_position + rf * 2.0 + Vector3(1.2, 1.5, 0), r.global_position + Vector3(0.2, 1.3, 0) - rf)
+	await snap("wall")
+	print("slowest frame ", slowest, " fps ", Engine.get_frames_per_second())
 	p.set_physics_process(true)
-	p.die(c, -f * 40.0)
-	await wait(5.0)
+	p.die(neck, -f * 40.0)
+	await wait(12.0)
 	var m := p.middle_of()
-	cam.look_at_from_position(m + Vector3(1.0, 1.7, 1.2), m)
+	cam.look_at_from_position(m + Vector3(1.2, 1.9, 1.4), m)
 	await snap("dead")
 	print("fps ", Engine.get_frames_per_second())
 	get_tree().quit()

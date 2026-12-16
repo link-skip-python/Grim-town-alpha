@@ -23,10 +23,16 @@ class Bird:
 	var scare := -1.0
 	var flock := false
 	var lane := Vector3.ZERO
+	var dead := false
+	var speed := Vector3.ZERO
+	var turn := Basis.IDENTITY
+	var spin := Vector3.ZERO
+	var lies := 0.0               # how long it has been on the ground, 0: still falling
 
 var game: Node3D
 var birds: Array[Bird] = []
 var _wings: AudioStreamPlayer3D
+static var _feather: ArrayMesh
 var _groups: Array[Vector3] = [Vector3(7.0, 0, 1.0), Vector3(-5.5, 0, -14.0)]
 
 
@@ -69,7 +75,7 @@ func _spot(around: Vector3) -> Vector3:
 ## A shot, an explosion or somebody running.
 func scare(from: Vector3, loudness: float) -> void:
 	for b in birds:
-		if not b.flock and not b.flying and b.scare < 0.0 and b.at.distance_to(from) < loudness:
+		if not b.dead and not b.flock and not b.flying and b.scare < 0.0 and b.at.distance_to(from) < loudness:
 			b.scare = 0.06 + b.at.distance_to(from) / 343.0 + randf() * 0.25
 
 
@@ -81,6 +87,11 @@ func _process(delta: float) -> void:
 	var took_off := Vector3.INF
 	for i in birds.size():
 		var b := birds[i]
+		if b.dead:
+			_fall(b, delta)
+			multimesh.set_instance_transform(i, Transform3D(b.turn, b.at - b.turn * Vector3(0, 0.1, 0)))
+			multimesh.set_instance_custom_data(i, Color(b.open, 0.0, 0.0))
+			continue
 		if b.flock:
 			_circle(b, now, delta)
 		elif b.flying:
@@ -181,6 +192,134 @@ func _fly(b: Bird, delta: float) -> void:
 		b.pitch = 0.0
 		b.wait = randf_range(1.0, 3.0)
 		b.at.y = Town.height_at(b.at)
+
+
+# -- shot ------------------------------------------------------------------------------------------
+
+## Whatever bird is in the way of a shot falls down dead. Each PC has its own birds.
+func shot_along(from: Vector3, to: Vector3, wide := 0.0, burnt := false) -> int:
+	var count := 0
+	for b in birds:
+		if b.dead:
+			continue
+		var middle := b.at + Vector3(0, 0.1, 0)
+		var near := Geometry3D.get_closest_point_to_segment(middle, from, to)
+		if near.distance_to(middle) < wide + (0.15 if b.flying or b.flock else 0.085):
+			_kill(b, (to - from).normalized() * 2.2, burnt)
+			count += 1
+	return count
+
+
+func blast(at: Vector3) -> void:
+	for b in birds:
+		var away := b.at - at
+		if not b.dead and away.length() < 4.5:
+			_kill(b, away.normalized() * (9.0 - away.length()) + Vector3.UP * 3.0, true)
+
+
+func _kill(b: Bird, push: Vector3, burnt: bool) -> void:
+	b.dead = true
+	b.lies = 0.0
+	b.turn = Basis(Vector3.UP, b.yaw) * Basis(Vector3.RIGHT, b.pitch)
+	b.speed = push + (Vector3(sin(b.yaw), 0, cos(b.yaw)) * 5.0 if b.flying or b.flock else Vector3.UP * 0.9)
+	b.spin = Vector3(randfn(0, 7), randfn(0, 4), randfn(0, 7))
+	b.at.y += 0.1
+	_feathers(b.at, push)
+	if Settings.blood and not burnt:
+		for i in 7:
+			Drops.here.toss(b.at, push * randf_range(0.2, 0.9) + Vector3(randfn(0, 0.5), randfn(0.4, 0.5), randfn(0, 0.5)), randf_range(0.0008, 0.0016))
+
+
+func _fall(b: Bird, delta: float) -> void:
+	if b.lies > 0.0:
+		b.lies += delta
+		b.open = move_toward(b.open, 0.35, delta * 2.0)
+		var camera := get_viewport().get_camera_3d()
+		if b.lies > 60.0 and (b.lies > 180.0 or camera.global_position.distance_to(b.at) > 15.0 and not camera.is_position_in_frustum(b.at)):
+			_again(b)
+		return
+	b.speed.y -= 9.8 * delta
+	b.speed *= 1.0 - 0.9 * delta                  # feathers catch the air
+	b.open = move_toward(b.open, 0.6, delta * 2.0)
+	b.turn = (Basis.from_euler(b.spin * delta) * b.turn).orthonormalized()
+	var next := b.at + b.speed * delta
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(b.at, next + b.speed.normalized() * 0.05, Ragdoll.WORLD))
+	if hit and hit.normal.y < 0.5:
+		b.speed = b.speed.slide(hit.normal) * 0.4
+		return
+	if not hit and next.y > -5.0:
+		b.at = next
+		return
+	b.at = (hit.position if hit else next) + Vector3(0, 0.045, 0)
+	b.lies = 0.01
+	var flat := b.turn.z * Vector3(1, 0, 1)
+	b.turn = Basis(Vector3.UP, atan2(flat.x, flat.z)) * Basis(Vector3.BACK, [-1.0, 1.0].pick_random() * randf_range(1.5, 2.9))
+	if hit and Settings.blood:
+		Blood.here.drop(hit.position, hit.normal, b.speed, 0.012, 0.3)
+		for i in 3:
+			Blood.here.drop(hit.position + Vector3(randfn(0, 0.05), 0, randfn(0, 0.05)), hit.normal, b.speed, randf_range(0.002, 0.005), 0.2)
+	Gore.here.sound("sounds/fall_grass.wav", b.at, -14.0, randf_range(1.6, 1.9))
+
+
+## Another one comes flying in.
+func _again(b: Bird) -> void:
+	b.dead = false
+	b.open = 1.0
+	if b.flock:
+		return
+	var from := randf() * TAU
+	b.at = Vector3(sin(from) * 40.0, 16.0, cos(from) * 40.0)
+	b.yaw = from + PI
+	_take_off(b)
+	b.from = b.at
+	b.high = 1.0
+	b.long = b.from.distance_to(b.to) / 8.0
+
+
+func _feathers(at: Vector3, push: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = 12
+	p.lifetime = 3.2
+	p.explosiveness = 0.97
+	p.direction = push
+	p.spread = 70.0
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 2.6
+	p.damping_min = 1.5
+	p.damping_max = 2.5
+	p.gravity = Vector3(0.1, -0.75, 0)
+	p.particle_flag_rotate_y = true
+	p.angle_max = 360.0
+	p.angular_velocity_min = -200.0
+	p.angular_velocity_max = 200.0
+	p.scale_amount_min = 0.5
+	p.color_initial_ramp = Gradient.new()
+	p.color_initial_ramp.colors = PackedColorArray([Color(0.02, 0.022, 0.03), Color(0.13, 0.14, 0.16)])
+	if _feather == null:
+		_feather = _make_feather()
+	p.mesh = _feather
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	get_tree().create_timer(3.6).timeout.connect(p.queue_free)
+
+
+static func _make_feather() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wide := [0.001, 0.007, 0.008, 0.006, 0.0]
+	for i in 4:
+		for corner: Vector2 in [Vector2(i, -1), Vector2(i, 1), Vector2(i + 1, -1), Vector2(i + 1, -1), Vector2(i, 1), Vector2(i + 1, 1)]:
+			tool.set_normal(Vector3.UP)
+			tool.add_vertex(Vector3(corner.y * wide[int(corner.x)], 0.010 * sin(corner.x * 0.8), corner.x * 0.013 - 0.026))
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.8
+	tool.set_material(m)
+	return tool.commit()
 
 
 ## Looks along +Z, stands on y = 0, 32 cm long.

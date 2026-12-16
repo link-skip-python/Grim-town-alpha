@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c4p5wvwc0gx0f"
+path="res://.godot/imported/blood_flow.glsl-6663696c2cddc3f1be283d708556124f.res"
+
+[deps]
+
+source_file="res://gore/blood_flow.glsl"
+dest_files=["res://.godot/imported/blood_flow.glsl-6663696c2cddc3f1be283d708556124f.res"]
+
+[params]
+

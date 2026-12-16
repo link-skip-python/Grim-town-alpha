@@ -48,8 +48,15 @@ func _process_modification_with_delta(delta: float) -> void:
 	h.basis = Basis(flat.cross(Vector3.UP), 0.5 * ease_) * h.basis
 	s.set_bone_global_pose(head, h)
 	var across := flat.cross(Vector3.UP)
-	_reach(s, "_L", Vector3(left.x, maxf(left.y, 0.035), left.z) + flat * 0.12, -across * 0.9 + Vector3.UP * 0.6, ease_)
-	_reach(s, "_R", Vector3(right.x, maxf(right.y, 0.035), right.z) + flat * 0.12, across * 0.9 + Vector3.UP * 0.6, ease_)
+	_reach(s, "_L", Vector3(left.x, maxf(left.y, 0.035), left.z) + flat * 0.30, -across * 0.9 + Vector3.UP * 0.6, ease_)
+	_reach(s, "_R", Vector3(right.x, maxf(right.y, 0.035), right.z) + flat * 0.30, across * 0.9 + Vector3.UP * 0.6, ease_)
+	for side: String in ["_L", "_R"]:             # palms on the ground, fingers ahead
+		var hand := s.find_bone("hand" + side)
+		var pose := s.get_bone_global_pose(hand)
+		var x := Vector3.UP if side == "_L" else Vector3.DOWN
+		var y := -(flat + Vector3.DOWN * 0.1).normalized()
+		x = (x - y * x.dot(y)).normalized()
+		s.set_bone_global_pose(hand, Transform3D(Basis(pose.basis.get_rotation_quaternion().slerp(Basis(x, y, x.cross(y)).get_rotation_quaternion(), ease_)), pose.origin))
 	body.keep_pose()
 
 
