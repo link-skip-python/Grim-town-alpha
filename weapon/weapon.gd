@@ -49,6 +49,7 @@ var _flash: MeshInstance3D
 var _light: OmniLight3D
 var _sounds := {}
 var _wires := wire_node()
+var _holes: Array[Node3D] = []
 var _wire_time := 0.0
 var _wire_target: Npc
 var _wire_end := Vector3.ZERO
@@ -385,7 +386,8 @@ func _impact(at: Vector3, normal: Vector3) -> void:
 	var spot := Node3D.new()
 	player.game.add_child(spot)
 	var up := Vector3.RIGHT if absf(normal.y) > 0.9 else Vector3.UP
-	spot.look_at_from_position(at + normal * 0.006, at - normal, up)
+	spot.look_at_from_position(at + normal * 0.004, at - normal, up)
+	spot.rotate_object_local(Vector3.BACK, randf() * TAU)
 	var dust := CPUParticles3D.new()
 	dust.one_shot = true
 	dust.emitting = true
@@ -411,20 +413,27 @@ func _impact(at: Vector3, normal: Vector3) -> void:
 	spot.add_child(dust)
 	var mark := MeshInstance3D.new()
 	var disc := QuadMesh.new()
-	disc.size = Vector2(0.05, 0.05)
+	disc.size = Vector2(0.14, 0.14)
 	mark.mesh = disc
-	var dark := StandardMaterial3D.new()
-	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dark.albedo_color = Color(0.05, 0.045, 0.04)
-	dark.albedo_texture = _flash.material_override.albedo_texture
-	mark.material_override = dark
+	var hole := ShaderMaterial.new()
+	hole.shader = preload("res://look/hole.gdshader")
+	hole.set_shader_parameter("seed", randf() * 50.0)
+	var ground := Town.ground_at(at) if normal.y > 0.9 else "wall"
+	hole.set_shader_parameter("stone", {"road": Vector3(0.07, 0.07, 0.07), "grass": Vector3(0.05, 0.035, 0.02), "stone": Vector3(0.15, 0.13, 0.11), "wall": Vector3(0.24, 0.20, 0.17)}[ground])
+	mark.material_override = hole
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.visibility_range_end = 45.0
 	spot.add_child(mark)
 	var out := AudioStreamPlayer3D.new()
 	out.stream = load("res://weapon/hit_wall.wav")
 	out.volume_db = 4.0
 	spot.add_child(out)
 	out.play()
-	get_tree().create_timer(20.0).timeout.connect(spot.queue_free)
+	_holes.append(spot)
+	if _holes.size() > 80:
+		var oldest: Node3D = _holes.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
 
 
 func _process(delta: float) -> void:

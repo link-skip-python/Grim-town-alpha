@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cox2frykxbrcd"
-path="res://.godot/imported/rpg_1.png-ee6eadef4ad915a8f2523bc583db57ba.ctex"
+path.bptc="res://.godot/imported/rpg_1.png-ee6eadef4ad915a8f2523bc583db57ba.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5474fe8d0ad75d47d9eb94420e80de00"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/rpg_1.png"
-dest_files=["res://.godot/imported/rpg_1.png-ee6eadef4ad915a8f2523bc583db57ba.ctex"]
+dest_files=["res://.godot/imported/rpg_1.png-ee6eadef4ad915a8f2523bc583db57ba.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

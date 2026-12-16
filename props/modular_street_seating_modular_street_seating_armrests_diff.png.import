@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://iuntobo68gba"
-path="res://.godot/imported/modular_street_seating_modular_street_seating_armrests_diff.png-46dfb68c7d94917873de2ac8f0c17836.ctex"
+path.bptc="res://.godot/imported/modular_street_seating_modular_street_seating_armrests_diff.png-46dfb68c7d94917873de2ac8f0c17836.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a0590913147b7f5b847c6520d6a318fc"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/modular_street_seating_modular_street_seating_armrests_diff.png"
-dest_files=["res://.godot/imported/modular_street_seating_modular_street_seating_armrests_diff.png-46dfb68c7d94917873de2ac8f0c17836.ctex"]
+dest_files=["res://.godot/imported/modular_street_seating_modular_street_seating_armrests_diff.png-46dfb68c7d94917873de2ac8f0c17836.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

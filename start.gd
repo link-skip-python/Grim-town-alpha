@@ -201,25 +201,30 @@ func _settings(back: Callable) -> void:
 		refresh.call())
 	refresh.call()
 	_space(box, 8)
-	for item: Array in [["volume", "Volume", 0.0, 1.0], ["screams", "Screams", 0.0, 1.0], ["mouse", "Mouse speed", 0.2, 3.0]]:
-		var slider := HSlider.new()
-		slider.min_value = item[2]
-		slider.max_value = item[3]
-		slider.step = 0.05
-		slider.value = Settings.get(item[0])
-		slider.custom_minimum_size = Vector2(280, 30)
-		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_row(box, item[1], slider)
-		slider.value_changed.connect(func(value: float) -> void:
-			Settings.set(item[0], value)
-			Settings.apply())
-	var full := CheckButton.new()
-	full.button_pressed = Settings.fullscreen
-	full.toggled.connect(func(on: bool) -> void:
-		Settings.fullscreen = on
-		Settings.apply())
-	_row(box, "Fullscreen", full)
+	_slider(box, "volume", "Volume", 0.0, 1.0)
+	_slider(box, "screams", "Screams", 0.0, 1.0)
+	_slider(box, "mouse", "Mouse speed", 0.2, 3.0)
 	_label(box, "Changes to gore apply to what happens from now on.", 16, Color(0.7, 0.67, 0.65))
+	_space(box, 8)
+	_button(box, "Graphics", _graphics.bind(_settings.bind(back)))
+	_button(box, "Back", func() -> void:
+		Settings.save()
+		back.call())
+
+
+func _graphics(back: Callable) -> void:
+	var box := _new_page(Color(0, 0, 0, 0.45), 700, true)
+	_label(box, "Graphics", 52, Color.WHITE)
+	_space(box, 8)
+	_choice(box, "upscaling", "Upscaling", ["Off (MSAA)", "FSR 2 sharp", "FSR 2 balanced", "FSR 2 fast"])
+	_choice(box, "bounce", "Bounce light", ["What is on the screen", "Everywhere (SDFGI, slow)"])
+	_slider(box, "detail", "Detail far away", 0.4, 2.5)
+	_switch(box, "beams", "Sunbeams")
+	_switch(box, "lens", "Glare and dirt on the lens")
+	_switch(box, "depth_blur", "Blur behind the target when aiming")
+	_switch(box, "fullscreen", "Fullscreen")
+	_switch(box, "show_fps", "Show frames per second")
+	_label(box, "The game never lowers these by itself.", 16, Color(0.7, 0.67, 0.65))
 	_space(box, 8)
 	_button(box, "Back", func() -> void:
 		Settings.save()
@@ -278,6 +283,41 @@ func _row(parent: Control, text: String, control: Control) -> void:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(control)
+
+
+func _switch(parent: Control, key: String, text: String) -> void:
+	var check := CheckButton.new()
+	check.button_pressed = Settings.get(key)
+	check.toggled.connect(func(on: bool) -> void:
+		Settings.set(key, on)
+		Settings.apply())
+	_row(parent, text, check)
+
+
+func _slider(parent: Control, key: String, text: String, low: float, high: float) -> void:
+	var slider := HSlider.new()
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = 0.05
+	slider.value = Settings.get(key)
+	slider.custom_minimum_size = Vector2(280, 30)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_row(parent, text, slider)
+	slider.value_changed.connect(func(value: float) -> void:
+		Settings.set(key, value)
+		Settings.apply())
+
+
+func _choice(parent: Control, key: String, text: String, names: Array) -> void:
+	var list := OptionButton.new()
+	for item: String in names:
+		list.add_item(item)
+	list.select(Settings.get(key))
+	_style(list, 20)
+	_row(parent, text, list)
+	list.item_selected.connect(func(i: int) -> void:
+		Settings.set(key, i)
+		Settings.apply())
 
 
 func _button(parent: Control, text: String, action: Callable, width := 0.0) -> Button:

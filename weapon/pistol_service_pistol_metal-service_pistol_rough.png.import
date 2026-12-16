@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d3c2kjd23pgne"
-path="res://.godot/imported/pistol_service_pistol_metal-service_pistol_rough.png-80a531cfa6f7c5cb786b640692a9a4a0.ctex"
+path.bptc="res://.godot/imported/pistol_service_pistol_metal-service_pistol_rough.png-80a531cfa6f7c5cb786b640692a9a4a0.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "41fd436d62a610a50794faa0c7af4a2d"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/pistol_service_pistol_metal-service_pistol_rough.png"
-dest_files=["res://.godot/imported/pistol_service_pistol_metal-service_pistol_rough.png-80a531cfa6f7c5cb786b640692a9a4a0.ctex"]
+dest_files=["res://.godot/imported/pistol_service_pistol_metal-service_pistol_rough.png-80a531cfa6f7c5cb786b640692a9a4a0.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

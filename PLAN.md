@@ -19,7 +19,7 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Clothes tear into hanging pieces. Sounds of dripping blood and bodies hitting different grounds.
 - You bump into bodies instead of walking through them.
 
-## 3. Graphics and speed
+## 3. Graphics and speed (done; lamp shadows and occlusion between streets come with stage 7)
 - FSR 2. Occlusion culling, and LODs for people, rooms, gore, props and lamp shadows, with a distance slider. People out of view keep living, cheaply.
 - Bounce light: SDFGI or screen only, in the settings. AO stays as it is. More reflection probes.
 - Light beams, depth of field when aiming, lens dirt and flare. Natural colours. The field of view stays.

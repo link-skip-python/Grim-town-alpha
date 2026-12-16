@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dug33oiy4dbf2"
-path="res://.godot/imported/asphalt_02_0.png-716d7179627854396fa895ed4f52e0f4.ctex"
+path.bptc="res://.godot/imported/asphalt_02_0.png-716d7179627854396fa895ed4f52e0f4.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "761e36c79635a257cf38dce7435ae406"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://textures/asphalt_02_0.png"
-dest_files=["res://.godot/imported/asphalt_02_0.png-716d7179627854396fa895ed4f52e0f4.ctex"]
+dest_files=["res://.godot/imported/asphalt_02_0.png-716d7179627854396fa895ed4f52e0f4.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyb2mkgvu27f1"
-path="res://.godot/imported/Gardener_Male_01_m106_head.jpg-61492dbbdd158523e26171f11ec2863f.ctex"
+path.bptc="res://.godot/imported/Gardener_Male_01_m106_head.jpg-61492dbbdd158523e26171f11ec2863f.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ae88dc09b83b70157d14711d7931feea"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://people/Gardener_Male_01_m106_head.jpg"
-dest_files=["res://.godot/imported/Gardener_Male_01_m106_head.jpg-61492dbbdd158523e26171f11ec2863f.ctex"]
+dest_files=["res://.godot/imported/Gardener_Male_01_m106_head.jpg-61492dbbdd158523e26171f11ec2863f.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

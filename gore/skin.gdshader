@@ -1,10 +1,11 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, sss_mode_skin;
 // A person's skin and clothes once they have been hurt. Everything is worked out on the body at rest
 // (CUSTOM0.xyz, written by tools/export_people.py), so that wounds stay put however the body moves.
 
 uniform sampler2D albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tint = vec3(1.0);             // with the vertex colours: skin that matches a borrowed head
+uniform float skin = 0.0;                  // how much light goes through: the head, not the clothes
 uniform bool cutout = false;               // hair
 uniform int wound_count = 0;
 uniform vec4 wound_a[16];                  // where a shot went in, and the size of the hole
@@ -159,5 +160,8 @@ void fragment() {
 	}
 	ALBEDO = color;
 	ROUGHNESS = rough;
+	SSS_STRENGTH = skin * (1.0 - wet * 0.7);
+	SSS_TRANSMITTANCE_COLOR = vec4(0.65, 0.12, 0.05, 1.0) * step(0.01, skin);
+	SSS_TRANSMITTANCE_DEPTH = 0.04;
 	SPECULAR = shine;
 }

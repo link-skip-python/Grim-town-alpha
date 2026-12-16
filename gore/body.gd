@@ -435,6 +435,7 @@ func _skin(surface: Dictionary) -> ShaderMaterial:
 			_hair_shader.code = m.shader.code.replace("cull_disabled", "cull_back")
 		m.shader = _hair_shader
 	m.set_shader_parameter("cutout", surface.hair)
+	m.set_shader_parameter("skin", 0.28 if surface.material.resource_name.ends_with("_head") else 0.0)
 	m.set_shader_parameter("albedo", surface.material.albedo_texture)
 	var tint: Color = surface.material.albedo_color
 	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))

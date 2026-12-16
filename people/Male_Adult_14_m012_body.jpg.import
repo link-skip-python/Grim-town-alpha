@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4obh34k0cf5j"
-path="res://.godot/imported/Male_Adult_14_m012_body.jpg-f06902c410b3591caced81125375906d.ctex"
+path.bptc="res://.godot/imported/Male_Adult_14_m012_body.jpg-f06902c410b3591caced81125375906d.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6446f2f7d3e6bffde9dabe34c775e051"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://people/Male_Adult_14_m012_body.jpg"
-dest_files=["res://.godot/imported/Male_Adult_14_m012_body.jpg-f06902c410b3591caced81125375906d.ctex"]
+dest_files=["res://.godot/imported/Male_Adult_14_m012_body.jpg-f06902c410b3591caced81125375906d.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

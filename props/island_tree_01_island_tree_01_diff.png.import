@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2v0phy4q1tu6"
-path="res://.godot/imported/island_tree_01_island_tree_01_diff.png-bdf3fd7769c6aa56dd7b458300ad778d.ctex"
+path.bptc="res://.godot/imported/island_tree_01_island_tree_01_diff.png-bdf3fd7769c6aa56dd7b458300ad778d.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f9dec02125f9995d0fc5923a3fb0146d"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/island_tree_01_island_tree_01_diff.png"
-dest_files=["res://.godot/imported/island_tree_01_island_tree_01_diff.png-bdf3fd7769c6aa56dd7b458300ad778d.ctex"]
+dest_files=["res://.godot/imported/island_tree_01_island_tree_01_diff.png-bdf3fd7769c6aa56dd7b458300ad778d.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

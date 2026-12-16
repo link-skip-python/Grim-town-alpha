@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dwuvh6myjlmdc"
-path="res://.godot/imported/grass_2.webp-e3b8c9eb639eecd0cea6409ac5f7f7cf.ctex"
+path.bptc="res://.godot/imported/grass_2.webp-e3b8c9eb639eecd0cea6409ac5f7f7cf.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ca1dac1751428e73b67764bc9c8bf18d"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://textures/grass_2.webp"
-dest_files=["res://.godot/imported/grass_2.webp-e3b8c9eb639eecd0cea6409ac5f7f7cf.ctex"]
+dest_files=["res://.godot/imported/grass_2.webp-e3b8c9eb639eecd0cea6409ac5f7f7cf.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -30,3 +30,15 @@ common/physics_interpolation=true
 anti_aliasing/quality/msaa_3d=2
 textures/default_filters/anisotropic_filtering_level=3
 lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+environment/subsurface_scattering/subsurface_scattering_quality=1
+environment/ssao/half_size=true
+occlusion_culling/use_occlusion_culling=true
+environment/ssil/half_size=true
+
+[shader_globals]
+
+grass_far={
+"type": "float",
+"value": 18.0
+}

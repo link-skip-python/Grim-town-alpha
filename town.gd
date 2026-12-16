@@ -20,6 +20,8 @@ var _region: NavigationRegion3D
 var _rng := RandomNumberGenerator.new()
 var _kit: Array[Dictionary] = []
 var _tinted := {}
+var _leaves := {}            # the models' leaf materials -> ours, that move in the wind
+var _tuft: ArrayMesh
 var _batches := {}           # [mesh, tint] -> transforms: the fronts are drawn as multimeshes
 
 
@@ -78,6 +80,95 @@ func _material(file: String, texture_size: float, tint := Color.WHITE) -> Standa
 	return mat
 
 
+## Ground with depth, see look/ground.gdshader.
+func _floor(file: String, texture_size: float, tint: Vector3, depth: float, puddles: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://look/ground.gdshader")
+	mat.set_shader_parameter("colour", load("res://textures/%s_0.png" % file))
+	mat.set_shader_parameter("map", load("res://textures/%s_map.png" % file))
+	mat.set_shader_parameter("bumps", load("res://textures/%s_2.webp" % file))
+	mat.set_shader_parameter("size", texture_size)
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("depth", depth)
+	mat.set_shader_parameter("puddles", puddles)
+	return mat
+
+
+## A patch of grass, only there while you are near.
+func _blades(at: Vector3, wide: float, round_ := 0.0) -> void:
+	if not _tuft:
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 6:
+			var a := _rng.randf() * TAU
+			var across := Vector3(cos(a), 0, sin(a)) * _rng.randf_range(0.0016, 0.0028)
+			var lean := Vector3(-sin(a), 0, cos(a)) * _rng.randf_range(-0.03, 0.03) + across * _rng.randf_range(-4, 4)
+			var foot := Vector3(_rng.randf_range(-0.04, 0.04), -0.005, _rng.randf_range(-0.04, 0.04))
+			var tall := _rng.randf_range(0.035, 0.07)
+			var mid := foot + lean * 0.35 + Vector3.UP * tall * 0.6
+			var tip := foot + lean + Vector3.UP * tall
+			var out := across.cross(Vector3.UP).normalized()
+			for corner: Array in [[foot - across, 0.0], [foot + across, 0.0], [mid + across * 0.8, 0.6], [foot - across, 0.0], [mid + across * 0.8, 0.6], [mid - across * 0.8, 0.6], [mid - across * 0.8, 0.6], [mid + across * 0.8, 0.6], [tip, 1.0]]:
+				tool.set_uv(Vector2(0.5, corner[1]))
+				tool.set_normal(out)
+				tool.add_vertex(corner[0])
+		_tuft = tool.commit()
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://look/grass.gdshader")
+		_tuft.surface_set_material(0, mat)
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = _tuft
+	many.instance_count = int(wide * wide * 230.0)
+	for i in many.instance_count:
+		var p := Vector3(_rng.randf_range(-0.5, 0.5) * wide, 0, _rng.randf_range(-0.5, 0.5) * wide)
+		if round_ > 0.0 and p.length() > round_:
+			p = p.normalized() * round_ * sqrt(_rng.randf())
+		many.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.7, 1.3)), p))
+	var m := MultiMeshInstance3D.new()
+	m.multimesh = many
+	m.position = at
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visibility_range_end = 20.0
+	m.add_to_group("near_only")
+	add_child(m)
+
+
+## Leaves that come down from a tree now and then.
+func _falling(at: Vector3, box: Vector3, count: int) -> void:
+	var p := GPUParticles3D.new()
+	var move := ParticleProcessMaterial.new()
+	move.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	move.emission_box_extents = box
+	move.gravity = Vector3(0.12, -0.16, 0.08)
+	move.initial_velocity_min = 0.0
+	move.initial_velocity_max = 0.3
+	move.damping_min = 0.02
+	move.damping_max = 0.05
+	move.turbulence_enabled = true
+	move.turbulence_noise_strength = 0.7
+	move.turbulence_noise_scale = 2.0
+	move.scale_min = 0.7
+	move.scale_max = 1.3
+	move.angle_min = 0.0
+	move.angle_max = 360.0
+	p.process_material = move
+	p.amount = count
+	p.lifetime = 8.0
+	p.preprocess = 8.0
+	p.local_coords = false
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.045, 0.075)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://look/falling.gdshader")
+	quad.material = mat
+	p.draw_pass_1 = quad
+	p.position = at
+	p.visibility_aabb = AABB(-box - Vector3(3, 7, 3), box * 2.0 + Vector3(6, 9, 6))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+
+
 func _plain(color: Color, roughness := 0.8) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
@@ -94,6 +185,16 @@ func _box(center: Vector3, size: Vector3, mat: Material, parent: Node3D = self) 
 	m.position = center
 	parent.add_child(m)
 	return m
+
+
+## What stands behind this is not drawn. A little smaller than the wall itself.
+func _hide_behind(center: Vector3, size: Vector3, parent: Node3D = self) -> void:
+	var node := OccluderInstance3D.new()
+	var box := BoxOccluder3D.new()
+	box.size = size
+	node.occluder = box
+	node.position = center
+	parent.add_child(node)
 
 
 ## The ground only matters to bullets: walking uses height_at().
@@ -151,12 +252,17 @@ func _brighten_leaves(p: Node3D) -> void:
 	for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
 		for s in m.mesh.get_surface_count():
 			var mat := m.mesh.surface_get_material(s) as StandardMaterial3D
-			if mat.resource_name.ends_with("leaves") and not mat.backlight_enabled:
-				mat.albedo_color = Color(2.3, 2.8, 1.9)
-				mat.roughness_texture = null
-				mat.roughness = 0.8
-				mat.backlight_enabled = true
-				mat.backlight = Color(0.16, 0.22, 0.05)
+			if mat.resource_name.ends_with("leaves"):
+				if not _leaves.has(mat):
+					var new := ShaderMaterial.new()
+					new.shader = preload("res://look/leaves.gdshader")
+					new.set_shader_parameter("colour", mat.albedo_texture)
+					new.set_shader_parameter("bumps", mat.normal_texture)
+					new.set_shader_parameter("scale", mat.uv1_scale)
+					new.set_shader_parameter("offset", mat.uv1_offset)
+					new.set_shader_parameter("tint", Vector3(3.4, 3.5, 2.6))
+					_leaves[mat] = new
+				m.set_surface_override_material(s, _leaves[mat])
 
 
 func _xform(node: Node3D, root: Node) -> Transform3D:
@@ -176,11 +282,11 @@ func _bounds(m: MeshInstance3D, root: Node) -> AABB:
 # -- ground ------------------------------------------------------------------------------------
 
 func _ground() -> void:
-	var asphalt := _material("asphalt_02", 3.0, Color(0.8, 0.8, 0.82))
-	var paving := _material("patterned_paving", 2.4, Color(2.3, 2.15, 2.0))
-	var pavers := _material("concrete_pavers", 2.2, Color(1.5, 1.45, 1.4))
-	var grass := _material("grass", 2.0, Color(1.1, 1.1, 1.0))
-	grass.metallic_specular = 0.1
+	var asphalt := _floor("asphalt_02", 3.0, Vector3(0.8, 0.8, 0.82), 0.006, 0.75)
+	var paving := _floor("patterned_paving", 2.4, Vector3(3.0, 2.75, 2.5), 0.016, 0.35)
+	var pavers := _floor("concrete_pavers", 2.2, Vector3(2.0, 1.9, 1.8), 0.020, 0.45)
+	var grass := _floor("grass", 2.0, Vector3(0.95, 0.62, 0.9), 0.0, 0.0)
+	grass.set_shader_parameter("specular", 0.1)
 	var curb := _plain(Color(0.6, 0.59, 0.56))
 	var paint := _plain(Color(0.85, 0.85, 0.82), 0.7)
 
@@ -221,16 +327,22 @@ func _ground() -> void:
 			_box(c + Vector3(0, 0.09, 0), Vector3(9.3, 0.18, 9.3), curb)
 			_box(c + Vector3(0, 0.1, 0), Vector3(9.0, 0.2, 9.0), grass)
 			lawns.append(Rect2(c.x - 4.5, c.z - 4.5, 9, 9))
+			for gx in 3:
+				for gz in 3:
+					_blades(c + Vector3(gx * 3.0 - 3.0, 0.2, gz * 3.0 - 3.0), 3.0)
 			_block(c, Vector2(9.3, 9.3))
 			_prop("tree_small_02", c + Vector3(x * 1.8, 0.18, z * 1.6), _rng.randf() * TAU, _rng.randf_range(1.45, 1.7))
 			_prop("tree_small_02", c + Vector3(-x * 2.2, 0.18, -z * 1.9), _rng.randf() * TAU, _rng.randf_range(1.15, 1.35))
+			_falling(c + Vector3(x * 0.2, 4.0, z * 0.2), Vector3(3.6, 1.0, 3.6), 6)
 			_solid(c + Vector3(x * 1.8, 1.2, z * 1.6), Vector3(0.5, 2.4, 0.5))
 			_solid(c + Vector3(-x * 2.2, 1.2, -z * 1.9), Vector3(0.4, 2.4, 0.4))
 	_ring(2.5, 0.55, curb)
 	_ring(2.2, 0.57, grass)
 	_solid(Vector3(0, 0.4, 0), Vector3(4.2, 0.8, 4.2))
 	_block(Vector3.ZERO, Vector2(4.6, 4.6))
+	_blades(Vector3(0, 0.63, 0), 4.2, 2.1)
 	_prop("island_tree_01", Vector3(0, 0.55, 0), 0.6, 1.45)
+	_falling(Vector3(0, 5.5, 0), Vector3(3.5, 1.5, 3.5), 10)
 
 
 func _ring(radius: float, height: float, mat: Material) -> void:
@@ -341,6 +453,7 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 			_box(Vector3(x + 1.5, CURB + 2.39, 1.02), Vector3(2.3, 0.2, 0.04), cloth, row)
 	var w := width * 3.0
 	_box(Vector3(x0 + w / 2, (top + 0.6) / 2, -2.4), Vector3(w - 0.02, top + 0.6, 4.0), dark, row)
+	_hide_behind(Vector3(x0 + w / 2, top / 2, -2.4), Vector3(w, top, 3.8), row)
 	var sign_x := x0 + door * 3 + 1.5
 	_box(Vector3(sign_x, CURB + 3.1, 0.1), Vector3(2.7, 0.5, 0.12), cloth, row)
 	var text := Label3D.new()

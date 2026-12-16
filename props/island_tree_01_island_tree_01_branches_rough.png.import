@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://f8hdbdwbg8em"
-path="res://.godot/imported/island_tree_01_island_tree_01_branches_rough.png-289678a8fcee0c5fbd101ced2d7f6108.ctex"
+path.bptc="res://.godot/imported/island_tree_01_island_tree_01_branches_rough.png-289678a8fcee0c5fbd101ced2d7f6108.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b7c08ee2600f45b9c6a26fe55cec45d3"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/island_tree_01_island_tree_01_branches_rough.png"
-dest_files=["res://.godot/imported/island_tree_01_island_tree_01_branches_rough.png-289678a8fcee0c5fbd101ced2d7f6108.ctex"]
+dest_files=["res://.godot/imported/island_tree_01_island_tree_01_branches_rough.png-289678a8fcee0c5fbd101ced2d7f6108.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

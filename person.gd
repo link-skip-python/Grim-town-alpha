@@ -31,6 +31,21 @@ static func wardrobe(name: String) -> Array[String]:
 
 ## The model of `name`, in the clothes of `clothes`.
 static func build(name: String, clothes := "") -> Node3D:
+	var model := _model(name, clothes)
+	for view: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for s in view.mesh.get_surface_count():
+			var mat := view.mesh.surface_get_material(s) as BaseMaterial3D
+			if mat and mat.resource_name.ends_with("_head") and not mat.subsurf_scatter_enabled:
+				mat.subsurf_scatter_enabled = true        # light goes into skin, and through ears
+				mat.subsurf_scatter_skin_mode = true
+				mat.subsurf_scatter_strength = 0.28
+				mat.subsurf_scatter_transmittance_enabled = true
+				mat.subsurf_scatter_transmittance_color = Color(0.65, 0.12, 0.05)
+				mat.subsurf_scatter_transmittance_depth = 0.04
+	return model
+
+
+static func _model(name: String, clothes: String) -> Node3D:
 	if clothes == "" or clothes == name:
 		return load("res://people/%s.glb" % name).instantiate()
 	var model: Node3D = load("res://people/%s.glb" % clothes).instantiate()

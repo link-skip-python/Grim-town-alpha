@@ -24,6 +24,8 @@ var _anim: AnimationPlayer
 var _yaw := 0.0
 var _pitch := 0.0
 var _recoil := 0.0
+var _eye := CameraAttributesPractical.new()
+var _focus := 12.0
 var _shake := 0.0
 
 
@@ -60,6 +62,7 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	camera.near = 0.03
 	camera.top_level = true
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	camera.attributes = _eye
 	add_child(camera)
 	camera.make_current()
 	weapon = Weapon.new()
@@ -162,6 +165,23 @@ func _process(delta: float) -> void:
 	var shaken := Vector3(sin(time * 47.0), sin(time * 39.0 + 1.0), sin(time * 33.0 + 2.0)) * _shake
 	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken)
 	camera.fov = lerpf(FOV, AIM_FOV, weapon.aim_amount())
+	_sharpen(delta)
+
+
+## Aiming: what is behind the target blurs.
+func _sharpen(delta: float) -> void:
+	var aim := weapon.aim_amount() if Settings.depth_blur else 0.0
+	_eye.dof_blur_far_enabled = aim > 0.05
+	if not _eye.dof_blur_far_enabled:
+		return
+	var from := camera.global_position
+	var ahead := -camera.global_basis.z
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * 60.0, Ragdoll.WORLD | Ragdoll.LAYER | 2 | 8))
+	var far: float = from.distance_to(hit.position) if hit else 60.0
+	_focus = lerpf(_focus, far, 1.0 - exp(-9.0 * delta))
+	_eye.dof_blur_far_distance = _focus * 1.25 + 1.0
+	_eye.dof_blur_far_transition = _focus * 1.5 + 3.0
+	_eye.dof_blur_amount = 0.06 * aim
 
 
 func _physics_process(delta: float) -> void:

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlns88dfy45tp"
-path="res://.godot/imported/utility_box_01_utility_box_01_metal-utility_box_01_rough.png-c1c59ddff4c83ab443cfd8584771fe53.ctex"
+path.bptc="res://.godot/imported/utility_box_01_utility_box_01_metal-utility_box_01_rough.png-c1c59ddff4c83ab443cfd8584771fe53.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "34272832db86a58f7b09eef0e6d49b8b"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/utility_box_01_utility_box_01_metal-utility_box_01_rough.png"
-dest_files=["res://.godot/imported/utility_box_01_utility_box_01_metal-utility_box_01_rough.png-c1c59ddff4c83ab443cfd8584771fe53.ctex"]
+dest_files=["res://.godot/imported/utility_box_01_utility_box_01_metal-utility_box_01_rough.png-c1c59ddff4c83ab443cfd8584771fe53.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

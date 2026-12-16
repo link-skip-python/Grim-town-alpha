@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfgrqy8l5km6p"
-path="res://.godot/imported/modular_urban_apartments_facade_modular_urban_apartments_facade_trim_02_diff.png-f9f62c4df4b280ba99257556c6805c8b.ctex"
+path.bptc="res://.godot/imported/modular_urban_apartments_facade_modular_urban_apartments_facade_trim_02_diff.png-f9f62c4df4b280ba99257556c6805c8b.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "55d8bbc4e857ec0a3f7895f0b5754d73"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/modular_urban_apartments_facade_modular_urban_apartments_facade_trim_02_diff.png"
-dest_files=["res://.godot/imported/modular_urban_apartments_facade_modular_urban_apartments_facade_trim_02_diff.png-f9f62c4df4b280ba99257556c6805c8b.ctex"]
+dest_files=["res://.godot/imported/modular_urban_apartments_facade_modular_urban_apartments_facade_trim_02_diff.png-f9f62c4df4b280ba99257556c6805c8b.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

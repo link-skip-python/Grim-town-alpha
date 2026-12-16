@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fsv1w76qj6f2"
-path="res://.godot/imported/patterned_paving_1.png-d7eea8d55614359b6a33cf9f3c473e9c.ctex"
+path.bptc="res://.godot/imported/patterned_paving_1.png-d7eea8d55614359b6a33cf9f3c473e9c.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "dc461a445f8672602b8b338228a57b8e"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://textures/patterned_paving_1.png"
-dest_files=["res://.godot/imported/patterned_paving_1.png-d7eea8d55614359b6a33cf9f3c473e9c.ctex"]
+dest_files=["res://.godot/imported/patterned_paving_1.png-d7eea8d55614359b6a33cf9f3c473e9c.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

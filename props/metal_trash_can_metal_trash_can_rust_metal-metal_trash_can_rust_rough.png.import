@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwvgw8yx1xdrg"
-path="res://.godot/imported/metal_trash_can_metal_trash_can_rust_metal-metal_trash_can_rust_rough.png-66bf30f58037643c69bcf44ea4ed70d9.ctex"
+path.bptc="res://.godot/imported/metal_trash_can_metal_trash_can_rust_metal-metal_trash_can_rust_rough.png-66bf30f58037643c69bcf44ea4ed70d9.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e18abe108be980b2eb960ae13e589519"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/metal_trash_can_metal_trash_can_rust_metal-metal_trash_can_rust_rough.png"
-dest_files=["res://.godot/imported/metal_trash_can_metal_trash_can_rust_metal-metal_trash_can_rust_rough.png-66bf30f58037643c69bcf44ea4ed70d9.ctex"]
+dest_files=["res://.godot/imported/metal_trash_can_metal_trash_can_rust_metal-metal_trash_can_rust_rough.png-66bf30f58037643c69bcf44ea4ed70d9.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

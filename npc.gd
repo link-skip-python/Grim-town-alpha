@@ -78,6 +78,8 @@ var _wave_cooldown := 0.0
 var _stuck_time := 0.0
 var _stuck_pos := Vector3.ZERO
 var _talking := false
+var _in_view: VisibleOnScreenNotifier3D
+var _saved := 0.0
 var _turn_timer := 0.0
 var _lines: Array
 
@@ -152,6 +154,28 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	_stroll()
 	_play(_gaits[_gait][0])
 	_anim.seek(randf() * _anim.current_animation_length)
+	if not self is Friend:
+		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		_in_view = VisibleOnScreenNotifier3D.new()
+		_in_view.aabb = AABB(Vector3(-1, -0.2, -1), Vector3(2, 2.4, 2))
+		add_child(_in_view)
+
+
+## Whoever is far away or out of view lives on, but moves their limbs less often.
+func _process(delta: float) -> void:
+	if body.doll:
+		return
+	_saved += delta
+	var camera := get_viewport().get_camera_3d()
+	var far := camera.global_position.distance_to(global_position) if camera else 0.0
+	var every := 0.0
+	if not _in_view.is_on_screen():
+		every = 0.06 if far < 12.0 else 0.25          # close by you may still see their shadow
+	elif far > 28.0 * Settings.detail:
+		every = 0.045
+	if _saved >= every:
+		_anim.advance(_saved)
+		_saved = 0.0
 
 
 func _physics_process(delta: float) -> void:

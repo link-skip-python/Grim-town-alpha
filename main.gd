@@ -4,10 +4,11 @@ extends Node3D
 signal paused                  # the player pressed Esc (start.gd shows the menu)
 
 const PLAYER_MODEL := "Male_Adult_05"
-const SUN := Vector3(-0.374, 0.745, 0.552)    # where the sun is in textures/sky.hdr (tools/sun.gd prints it)
 
 var town: Town
 var player: Player
+var look: Look
+var birds: Birds
 var people: Array[Npc] = []
 var friends := {}              # in a game with others: number -> Friend, my own body too
 var chat: Chat
@@ -19,6 +20,7 @@ var hud := CanvasLayer.new()
 var _counter: Label
 var _hint: Label
 var _ammo: Label
+var _fps: Label
 var _dot: ColorRect
 var _red: ColorRect
 var _state: Label
@@ -27,7 +29,8 @@ var _tick := 2.0
 
 
 func _ready() -> void:
-	_sky()
+	look = Look.new()
+	add_child(look)
 	town = Town.new()
 	add_child(town)
 	town.build()
@@ -64,6 +67,9 @@ func _ready() -> void:
 		npc.setup(self, Person.info_of(who[0]), who[1])
 		people.append(npc)
 	await Gore.here.warm_up(player.camera, people[0])
+	birds = Birds.new()
+	birds.game = self
+	add_child(birds)
 	ready_to_play = true
 	if capture_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -191,6 +197,9 @@ func _process(delta: float) -> void:
 	_hint.text = "E   Say hi to %s" % (near.person_name if near.met else "this person") if near else ""
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.size()]
 	_ammo.text = Weapon.NAMES[player.weapon.current] + "   " + ("Reloading" if player.weapon.reloading > 0 else "%d / %d" % [player.weapon.ammo[player.weapon.current], Weapon.MAGAZINE[player.weapon.current]])
+	_fps.visible = Settings.show_fps
+	if _fps.visible:
+		_fps.text = "%d fps" % Engine.get_frames_per_second()
 	_dot.visible = player.weapon.aim_amount() < 0.5 or player.weapon.current == Weapon.RPG
 	if friends.has(Net.me) and Net.online:
 		_hud_together(delta)
@@ -218,6 +227,8 @@ func greet_nearest() -> void:
 
 
 func _on_shot(from: Vector3, loudness: float) -> void:
+	if birds:
+		birds.scare(from, loudness)
 	if Net.joined:
 		return
 	for p in people:
@@ -293,53 +304,11 @@ func _start_a_chat() -> void:
 			return
 
 
-func _sky() -> void:
-	var material := PanoramaSkyMaterial.new()
-	material.panorama = load("res://textures/sky.hdr")
-	var sky := Sky.new()
-	sky.sky_material = material
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.15
-	env.ssao_enabled = true
-	env.ssao_intensity = 1.6
-	env.ssil_enabled = true
-	env.ssr_enabled = true             # wet blood mirrors people and buildings
-	env.ssr_max_steps = 32
-	env.ssr_fade_in = 0.05
-	env.ssr_fade_out = 2.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.25
-	var world := WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
-	var probe := ReflectionProbe.new()     # what the screen does not show: the buildings around the square
-	probe.size = Vector3(90, 40, 90)
-	probe.origin_offset = Vector3(0, -15, 8)
-	probe.position.y = 18
-	probe.box_projection = true
-	probe.max_distance = 120.0
-	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
-	probe.cull_mask = 1
-	add_child(probe)
-	var sun := DirectionalLight3D.new()
-	add_child(sun)
-	sun.look_at_from_position(SUN * 10, Vector3.ZERO)
-	sun.light_color = Color(1.0, 0.95, 0.87)
-	sun.light_energy = 1.7
-	sun.light_angular_distance = 0.5
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
-	sun.directional_shadow_max_distance = 70.0
-
-
 func _hud() -> void:
 	var layer := hud
 	add_child(layer)
 	_counter = _text(layer, Control.PRESET_TOP_LEFT, 26)
+	_fps = _text(layer, Control.PRESET_TOP_RIGHT, 24)
 	_hint = _text(layer, Control.PRESET_CENTER_BOTTOM, 28)
 	_hint.position.y -= 60
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
@@ -373,6 +342,6 @@ func _text(layer: CanvasLayer, preset: Control.LayoutPreset, size: int) -> Label
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	layer.add_child(label)
 	label.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, 24)
-	label.grow_horizontal = Control.GROW_DIRECTION_BOTH if preset == Control.PRESET_CENTER_BOTTOM else Control.GROW_DIRECTION_BEGIN if preset == Control.PRESET_BOTTOM_RIGHT else Control.GROW_DIRECTION_END
-	label.grow_vertical = Control.GROW_DIRECTION_END if preset == Control.PRESET_TOP_LEFT else Control.GROW_DIRECTION_BEGIN
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH if preset == Control.PRESET_CENTER_BOTTOM else Control.GROW_DIRECTION_BEGIN if preset in [Control.PRESET_BOTTOM_RIGHT, Control.PRESET_TOP_RIGHT] else Control.GROW_DIRECTION_END
+	label.grow_vertical = Control.GROW_DIRECTION_END if preset in [Control.PRESET_TOP_LEFT, Control.PRESET_TOP_RIGHT] else Control.GROW_DIRECTION_BEGIN
 	return label

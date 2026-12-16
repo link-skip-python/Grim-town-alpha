@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7clhm0721ehv"
-path="res://.godot/imported/Fire_Female_01_m131_helmet.jpg-4b47957bd12948db0e9c32c4ce62ed5b.ctex"
+path.bptc="res://.godot/imported/Fire_Female_01_m131_helmet.jpg-4b47957bd12948db0e9c32c4ce62ed5b.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "439d392657d270413fc9279f130c88e6"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://people/Fire_Female_01_m131_helmet.jpg"
-dest_files=["res://.godot/imported/Fire_Female_01_m131_helmet.jpg-4b47957bd12948db0e9c32c4ce62ed5b.ctex"]
+dest_files=["res://.godot/imported/Fire_Female_01_m131_helmet.jpg-4b47957bd12948db0e9c32c4ce62ed5b.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

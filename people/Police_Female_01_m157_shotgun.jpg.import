@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cub03nttyssnh"
-path="res://.godot/imported/Police_Female_01_m157_shotgun.jpg-12c6a4467a74cbf3e83799203202c2a0.ctex"
+path.bptc="res://.godot/imported/Police_Female_01_m157_shotgun.jpg-12c6a4467a74cbf3e83799203202c2a0.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "293bec69b636ac8476f5096035ee8c26"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://people/Police_Female_01_m157_shotgun.jpg"
-dest_files=["res://.godot/imported/Police_Female_01_m157_shotgun.jpg-12c6a4467a74cbf3e83799203202c2a0.ctex"]
+dest_files=["res://.godot/imported/Police_Female_01_m157_shotgun.jpg-12c6a4467a74cbf3e83799203202c2a0.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

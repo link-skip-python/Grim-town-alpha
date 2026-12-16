@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvfytv4tif37b"
-path="res://.godot/imported/covered_car_covered_car_diff.png-54f6d93fcab274d46c772b42962c6872.ctex"
+path.bptc="res://.godot/imported/covered_car_covered_car_diff.png-54f6d93fcab274d46c772b42962c6872.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9eb1e843661d717886b4db68a0bf6391"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/covered_car_covered_car_diff.png"
-dest_files=["res://.godot/imported/covered_car_covered_car_diff.png-54f6d93fcab274d46c772b42962c6872.ctex"]
+dest_files=["res://.godot/imported/covered_car_covered_car_diff.png-54f6d93fcab274d46c772b42962c6872.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

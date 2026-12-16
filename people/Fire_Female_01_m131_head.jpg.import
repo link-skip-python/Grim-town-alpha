@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ptv2quud7hb4"
-path="res://.godot/imported/Fire_Female_01_m131_head.jpg-99af0a9b96f6decb7d6480adfdcd2272.ctex"
+path.bptc="res://.godot/imported/Fire_Female_01_m131_head.jpg-99af0a9b96f6decb7d6480adfdcd2272.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "539447a3667e1f8403815abc4cccce41"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://people/Fire_Female_01_m131_head.jpg"
-dest_files=["res://.godot/imported/Fire_Female_01_m131_head.jpg-99af0a9b96f6decb7d6480adfdcd2272.ctex"]
+dest_files=["res://.godot/imported/Fire_Female_01_m131_head.jpg-99af0a9b96f6decb7d6480adfdcd2272.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

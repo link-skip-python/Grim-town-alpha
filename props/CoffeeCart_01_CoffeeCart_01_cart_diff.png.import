@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2g1meiji0har"
-path="res://.godot/imported/CoffeeCart_01_CoffeeCart_01_cart_diff.png-eb74509f1556df9bbd268fd5cebd294a.ctex"
+path.bptc="res://.godot/imported/CoffeeCart_01_CoffeeCart_01_cart_diff.png-eb74509f1556df9bbd268fd5cebd294a.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f0fef20ab03a3daf4c9fddf1ee95f32c"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/CoffeeCart_01_CoffeeCart_01_cart_diff.png"
-dest_files=["res://.godot/imported/CoffeeCart_01_CoffeeCart_01_cart_diff.png-eb74509f1556df9bbd268fd5cebd294a.ctex"]
+dest_files=["res://.godot/imported/CoffeeCart_01_CoffeeCart_01_cart_diff.png-eb74509f1556df9bbd268fd5cebd294a.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

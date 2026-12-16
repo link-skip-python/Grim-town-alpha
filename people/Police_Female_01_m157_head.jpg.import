@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://6uvcse13ybr8"
-path="res://.godot/imported/Police_Female_01_m157_head.jpg-2ca71217b04811bf8e68b70434c38014.ctex"
+path.bptc="res://.godot/imported/Police_Female_01_m157_head.jpg-2ca71217b04811bf8e68b70434c38014.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9956ed17097d593d288c77ee9bf94adc"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://people/Police_Female_01_m157_head.jpg"
-dest_files=["res://.godot/imported/Police_Female_01_m157_head.jpg-2ca71217b04811bf8e68b70434c38014.ctex"]
+dest_files=["res://.godot/imported/Police_Female_01_m157_head.jpg-2ca71217b04811bf8e68b70434c38014.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

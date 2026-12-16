@@ -12,13 +12,20 @@ const PRESETS := {        # blood, wounds, brains, limbs
 	Level.FULL: [true, true, true, true],
 }
 
-const KEYS := ["blood", "wounds", "brains", "limbs", "screen_blood", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["blood", "wounds", "brains", "limbs", "screen_blood", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
 
 var blood := true         # sprays, stains and puddles
 var wounds := true        # bullet holes that you can see through
 var brains := true        # headshots
 var limbs := true         # limbs come off, bodies burst open
 var screen_blood := true  # drops on the screen
+var upscaling := 1        # 0 sharp edges without it, 1 to 3 FSR 2 from fewer and fewer pixels
+var bounce := 0           # light that bounces: 0 from what is on the screen, 1 everywhere (SDFGI)
+var detail := 1.0         # how far away things keep their detail
+var beams := true         # sunbeams in the air
+var lens := true          # glare and dirt on the lens
+var depth_blur := true    # the background blurs when you aim
+var show_fps := false
 var volume := 0.8
 var screams := 0.8
 var mouse := 1.0

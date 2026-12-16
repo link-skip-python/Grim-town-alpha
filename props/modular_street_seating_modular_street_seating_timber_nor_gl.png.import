@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cinoxtdj32qtc"
-path="res://.godot/imported/modular_street_seating_modular_street_seating_timber_nor_gl.png-304d76f7d01f32965dbf3c00a606f51e.ctex"
+path.bptc="res://.godot/imported/modular_street_seating_modular_street_seating_timber_nor_gl.png-304d76f7d01f32965dbf3c00a606f51e.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0edbf513d492959d5a307cbb0414f2b2"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://props/modular_street_seating_modular_street_seating_timber_nor_gl.png"
-dest_files=["res://.godot/imported/modular_street_seating_modular_street_seating_timber_nor_gl.png-304d76f7d01f32965dbf3c00a606f51e.ctex"]
+dest_files=["res://.godot/imported/modular_street_seating_modular_street_seating_timber_nor_gl.png-304d76f7d01f32965dbf3c00a606f51e.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
