@@ -16,7 +16,7 @@ func _ready() -> void:
 	rod.height = 1.35
 	rod.radial_segments = 8
 	_stick.mesh = rod
-	_stick.material_override = Room.plain(Color(0.42, 0.28, 0.15), 0.6)
+	_stick.material_override = Room.plain(Color(0.42, 0.28, 0.15), 0.6, 0.0, true)
 	_stick.position.y = 0.72
 	add_child(_stick)
 	var fringe := CylinderMesh.new()
@@ -25,7 +25,7 @@ func _ready() -> void:
 	fringe.height = 0.13
 	fringe.radial_segments = 14
 	_head.mesh = fringe
-	_head.material_override = Room.plain(Color(0.66, 0.62, 0.56), 0.95)
+	_head.material_override = Room.plain(Color(0.66, 0.62, 0.56), 0.95, 0.0, true)
 	add_child(_head)
 
 

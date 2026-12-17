@@ -78,7 +78,7 @@ func _straps(thing: Node3D) -> void:
 	var rest := s.get_bone_global_rest(s.find_bone("chest")).origin
 	if not _fronts.has(me.info.name):
 		_fronts[me.info.name] = _measure(s, rest)
-	var dark := Room.plain(Color(0.03, 0.04, 0.06), 0.9)
+	var dark := Room.plain(Color(0.03, 0.04, 0.06), 0.9, 0.0, true)
 	var all := SurfaceTool.new()
 	all.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side: float in [-1.0, 1.0]:
@@ -257,19 +257,19 @@ static func _soft(size: Vector3, at: Vector3, mat: Material) -> Array:
 
 
 static func _build(kind: String) -> Array:
-	var black := Room.plain(Color(0.02, 0.02, 0.022), 0.35)
-	var steel := Room.plain(Color(0.55, 0.53, 0.50), 0.3, 0.9)
+	var black := Room.plain(Color(0.02, 0.02, 0.022), 0.35, 0.0, true)
+	var steel := Room.plain(Color(0.55, 0.53, 0.50), 0.3, 0.9, true)
 	match kind:
 		"phone":
 			return [_box(Vector3(0.070, 0.145, 0.008), Vector3.ZERO, black), _box(Vector3(0.064, 0.134, 0.001), Vector3(0, 0, -0.0046), Room.glow(Color(0.25, 0.45, 0.75), 0.6)), _box(Vector3(0.022, 0.022, 0.002), Vector3(0.018, 0.052, 0.005), steel)]
 		"cup":
-			return [_tube(0.041, 0.030, 0.105, Vector3.ZERO, Room.plain(Color(0.85, 0.82, 0.76), 0.8)), _tube(0.0385, 0.035, 0.050, Vector3(0, 0.0, 0), Room.plain(Color(0.30, 0.19, 0.11), 0.95), Vector3.ZERO), _tube(0.040, 0.043, 0.012, Vector3(0, 0.057, 0), black)]
+			return [_tube(0.041, 0.030, 0.105, Vector3.ZERO, Room.plain(Color(0.85, 0.82, 0.76), 0.8, 0.0, true)), _tube(0.0385, 0.035, 0.050, Vector3(0, 0.0, 0), Room.plain(Color(0.30, 0.19, 0.11), 0.95, 0.0, true), Vector3.ZERO), _tube(0.040, 0.043, 0.012, Vector3(0, 0.057, 0), black)]
 		"sandwich":
-			var bread := Room.plain(Color(0.62, 0.42, 0.20), 0.9)
-			return [_soft(Vector3(0.055, 0.13, 0.026), Vector3(0, 0, 0.012), bread), _soft(Vector3(0.055, 0.13, 0.026), Vector3(0, 0, -0.012), bread), _box(Vector3(0.06, 0.115, 0.008), Vector3.ZERO, Room.plain(Color(0.14, 0.32, 0.07), 0.8)), _tube(0.032, 0.036, 0.07, Vector3(0, -0.04, 0), Room.plain(Color(0.86, 0.85, 0.82), 0.9))]
+			var bread := Room.plain(Color(0.62, 0.42, 0.20), 0.9, 0.0, true)
+			return [_soft(Vector3(0.055, 0.13, 0.026), Vector3(0, 0, 0.012), bread), _soft(Vector3(0.055, 0.13, 0.026), Vector3(0, 0, -0.012), bread), _box(Vector3(0.06, 0.115, 0.008), Vector3.ZERO, Room.plain(Color(0.14, 0.32, 0.07), 0.8, 0.0, true)), _tube(0.032, 0.036, 0.07, Vector3(0, -0.04, 0), Room.plain(Color(0.86, 0.85, 0.82), 0.9, 0.0, true))]
 		"glasses", "sunglasses":
 			var out := []
-			var frame := black if kind == "sunglasses" else Room.plain(Color(0.06, 0.035, 0.02), 0.3)
+			var frame := black if kind == "sunglasses" else Room.plain(Color(0.06, 0.035, 0.02), 0.3, 0.0, true)
 			var glass := StandardMaterial3D.new()
 			glass.albedo_color = Color(0.01, 0.01, 0.012, 0.9) if kind == "sunglasses" else Color(0.8, 0.9, 1.0, 0.07)
 			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -283,15 +283,15 @@ static func _build(kind: String) -> Array:
 			out.append(_box(Vector3(0.018, 0.0032, 0.003), Vector3(0, 0.004, 0.001), frame))
 			return out
 		"backpack":
-			var cloth := Room.plain(Color(0.07, 0.10, 0.16), 0.9)
-			var dark := Room.plain(Color(0.03, 0.04, 0.06), 0.9)
+			var cloth := Room.plain(Color(0.07, 0.10, 0.16), 0.9, 0.0, true)
+			var dark := Room.plain(Color(0.03, 0.04, 0.06), 0.9, 0.0, true)
 			return [_soft(Vector3(0.30, 0.46, 0.19), Vector3(0, -0.08, -0.06), cloth), _soft(Vector3(0.24, 0.22, 0.12), Vector3(0, -0.17, -0.13), dark)]
 		"handbag":
-			var leather := Room.plain(Color(0.20, 0.05, 0.035), 0.45)
+			var leather := Room.plain(Color(0.20, 0.05, 0.035), 0.45, 0.0, true)
 			return [_soft(Vector3(0.10, 0.20, 0.29), Vector3(0, -0.25, 0), leather), _box(Vector3(0.108, 0.02, 0.05), Vector3(0, -0.21, 0), steel),
 				_ring(0.075, 0.087, Vector3(0.022, -0.10, 0), leather, Vector3(1, 1, 1.25), Vector3(0, 0, PI / 2)), _ring(0.075, 0.087, Vector3(-0.022, -0.10, 0), leather, Vector3(1, 1, 1.25), Vector3(0, 0, PI / 2))]
 		"briefcase":
-			var brown := Room.plain(Color(0.07, 0.035, 0.018), 0.4)
+			var brown := Room.plain(Color(0.07, 0.035, 0.018), 0.4, 0.0, true)
 			return [_box(Vector3(0.085, 0.29, 0.41), Vector3(0, -0.20, 0), brown), _box(Vector3(0.09, 0.012, 0.42), Vector3(0, -0.12, 0), black), _box(Vector3(0.018, 0.016, 0.13), Vector3(0, -0.015, 0), black),
 				_box(Vector3(0.018, 0.045, 0.014), Vector3(0, -0.035, 0.06), black), _box(Vector3(0.018, 0.045, 0.014), Vector3(0, -0.035, -0.06), black), _box(Vector3(0.094, 0.02, 0.03), Vector3(0, -0.12, 0.11), steel), _box(Vector3(0.094, 0.02, 0.03), Vector3(0, -0.12, -0.11), steel)]
 	return []

@@ -136,13 +136,15 @@ func _add_merged(all_: GeometryInstance3D, key: Array) -> void:
 	add_child(all_)
 
 
-static func plain(color: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
-	var key := [color, rough, metal]
+static func plain(color: Color, rough := 0.6, metal := 0.0, carried := false) -> StandardMaterial3D:
+	var key := [color, rough, metal, carried]
 	if not _looks.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
 		m.roughness = rough
 		m.metallic = metal
+		if not carried:             # the wear stays in its place in the world
+			Town.worn(m)
 		_looks[key] = m
 	return _looks[key]
 
@@ -161,7 +163,7 @@ func stuff(file: String, size: float, tint := Color.WHITE) -> StandardMaterial3D
 	if not _looks.has(key):
 		_looks[key] = town._material(file, size, tint)
 		if file == "PaintedPlaster012":
-			_looks[key].normal_scale = 0.35
+			_looks[key].normal_scale = 0.9
 			_looks[key].roughness = 1.0
 	return _looks[key]
 

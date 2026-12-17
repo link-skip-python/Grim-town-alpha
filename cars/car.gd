@@ -8,7 +8,6 @@ const COLOURS := [Color(0.30, 0.02, 0.02), Color(0.02, 0.05, 0.14), Color(0.02, 
 static var all: Array[Car] = []
 static var _about := {}
 static var _looks := {}
-static var _crack: StandardMaterial3D
 
 var kind := "sedan"
 var parts := {}                     # name -> MeshInstance3D
@@ -63,6 +62,20 @@ static func _look(name_: String, colour: int) -> Material:
 		m.metallic_specular = 0.8
 		_looks[key] = m
 		return m
+	if what.what == "paint":
+		var p := ShaderMaterial.new()
+		p.shader = preload("res://cars/paint.gdshader")
+		p.set_shader_parameter("wear", preload("res://textures/worn_c.png"))
+		p.set_shader_parameter("dirt", [0.35, 0.75, 0.5, 0.95][colour % 4])
+		p.set_shader_parameter("own", colour * 0.37)
+		if what.has("colour"):
+			p.set_shader_parameter("colour", load("res://cars/tex/%s.jpg" % what.colour))
+		p.set_shader_parameter("tint", COLOURS[colour % COLOURS.size()] if not what.has("colour") else tint if name_ == "paint_taxi" else Color.WHITE)
+		if what.has("normal"):
+			p.set_shader_parameter("bumps", load("res://cars/tex/%s.jpg" % what.normal))
+			p.set_shader_parameter("bumpy", true)
+		_looks[key] = p
+		return p
 	if what.has("colour"):
 		m.albedo_texture = load("res://cars/tex/%s.jpg" % what.colour)
 	if what.has("normal"):
@@ -81,17 +94,6 @@ static func _look(name_: String, colour: int) -> Material:
 		m.roughness = clampf(what.rough, 0.1, 0.9)
 	m.albedo_color = tint
 	match what.what:
-		"paint":
-			if not what.has("colour"):
-				m.albedo_color = COLOURS[colour % COLOURS.size()]
-			elif name_ != "paint_taxi":
-				m.albedo_color = Color.WHITE
-			if not what.has("orm"):
-				m.roughness = 0.32
-			m.metallic = minf(m.metallic, 0.25)
-			m.clearcoat_enabled = true
-			m.clearcoat = 0.9
-			m.clearcoat_roughness = 0.08
 		"trim", "interior", "wheel":
 			m.albedo_color = Color(1.7, 1.7, 1.7)      # the pictures are very dark
 		"lights":
@@ -325,8 +327,11 @@ func _shot(from: Vector3, to: Vector3) -> void:
 		var back := m.transform.affine_inverse()
 		if m.mesh.get_aabb().grow(0.02).intersects_segment(back * a, back * b) == null:
 			continue
+		var place: Variant = _through(m.mesh, back * a, back * b)
+		if place == null:
+			continue
 		harmed = true
-		_glass(glass, (to - from).normalized())
+		_glass(glass, m.global_transform * (place as Vector3), (to - from).normalized())
 	for wheel: String in ["WheelFL", "WheelFR", "WheelRL", "WheelRR"]:
 		if parts.has(wheel) and not _flat.has(wheel) and Geometry3D.get_closest_point_to_segment(parts[wheel].position, a, b).distance_to(parts[wheel].position) < 0.30:
 			harmed = true
@@ -349,6 +354,17 @@ func _shot(from: Vector3, to: Vector3) -> void:
 		alarm()
 
 
+## Where this line goes through a pane.
+static func _through(mesh: Mesh, a: Vector3, b: Vector3) -> Variant:
+	var faces := mesh.get_faces()
+	var best: Variant = null
+	for i in range(0, faces.size(), 3):
+		var p: Variant = Geometry3D.segment_intersects_triangle(a, b, faces[i], faces[i + 1], faces[i + 2])
+		if p != null and (best == null or a.distance_squared_to(p) < a.distance_squared_to(best)):
+			best = p
+	return best
+
+
 ## Horn and lights, for a while.
 func alarm() -> void:
 	if wreck or driving or siren or kind in ["cop", "ambulance"]:
@@ -362,71 +378,51 @@ func alarm() -> void:
 	_alarm = 14.0
 
 
-## The windscreen only cracks at first; the other windows fall apart at once.
-func _glass(which: String, dir: Vector3) -> void:
+## The windscreen is two layers that stick together: it cracks, turns white and stays. The others crumble at once.
+func _glass(which: String, at: Vector3, dir: Vector3, hard := 1.6, many := 380) -> void:
 	var m: MeshInstance3D = parts[which]
 	_cracks[which] = _cracks.get(which, 0) + 1
-	if which == "GlassF" and _cracks[which] < 5:
-		if _crack == null:
-			_crack = StandardMaterial3D.new()
-			_crack.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_crack.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var noise := FastNoiseLite.new()
-			noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-			noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-			noise.frequency = 0.05
-			noise.fractal_type = FastNoiseLite.FRACTAL_NONE
-			var tex := NoiseTexture3D.new()
-			tex.width = 64
-			var flat := NoiseTexture2D.new()
-			flat.noise = noise
-			flat.width = 512
-			flat.height = 512
-			var ramp := Gradient.new()
-			ramp.offsets = PackedFloat32Array([0.0, 0.10, 0.22])
-			ramp.colors = PackedColorArray([Color(0.9, 0.95, 0.95, 0.85), Color(0.7, 0.78, 0.78, 0.45), Color(0.2, 0.24, 0.24, 0.38)])
-			flat.color_ramp = ramp
-			_crack.albedo_texture = flat
-			_crack.roughness = 0.25
-			_crack.uv1_triplanar = true
-			_crack.uv1_scale = Vector3.ONE * 1.3
-		m.material_overlay = _crack
+	var hole := m.global_transform.affine_inverse() * at
+	var look: ShaderMaterial = m.material_override
+	if look == null:
+		look = ShaderMaterial.new()
+		look.shader = preload("res://look/car_glass.gdshader")
+		look.set_shader_parameter("flat_to", _faces(m))
+		look.set_meta("hits", PackedVector4Array())
+		m.material_override = look
+	var hits: PackedVector4Array = look.get_meta("hits")
+	if hits.size() >= 8:
+		hits.remove_at(0)
+	hits.append(Vector4(hole.x, hole.y, hole.z, randf()))
+	look.set_meta("hits", hits)
+	look.set_shader_parameter("hits", hits)
+	look.set_shader_parameter("hit_count", hits.size())
+	if which == "GlassF":
+		look.set_shader_parameter("crazed", smoothstep(3.0, 14.0, float(_cracks[which])) * 0.9)
 		_play("glass_crack_%d" % (randi() % 3))
 		return
-	var box := m.global_transform * m.mesh.get_aabb()
-	_shards(box, dir)
+	look.set_shader_parameter("crazed", 1.0)
 	_play("glass", 0.0, randf_range(0.9, 1.15))
 	parts.erase(which)
-	m.queue_free()
+	var far := 0.0
+	var box := m.mesh.get_aabb()
+	for i in 8:
+		far = maxf(far, box.get_endpoint(i).distance_to(hole))
+	var pace := 2.6 if hard < 3.0 else 9.0
+	Crumbs.fall(self, m, at, dir, hard, many, pace)
+	var go := m.create_tween()
+	go.tween_method(func(r: float) -> void: look.set_shader_parameter("front", r), 0.0, far + 0.06, (far + 0.06) / pace)
+	go.tween_callback(m.queue_free)
 
 
-func _shards(box: AABB, dir: Vector3) -> void:
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.amount = 70
-	p.lifetime = 1.1
-	p.explosiveness = 0.96
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = box.size / 2
-	p.direction = dir
-	p.spread = 60.0
-	p.initial_velocity_min = 0.4
-	p.initial_velocity_max = 2.6
-	p.angular_velocity_max = 500.0
-	p.particle_flag_rotate_y = true
-	p.scale_amount_min = 0.5
-	var bit := BoxMesh.new()
-	bit.size = Vector3(0.012, 0.012, 0.006)
-	var look := StandardMaterial3D.new()
-	look.albedo_color = Color(0.75, 0.88, 0.86, 0.75)
-	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	look.roughness = 0.05
-	bit.material = look
-	p.mesh = bit
-	get_parent().add_child(p)
-	p.global_position = box.get_center()
-	p.emitting = true
-	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+## Which way a pane looks: the middle of all its triangles.
+static func _faces(m: MeshInstance3D) -> Vector3:
+	var faces := m.mesh.get_faces()
+	var sum := Vector3.ZERO
+	for i in range(0, faces.size(), 3):
+		var n := (faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i])
+		sum += n if n.dot(sum) >= 0.0 else -n
+	return sum.normalized() if sum.length() > 0.0 else Vector3.RIGHT
 
 
 func _lose_air(wheel: String) -> void:
@@ -450,8 +446,10 @@ func blast(at: Vector3) -> void:
 	if far < 11.0:
 		for glass: String in parts.keys():
 			if glass.to_lower().contains("glass"):
-				_cracks[glass] = 9
-				_glass(glass, (global_position - at).normalized())
+				var pane: MeshInstance3D = parts[glass]
+				var middle := pane.global_transform * pane.mesh.get_aabb().get_center()
+				_cracks[glass] = 12
+				_glass(glass, middle, (middle - at).normalized(), 5.0, 130)
 	alarm()
 	if far < 5.0 and not wreck:
 		fall_apart(at)
@@ -502,6 +500,11 @@ func fall_apart(at: Vector3) -> void:
 static var _black := {}
 
 static func _burnt(m: Material) -> Material:
+	if m is ShaderMaterial and (m as ShaderMaterial).shader == preload("res://cars/paint.gdshader"):
+		if not _black.has(m):
+			_black[m] = m.duplicate()
+			_black[m].set_shader_parameter("burnt", true)
+		return _black[m]
 	if not m is StandardMaterial3D:
 		return m
 	if not _black.has(m):

@@ -101,7 +101,9 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if event is InputEventMouseMotion and captured:
+	if event is InputEventMouseMotion and captured and game.wheel and game.wheel.open:
+		game.wheel.point(event.relative)
+	elif event is InputEventMouseMotion and captured:
 		var scale_ := SENSITIVITY * Settings.mouse * camera.fov / FOV
 		_yaw -= event.relative.x * scale_
 		_pitch = clampf(_pitch - event.relative.y * scale_, -1.5, 1.5)
@@ -118,9 +120,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			aiming = event.pressed
+			aiming = event.pressed and weapon.current != Weapon.KNIFE
+			if event.pressed and captured and weapon.current == Weapon.KNIFE:
+				weapon.melee.throw_knife()
 		elif event.pressed and captured and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			_next_weapon(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+	elif event is InputEventKey and event.physical_keycode == KEY_Q and not event.pressed:
+		if game.wheel and game.wheel.open:
+			game.wheel.choose()
+		elif _q_at >= 0.0:
+			weapon.put_away(not weapon.away)        # only a short press
+		_q_at = -1.0
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_ESCAPE:
@@ -132,9 +142,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4, KEY_KP_4: weapon.select(Weapon.SHOTGUN)
 			KEY_5, KEY_KP_5: weapon.select(Weapon.RIFLE)
 			KEY_6, KEY_KP_6: weapon.select(Weapon.FLAMER)
+			KEY_7, KEY_KP_7: weapon.select(Weapon.KNIFE)
+			KEY_8, KEY_KP_8: weapon.select(Weapon.SMG)
+			KEY_9, KEY_KP_9: weapon.select(Weapon.REVOLVER)
+			KEY_0, KEY_KP_0: weapon.select(Weapon.SNIPER)
 			KEY_X: weapon.silencer()
+			KEY_V: weapon._extras.change(false)
+			KEY_B: weapon._extras.change(true)
 			KEY_F: drag()
-			KEY_Q: weapon.put_away(not weapon.away)
+			KEY_Q: _q_at = 0.0
 			KEY_E: game.use()
 			KEY_R: weapon.reload()
 			KEY_SPACE: jump()
@@ -396,6 +412,13 @@ func _process(delta: float) -> void:
 	if friend and (Net.online or is_down() or _hidden):
 		_hidden = is_down() or gesture != Friend.NOTHING
 		weapon.visible = not _hidden
+	if _q_at >= 0.0 and game.wheel and not game.wheel.open:
+		_q_at += delta
+		if _q_at > 0.16 and not is_down() and not busy and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			game.wheel.show_up()
+	elif game.wheel and game.wheel.open and (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or is_down()):
+		game.wheel.open = false
+		_q_at = -1.0
 	_down = move_toward(_down, 1.0 if dragging else 0.0, delta * 4.0)
 	if is_down():
 		_look_from_outside()
@@ -409,16 +432,17 @@ func _process(delta: float) -> void:
 	var shaken := Vector3(sin(time * 47.0), sin(time * 39.0 + 1.0), sin(time * 33.0 + 2.0)) * _shake
 	var step := _walk_along(delta)
 	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken + step)
-	camera.fov = lerpf(FOV, AIM_FOV, weapon.aim_amount())
+	camera.fov = lerpf(FOV, 32.0 if weapon.current == Weapon.SNIPER else AIM_FOV, weapon.aim_amount())
 	_sharpen(delta)
 
 
 var _hidden := false
+var _q_at := -1.0                  # how long Q has been down
 
 
 ## The head goes along with every step, leans into a turn and dips after a jump. Returns how it is turned.
 func _walk_along(delta: float) -> Vector3:
-	var much: float = Settings.movement
+	var much: float = Settings.movement * [1.0, 1.25, 1.8][Settings.body_cam]
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	var speed := 0.0 if _air or _climb else flat.length()
 	_moved = lerpf(_moved, speed, 1.0 - exp(-8.0 * delta))

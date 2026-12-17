@@ -217,7 +217,7 @@ func freeze(p: Npc) -> void:
 
 
 func aim_at(p: Npc, bone: String) -> void:
-	var up := 0.09 if bone == "head" else 0.0
+	var up: float = {"head": 0.09, "neck": 0.05}.get(bone, 0.0)
 	pl.weapon.visible = true
 	pl.look_toward(p.body.pose()[p.body.skeleton.find_bone(bone)].origin + Vector3(0, up, 0))
 	await get_tree().process_frame
@@ -261,6 +261,8 @@ func wait(s: float) -> void:
 
 
 func snap(n: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	for i in 2:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg(out + "/" + n + ".jpg", 0.9)

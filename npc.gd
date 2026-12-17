@@ -1049,6 +1049,9 @@ func shot(hit: Dictionary, dir: Vector3, by := Net.me) -> void:
 ## What everybody sees of it.
 func _wound(hit: Dictionary, dir: Vector3) -> void:
 	var gore := Gore.here
+	if hit.has("melee"):
+		_struck(hit, dir)
+		return
 	if hit.group == 0:
 		var small: bool = hit.get("burst", 0) == 0
 		var brainy := body.through_brain(hit)
@@ -1091,6 +1094,178 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 	gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
 
 
+## What a knife, a bat, an axe or a saw does to the body.
+func _struck(hit: Dictionary, dir: Vector3) -> void:
+	var gore := Gore.here
+	var which: int = hit.melee
+	match which:
+		Weapon.KNIFE:
+			body.gash(hit, 0.011, 0.0034, 0.035, 0.9)
+			gore.spray(hit.from, -dir, 0.28, 0.8)
+			gore.sound("weapon/hit_person.wav", hit.from, -6.0, randf_range(1.1, 1.3))
+		Weapon.AXE:
+			body.gash(hit, 0.048, 0.0105, 0.05, 1.8)
+			gore.spray(hit.from, -dir, 0.9, 1.4)
+			gore.sound("weapon/hit_person.wav", hit.from, 4.0, randf_range(0.75, 0.9))
+			if hit.group >= 0:
+				gore.sound("sounds/bone.wav", hit.from, 0.0, randf_range(0.8, 0.95))
+			gore.chunks("meat", 3, hit.from, -dir, 2.6, 0.8, 0.6)
+		Weapon.SAW:
+			if randf() < 0.34:
+				body.gash(hit, randf_range(0.025, 0.05), 0.0085, 0.045, 1.2)
+			gore.spray(hit.from, (-dir + Vector3(randfn(0, 0.5), 0.6, randfn(0, 0.5))).normalized(), 0.55, 1.6)
+			if randf() < 0.4:
+				gore.chunks("meat", 1, hit.from, -dir, 3.4, 0.9, 0.5)
+		Weapon.FIST:
+			gore.sound("weapon/hit_person.wav", hit.from, -2.0, randf_range(1.0, 1.2))
+			if hit.group == 0 and randf() < 0.45:
+				_leaks("nose", randf_range(0.1, 0.5))
+				gore.spray(hit.from, dir, 0.12, 0.6)
+		_:
+			gore.sound("weapon/hit_person.wav", hit.from, 4.0, randf_range(0.8, 1.0))
+			if hit.group == 0:
+				gore.sound("sounds/bone.wav", hit.from, 0.0, randf_range(0.8, 1.0))
+				_leaks("nose", randf_range(0.1, 0.4))
+				gore.spray(hit.from, dir, 0.45, 1.0)
+				if randf() < 0.5:
+					_leaks("mouth", randf_range(0.2, 0.6))
+			if which == Weapon.SPIKED and Settings.wounds:
+				var rest := body.skeleton.get_bone_global_rest(hit.bone_in).basis * body.pose()[hit.bone_in].basis.inverse()
+				var skin: TriangleMesh = body._shape().hit[hit.bone_in]
+				var line: Vector3 = (rest * (hit.line as Vector3)).normalized()
+				var d := (rest * dir).normalized()
+				var side := d.cross(line).normalized()
+				for i in 4:                        # the nails
+					var on := skin.intersect_ray(hit.a + line * randf_range(-0.05, 0.05) + side * randf_range(-0.02, 0.02) - d * 0.05, d)
+					if on:
+						var one := hit.duplicate()
+						one.a = on.position
+						one.na = on.normal
+						body.gash(one, 0.004, 0.0026, 0.02, 0.35)
+				gore.spray(hit.from, -dir, 0.4, 1.0)
+	if state != State.DEAD:
+		body.splash(0.015)
+
+
+## Nobody there, as far as they know: they walk, stand or sit, and it comes from behind.
+func off_guard(dir: Vector3) -> bool:
+	var flat := (dir * Vector3(1, 0, 1)).normalized()
+	return not self is Friend and state < State.FLEE and mind.fear < 0.3 and flat.dot(-global_basis.z) > 0.35
+
+
+## Only the host: how badly. A stab in the back of somebody who knows nothing is over at once, and quiet.
+func _beaten(hit: Dictionary, dir: Vector3, by: int) -> void:
+	var which: int = hit.melee
+	var head: bool = hit.group == 0
+	var quiet := which == Weapon.KNIFE and off_guard(dir)
+	_shot_by = by
+	for other: Npc in game.people:                  # those who see it happen
+		if other != self and other.state < State.STUNNED and other.global_position.distance_to(global_position) < 15.0 and other.mind.sees(middle_of()):
+			other._react(SEES, other.panic)
+	if quiet:
+		health = 0
+		_show("_quiet_now")
+		die(hit.from, dir * 12.0)
+		return
+	var tears: float = {Weapon.AXE: 0.62, Weapon.SAW: 0.32}.get(which, 0.0)
+	if which == Weapon.AXE and body.skeleton.get_bone_name(hit.bone_in) == "neck":
+		tears = 1.3
+	if tears > 0.0 and _comes_off(hit, dir, by, tears * randf_range(0.8, 1.2)):
+		return
+	if state == State.DEAD:
+		if body.doll:
+			_push(hit.from, dir * float({Weapon.KNIFE: 6.0, Weapon.SAW: 5.0, Weapon.FIST: 14.0}.get(which, 40.0)))
+		return
+	var harm: Array = {Weapon.KNIFE: [34, 75, 20], Weapon.BAT: [30, 62, 24], Weapon.SPIKED: [42, 85, 32], Weapon.AXE: [72, 130, 45], Weapon.SAW: [11, 25, 7], Weapon.FIST: [8, 17, 5]}[which]
+	health -= int(harm[1 if head else 0 if hit.group == -1 else 2])
+	if health <= 0:
+		_react(FEELS, scream.bind(0.6))
+		die(hit.from, dir * float({Weapon.KNIFE: 14.0, Weapon.SAW: 8.0, Weapon.FIST: 22.0}.get(which, 60.0)))
+		return
+	if state == State.STUNNED:
+		return
+	_react(FEELS, func() -> void:
+		if state >= State.STUNNED:
+			return
+		scream()
+		panic())
+	if which == Weapon.SAW and health > 45:
+		return
+	if which == Weapon.FIST:
+		if head and randf() < 0.22 and state < State.STUNNED:          # out for a moment
+			_fall(hit.from, dir * 24.0)
+			state = State.STUNNED
+			_twitch = 0.0
+			_timer = randf_range(2.0, 3.6)
+		return
+	_cripple(hit, dir)
+	if which == Weapon.BAT:
+		_clot = minf(_clot, 0.6)                 # no hole, hardly any blood
+	if which in [Weapon.BAT, Weapon.SPIKED, Weapon.AXE] and state < State.STUNNED and (head or randf() < 0.55):
+		_fall(hit.from, dir * 34.0)
+		state = State.STUNNED
+		_twitch = 0.0
+		_timer = randf_range(1.8, 3.4)
+
+
+var _torn_by := {}                # how much each part of them has been hacked at
+
+
+## Every hard hit in the same place does more, until it comes off.
+func _comes_off(hit: Dictionary, dir: Vector3, by: int, much: float) -> bool:
+	if not Settings.limbs or _is_spared():
+		return false
+	_torn_by[hit.group] = float(_torn_by.get(hit.group, 0.0)) + much
+	var middle := middle_of()
+	var damage := {"center": hit.from - dir * 0.5, "middle": middle, "distance": 1.0, "limbs": [], "broken": [], "shot": true}
+	if hit.group == -1:
+		if not hit.has("melee") or _torn_by[-1] < 2.4 or body.waist != Vector4.ZERO:
+			return false
+		if body.doll == null:
+			_fall(hit.from, dir * 10.0)
+		damage.waist = body.plan_waist()
+		Net.last_piece += 1
+		damage.half = [(dir + Vector3(randfn(0, 0.2), 0.35, randfn(0, 0.2))) * 0.9, Net.last_piece]
+		_show("_torn", [damage])
+		if state != State.DEAD:
+			_after_tear(damage, middle)
+		return true
+	if _torn_by[hit.group] < 1.0 or body.cut.has(hit.group):
+		return false
+	_torn_by[hit.group] = 0.0
+	var bone: String = "neck" if hit.group == 0 else body.skeleton.get_bone_name(hit.bone_in).replace("hand", "forearm").replace("foot", "shin")
+	if not Body.CUTS.has(bone):
+		return false
+	if body.doll == null:
+		_fall(hit.from, dir * 14.0)
+	damage.limbs = [_plan_limb(bone, damage.center)]
+	damage.limbs[0][1] *= 0.3
+	Net.score(by, "limbs")
+	_show("_torn", [damage])
+	if state == State.DEAD:
+		return true
+	_shot_by = by
+	if hit.group == 0:
+		die(hit.from, dir * 10.0)
+		return true
+	health -= 60
+	_worst = [bone, body.rest_of(bone), Vector3.DOWN]
+	bleeding = randf_range(10.0, 17.0)
+	if health <= 0:
+		die(hit.from, Vector3.ZERO)
+		return true
+	wounded = "crawl" if hit.group >= 3 else "hold_belly"
+	state = State.STUNNED
+	_twitch = 0.0
+	_timer = randf_range(1.5, 2.6)
+	_react(FEELS, scream)
+	return true
+
+
+func _is_spared() -> bool:
+	return false
+
+
 func _leaks(where: String, after: float) -> void:
 	var life := _life
 	await get_tree().create_timer(after).timeout
@@ -1100,6 +1275,11 @@ func _leaks(where: String, after: float) -> void:
 
 ## What it does to them. Only the host decides that.
 func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
+	if hit.has("melee"):
+		_beaten(hit, dir, by)
+		return
+	if hit.get("tears", 0.0) > 0.0 and _comes_off(hit, dir, by, float(hit.tears) * randf_range(0.7, 1.3)):
+		return
 	var head: bool = hit.group == 0
 	var pellets: int = hit.get("pellets", 0)
 	var close: bool = pellets >= 4 and hit.distance < 4.5 and not head
@@ -1994,6 +2174,7 @@ func cowers_quietly() -> bool:
 
 
 func _anew(place: Vector3) -> void:
+	_torn_by.clear()
 	_peeking = false
 	_greeted = false
 	if _things:

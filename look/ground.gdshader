@@ -12,6 +12,7 @@ uniform float depth = 0.0;                // metres from the top of the stones t
 uniform float puddles = 0.0;              // 0 none, 1 many
 uniform float bump = 1.0;
 uniform float specular = 0.5;
+uniform float road = 0.0;                 // a street that has seen a lot: patches, cracks, oil
 
 varying vec3 world;
 varying vec3 facing;
@@ -71,6 +72,28 @@ void fragment() {
 	vec3 n = textureGrad(bumps, uv, dx, dy).xyz;
 	float rough = m.g;
 	float shine = specular;
+	if (road > 0.0 && top) {
+		vec2 p = world.xz;
+		vec2 warp = p + vec2(noise(p * 1.7), noise(p * 1.7 + 31.0)) * 0.9;
+		float wide = fwidth(p.x) + fwidth(p.y);
+		float line = abs(noise(warp * 0.55) - 0.5);
+		float small = abs(noise(warp * 1.9 + 9.0) - 0.5);
+		float where_ = smoothstep(0.45, 0.65, noise(p * 0.16 + 5.0));
+		float crack = (1.0 - smoothstep(0.004, 0.010 + wide * 0.4, line)) + (1.0 - smoothstep(0.010, 0.022 + wide, small)) * where_;
+		crack = clamp(crack, 0.0, 1.0) * (1.0 - smoothstep(14.0, 30.0, far)) * road;
+		vec2 slab = floor(p / vec2(3.7, 2.9));                 // dug up and filled in again
+		vec2 in_slab = abs(fract(p / vec2(3.7, 2.9)) - 0.5) * vec2(3.7, 2.9);
+		vec2 half_ = vec2(0.5, 0.45) + vec2(hash(slab + 3.0), hash(slab + 8.0)) * vec2(1.1, 0.8);
+		float edge = max(in_slab.x - half_.x, in_slab.y - half_.y) + (noise(p * 6.0) - 0.5) * 0.04;
+		float patch_ = step(0.80, hash(slab + 1.0)) * road;
+		c *= mix(1.0, 0.62, patch_ * smoothstep(0.01, -0.01, edge));
+		c *= 1.0 - 0.65 * patch_ * (1.0 - smoothstep(0.015, 0.035 + wide, abs(edge)));
+		float oil = smoothstep(0.74, 0.86, noise(p * 0.8 + 70.0) * 0.8 + noise(p * 4.0) * 0.2) * road;
+		c *= 1.0 - 0.55 * oil;
+		rough = mix(rough, rough * 0.55, oil);
+		c *= 1.0 - 0.8 * crack;
+		rough = mix(rough, 1.0, crack);
+	}
 	if (puddles > 0.0 && top) {
 		vec2 p = world.xz;
 		float low = noise(p * 0.22 + 3.1) * 0.62 + noise(p * 0.75 + 11.0) * 0.28 + noise(p * 2.6) * 0.10;

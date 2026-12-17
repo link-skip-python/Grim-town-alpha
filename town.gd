@@ -187,6 +187,8 @@ func _material(file: String, texture_size: float, tint := Color.WHITE) -> Standa
 	mat.uv1_scale = Vector3.ONE / texture_size
 	mat.uv1_offset = Vector3.ZERO
 	mat.albedo_color = tint
+	mat.normal_scale = 1.7
+	mat.ao_light_affect = 0.5
 	return mat
 
 
@@ -298,6 +300,21 @@ func _plain(color: Color, roughness := 0.8) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = roughness
+	return worn(mat)
+
+
+## Nothing in a town is one smooth colour: brush strokes, scuffs and chips on whatever has no picture of its own.
+static func worn(mat: StandardMaterial3D) -> StandardMaterial3D:
+	mat.albedo_texture = preload("res://textures/worn_c.png")
+	mat.albedo_color = Color(mat.albedo_color.r * 1.1, mat.albedo_color.g * 1.1, mat.albedo_color.b * 1.1, mat.albedo_color.a)
+	mat.roughness_texture = preload("res://textures/worn_r.png")
+	mat.roughness = minf(mat.roughness * 1.2, 1.0)
+	mat.normal_enabled = true
+	mat.normal_texture = preload("res://textures/worn_n.png")
+	mat.normal_scale = 0.8
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE / 0.9
 	return mat
 
 
@@ -427,6 +444,7 @@ func _bounds(m: MeshInstance3D, root: Node) -> AABB:
 
 func _ground() -> void:
 	var asphalt := _floor("asphalt_02", 3.0, Vector3(0.8, 0.8, 0.82), 0.006, 0.75)
+	asphalt.set_shader_parameter("road", 1.0)
 	var paving := _floor("patterned_paving", 2.4, Vector3(3.0, 2.75, 2.5), 0.016, 0.35)
 	var pavers := _floor("concrete_pavers", 2.2, Vector3(2.0, 1.9, 1.8), 0.020, 0.45)
 	var grass := _floor("grass", 2.0, Vector3(0.95, 0.62, 0.9), 0.0, 0.0)
@@ -552,6 +570,8 @@ func _tint(mat: Material, tint: Color) -> Material:
 	if not _tinted.has(key):
 		var copy: BaseMaterial3D = mat.duplicate()
 		copy.albedo_color = tint
+		if copy.normal_enabled:
+			copy.normal_scale = 1.6
 		_tinted[key] = copy
 	return _tinted[key]
 
@@ -694,6 +714,7 @@ func park(at: Vector3, yaw: float, which := "") -> Car:
 
 func _side_streets(dark: Material) -> void:
 	var asphalt := _floor("asphalt_02", 3.0, Vector3(0.8, 0.8, 0.82), 0.006, 0.75)
+	asphalt.set_shader_parameter("road", 1.0)
 	var pavers := _floor("concrete_pavers", 2.2, Vector3(2.0, 1.9, 1.8), 0.020, 0.45)
 	var curb := _bare(Vector3(0.32, 0.31, 0.27), 0.8)
 	var paint := _bare(Vector3(0.69, 0.69, 0.64), 0.7)

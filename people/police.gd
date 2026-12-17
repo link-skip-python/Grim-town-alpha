@@ -22,6 +22,7 @@ var _wait := 0.0
 var _since := 0.0
 var _wave := 0
 var _rest := 0.0                    # not again right away
+var _at_work := 0.0
 var _ambulance := 0                 # 0 not needed, 1 on its way, 2 at work, 3 leaving
 var _medic_wait := 0.0
 var _left := 0
@@ -492,6 +493,7 @@ func _care_for_bodies(delta: float) -> void:
 				if all.is_empty():
 					return
 				_left = 8
+				_at_work = 0.0
 				_ambulance = 1
 				last_seen = all.pick_random().middle_of()
 				for m in medics:
@@ -513,8 +515,16 @@ func _care_for_bodies(delta: float) -> void:
 					if ride and not ride.car.wreck:
 						medics[i].send(game.town.free_near(ride.car.beside(door)))
 		2:
+			_at_work += delta
 			if _all_gone(medics):
 				_ambulance = 3
+			elif _at_work > 75.0:                     # whatever they cannot get to stays where it is
+				_ambulance = 3
+				for m in medics:
+					if m.duty:
+						m._busy = 0.0
+						m.going = true
+						m.patient = null
 		3:
 			if _all_gone(medics):
 				_clear_cars("ambulance")

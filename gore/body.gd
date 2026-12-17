@@ -108,12 +108,30 @@ static var _faces := {}           # people/faces.json: where the eyes and the mo
 static var _heads := {}           # material of the avatar -> its moving version
 
 
+const CLOTH := preload("res://look/cloth.gdshader")
+
+
+## Has the skin that can show wounds and blood taken over?
+func is_marked() -> bool:
+	var m := mesh.get_surface_override_material(0) as ShaderMaterial
+	return m != null and m.shader != CLOTH
+
+
 ## Nobody hurt: the clothes as they come, and a face that can move.
 func _fresh() -> void:
 	for s in mesh.mesh.get_surface_count():
 		mesh.set_surface_override_material(s, null)
 		var from := mesh.mesh.surface_get_material(s) as BaseMaterial3D
 		if from == null or not (from.resource_name.ends_with("_head") or from.resource_name.ends_with("_opacity")) or not face_of():
+			if from and from.resource_name.ends_with("_body") and not from.normal_enabled and from.albedo_texture:
+				if not _heads.has(from):
+					var cloth := ShaderMaterial.new()
+					cloth.shader = CLOTH
+					cloth.set_shader_parameter("albedo", from.albedo_texture)
+					cloth.set_shader_parameter("tint", Vector3(from.albedo_color.r, from.albedo_color.g, from.albedo_color.b))
+					cloth.set_shader_parameter("painted", from.vertex_color_use_as_albedo)
+					_heads[from] = cloth
+				mesh.set_surface_override_material(s, _heads[from])
 			continue
 		if not _heads.has(from):
 			var m := ShaderMaterial.new()
@@ -305,6 +323,89 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 	_update()
 
 
+## A cut along `line` (in the world) where something sharp went in: half as long, half as wide and as deep as this.
+func gash(hit: Dictionary, half: float, wide: float, deep: float, strength := 1.0) -> void:
+	if not Settings.wounds:
+		splash(0.10)
+		return
+	var b: int = hit.bone_in
+	var rest := skeleton.get_bone_global_rest(b).basis * pose()[b].basis.inverse()
+	var inward: Vector3 = (hit.b - hit.a).normalized() if hit.a.distance_to(hit.b) > 0.005 else Vector3.ZERO
+	var normal: Vector3 = (hit.get("na", -inward) as Vector3).normalized()
+	if normal == Vector3.ZERO:
+		normal = Vector3.BACK
+	if inward != Vector3.ZERO and normal.dot(inward) > 0.0:
+		normal = -normal
+	var line: Vector3 = rest * (hit.line as Vector3)
+	line = (line - normal * line.dot(normal)).normalized()
+	if line == Vector3.ZERO:
+		line = normal.cross(Vector3.RIGHT if absf(normal.x) < 0.9 else Vector3.UP).normalized()
+	var skin: TriangleMesh = _shape().hit[b]
+	var ends: Array[Vector3] = []
+	for side: float in [-1.0, 1.0]:
+		var long := half
+		var at: Vector3 = hit.a
+		for i in 6:                              # not past the edge of an arm
+			var on := skin.intersect_ray(hit.a + line * long * side + normal * 0.04, -normal)
+			if on and absf(((on.position as Vector3) - (hit.a as Vector3)).dot(normal)) < maxf(wide * 1.4, 0.006):
+				at = on.position
+				break
+			long *= 0.7
+		ends.append(at)
+	_add_wound(ends[0], wide, ends[1], wide, b)
+	var life := _lives
+	Gore.here.soon(func() -> void:
+		if life == _lives:
+			_trench(b, ends[0], ends[1], normal, wide, deep))
+	_pour(b, hit.a, normal, strength, 5.0 + 3.0 * strength, randf_range(0.2, 0.8))
+	_update()
+
+
+## What you see inside such a cut.
+func _trench(b: int, from: Vector3, to: Vector3, normal: Vector3, wide: float, deep: float) -> void:
+	var bone := skeleton.get_bone_name(b)
+	var along := (to - from).normalized()
+	if along == Vector3.ZERO:
+		along = normal.cross(Vector3.RIGHT if absf(normal.x) < 0.9 else Vector3.UP).normalized()
+	var across := along.cross(normal).normalized()
+	var skin: TriangleMesh = _shape().hit[b]
+	from -= along * wide * 1.3
+	to += along * wide * 1.3
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const LONG := 13
+	const ROUND := 11
+	for i in LONG:
+		var t := i / (LONG - 1.0) * 2.0 - 1.0
+		var open := sqrt(maxf(0.0, 1.0 - t * t))
+		var base := from.lerp(to, (t + 1.0) / 2.0)
+		for k in ROUND:
+			var u := k / (ROUND - 1.0) * 2.0 - 1.0
+			var rough := 1.0 + (Flesh.noise(base + across * u * 0.01, 260.0) - 0.5) * 0.35
+			var at := base + across * u * (wide * 1.45 * maxf(open, 0.12)) * rough
+			var on := skin.intersect_ray(at + normal * 0.04, -normal)
+			if on and absf(((on.position as Vector3) - at).dot(normal)) < 0.03:
+				at = on.position
+			var d := deep * open * pow(1.0 - absf(u), 0.6) * rough
+			var lips := 0.0007 * smoothstep(0.6, 0.9, absf(u)) * open
+			at += normal * (lips - d)
+			st.set_color(Flesh.at(self, at, maxf(d, 0.0006), bone))
+			st.add_vertex(at)
+	for i in LONG - 1:
+		for k in ROUND - 1:
+			var v := i * ROUND + k
+			for n: int in [v, v + 1, v + ROUND, v + 1, v + ROUND + 1, v + ROUND]:
+				st.add_index(n)
+	st.generate_normals()
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	var wet := Gore.wet(0.72)
+	wet.set_shader_parameter("both", true)
+	m.material_override = wet
+	m.layers = 2
+	_attach(bone).add_child(m)
+
+
 func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void:
 	if _wound_a.size() >= MAX_WOUNDS:     # forget the oldest small one
 		for i in _wound_a.size():
@@ -400,7 +501,7 @@ func _process(delta: float) -> void:
 		fresh = fresh or f.w < 110.0
 		quick = quick or f.w < 16.0
 	_quickly = quick
-	if not fresh or not mesh.get_surface_override_material(0):
+	if not fresh or not is_marked():
 		return
 	var now := pose()
 	for i in _flow.size():
@@ -424,7 +525,7 @@ func pale(amount: float) -> void:
 	if absf(amount - _pale) < 0.02:
 		return
 	_pale = amount
-	if not mesh.get_surface_override_material(0):
+	if not is_marked():
 		_update()
 	for s in mesh.mesh.get_surface_count():
 		mesh.get_surface_override_material(s).set_shader_parameter("pale", _pale)
@@ -472,7 +573,7 @@ func burn(amount: float) -> void:
 func char_skin(amount: float, ember := 1.0) -> void:
 	_char = minf(_char + amount, 1.0) if Settings.wounds else 0.0
 	_ember = ember
-	if not mesh.get_surface_override_material(0):
+	if not is_marked():
 		_update()
 		return
 	for s in mesh.mesh.get_surface_count():
@@ -661,7 +762,7 @@ func _update() -> void:
 	for i in range(_pours.size() - 1, -1, -1):       # streams that are over, or whose place has gone
 		if not is_instance_valid(_pours[i]) or _pours[i].check():
 			_pours.remove_at(i)
-	if not mesh.get_surface_override_material(0):
+	if not is_marked():
 		for s: int in _shape().surfaces.size():
 			var surface: Dictionary = _shape().surfaces[s]
 			mesh.set_surface_override_material(s, _skin(surface))

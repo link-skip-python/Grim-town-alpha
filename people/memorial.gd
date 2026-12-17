@@ -26,7 +26,7 @@ func _exit_tree() -> void:
 func _build(who: String) -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(who)
-	var wax := Room.plain(Color(0.55, 0.50, 0.40), 0.5)
+	var wax := Room.plain(Color(0.55, 0.50, 0.40), 0.5, 0.0, true)
 	wax.subsurf_scatter_enabled = true
 	wax.subsurf_scatter_strength = 0.5
 	var fire := Room.glow(Color(1.0, 0.62, 0.18), 4.0)
@@ -42,15 +42,15 @@ func _build(who: String) -> void:
 		flame.rings = 5
 		_flames.append(_add([flame, fire, Transform3D(Basis.IDENTITY, spot + Vector3(0, tall + 0.018, 0))]))
 	# bunches of flowers in paper
-	var green := Room.plain(Color(0.06, 0.16, 0.04), 0.9)
-	var paper := Room.plain(Color(0.34, 0.30, 0.22), 0.9)
+	var green := Room.plain(Color(0.06, 0.16, 0.04), 0.9, 0.0, true)
+	var paper := Room.plain(Color(0.34, 0.30, 0.22), 0.9, 0.0, true)
 	for bunch in 4:
 		var n := Node3D.new()
 		n.position = Vector3(-0.40 + bunch * 0.2, 0.05, dice.randf_range(-0.02, 0.1))
 		n.rotation = Vector3(-1.25, dice.randf_range(-0.6, 0.6), 0, )
 		add_child(n)
 		_add(Belongings._tube(0.07, 0.018, 0.26, Vector3(0, -0.04, 0), paper), n)
-		var petals := Room.plain([Color(0.72, 0.04, 0.05), Color(0.9, 0.88, 0.84), Color(0.85, 0.55, 0.05), Color(0.62, 0.20, 0.45)][dice.randi() % 4], 0.75)
+		var petals := Room.plain([Color(0.72, 0.04, 0.05), Color(0.9, 0.88, 0.84), Color(0.85, 0.55, 0.05), Color(0.62, 0.20, 0.45)][dice.randi() % 4], 0.75, 0.0, true)
 		for k in 13:
 			var a := k * 2.4
 			var off := Vector3(sin(a), 0, cos(a)) * 0.026 * sqrt(float(k))
@@ -66,8 +66,8 @@ func _build(who: String) -> void:
 	frame.position = Vector3(0, 0.20, -0.16)
 	frame.rotation.x = -0.28
 	add_child(frame)
-	_add(Belongings._box(Vector3(0.30, 0.25, 0.018), Vector3.ZERO, Room.plain(Color(0.03, 0.022, 0.016), 0.4)), frame)
-	_add(Belongings._box(Vector3(0.26, 0.21, 0.004), Vector3(0, 0, 0.009), Room.plain(Color(0.50, 0.48, 0.44), 0.8)), frame)
+	_add(Belongings._box(Vector3(0.30, 0.25, 0.018), Vector3.ZERO, Room.plain(Color(0.03, 0.022, 0.016), 0.4, 0.0, true)), frame)
+	_add(Belongings._box(Vector3(0.26, 0.21, 0.004), Vector3(0, 0, 0.009), Room.plain(Color(0.50, 0.48, 0.44), 0.8, 0.0, true)), frame)
 	for line: Array in [[who, 0.035, 46, Color(0.06, 0.05, 0.05)], ["forever in our hearts", -0.045, 20, Color(0.25, 0.22, 0.2)]]:
 		var text := Label3D.new()
 		text.text = line[0]

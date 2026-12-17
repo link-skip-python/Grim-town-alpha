@@ -19,6 +19,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	out = args[0]
 	seed(6)
+	Settings.police = true
+	Settings.cant_die = false
 	if args.size() > 1:
 		Settings.map = args[1]
 	game = load("res://main.tscn").instantiate()

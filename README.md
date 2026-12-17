@@ -1,4 +1,4 @@
-# Town Square
+# Grimtown
 
 A first-person Godot 4.8 game set in a busy town square and five other places. **Adults only (18+): extreme blood and gore.**
 
@@ -31,14 +31,16 @@ You can also open the folder in the Godot 4.8 editor and press F5.
 |---|---|
 | 1 / 2 / 3 | Pistol / taser / rocket launcher |
 | 4 / 5 / 6 | Shotgun / rifle (hold to keep firing) / flamethrower |
-| X | Screw the silencer on the pistol, or off |
+| 7 / 8 / 9 / 0 | Knife / submachine gun / revolver / sniper rifle |
+| Hold Q | The wheel with all sixteen, also the machine gun, grenade, bats, axe and chainsaw |
+| X / V / B | On or off: silencer (pistol, submachine gun, rifle, sniper rifle) / red dot sight (rifle, submachine gun, shotgun) / laser |
 | W A S D, Shift | Walk, run |
 | C or Ctrl | Crouch |
 | Space | Jump, or climb over what is in front of you (benches, counters, car bonnets, broken windows) |
 | L | Torch |
-| Q | Put the weapon away, or take it out (so does a click, or the key of another weapon). Nobody is scared of empty hands |
+| Q | A short press: put the weapon away, or take it out (so does the right mouse button, or the key of another weapon). Nobody is scared of empty hands, until you click: then you punch |
 | R | Reload |
-| Right click | Aim down the sights |
+| Right click | Aim down the sights; throws the knife. With the sniper rifle, Shift holds your breath |
 | E | Talk to somebody, or use what you look at: lights, TVs, radios, taps, cookers. Twice on the locked door of a flat kicks it in (or shoot the lock) |
 | F | Drag a body along. **E** at a bin or cupboard hides it |
 | Esc | Pause, clean up the blood, settings |

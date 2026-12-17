@@ -10,7 +10,7 @@ signal go                             # everybody has loaded it
 signal ended(message: String)
 signal said(who: String, text: String)
 
-const VERSION := 6
+const VERSION := 8
 const PORT := 47624
 const FIND_PORT := 47625
 const ASK := "town-square?"
@@ -37,7 +37,7 @@ var joined: bool:
 
 var anims: Array = []                 # every movement has a number
 var players := {}                     # number -> {name, head, clothes, seat}
-var rules := {"map": "town", "people": 25, "weapons": [true, true, true, true, true, true], "friendly_fire": true, "police": true, "death": "respawn"}
+var rules := {"map": "town", "people": 25, "weapons": range(16).map(func(_i: int) -> bool: return true), "friendly_fire": true, "police": true, "death": "respawn"}
 var stats := {}                       # number -> {kills, headshots, limbs}
 var cast: Array = []                  # [model, name] of every townsperson
 var games := {}                       # what find_games() has found: key -> details
@@ -487,7 +487,7 @@ func tell_shot(npc: Npc, hit: Dictionary, dir: Vector3) -> void:
 @rpc("any_peer", "reliable")
 func _shot(id: int, hit: Dictionary, dir: Vector3) -> void:
 	var npc := _who(id)
-	if not (_shooter(Weapon.PISTOL) or _shooter(Weapon.SHOTGUN) or _shooter(Weapon.RIFLE)) or not npc or not _is_hit(hit, npc) or not dir.is_normalized():
+	if not _shooter(-1) or hit.has("melee") and (not hit.melee is int or not _shooter(clampi(hit.melee, 0, Weapon.COUNT - 1))) or not npc or not _is_hit(hit, npc) or not dir.is_normalized():
 		return
 	var by := multiplayer.get_remote_sender_id()
 	if npc is Friend and not rules.friendly_fire:
@@ -516,7 +516,11 @@ func _is_hit(hit: Dictionary, npc: Npc) -> bool:
 			return false
 	if not hit.get("burst", 0) is int or not hit.get("pellets", 0) is int or hit.get("pellets", 0) < 0 or hit.get("pellets", 0) > Weapon.PELLETS:
 		return false
-	if not hit.get("power", 1.0) is float or not hit.get("distance") is float or absf(hit.get("power", 1.0) - 1.0) > 0.6:
+	if not hit.get("power", 1.0) is float or not hit.get("distance") is float or hit.get("power", 1.0) < 0.4 or hit.get("power", 1.0) > 2.5:
+		return false
+	if not hit.get("tears", 0.0) is float or hit.get("tears", 0.0) < 0.0 or hit.get("tears", 0.0) > 1.2:
+		return false
+	if hit.has("melee") and (not (hit.melee in Weapon.BLADES or hit.melee is int and hit.melee == Weapon.FIST) or not hit.get("line") is Vector3 or not hit.line.is_finite()):
 		return false
 	if hit.get("pellets", 0) > 0:
 		if not hit.get("more") is PackedVector3Array or not hit.get("bones") is PackedInt32Array or hit.more.size() != hit.bones.size() or hit.more.size() > Weapon.PELLETS:
@@ -639,7 +643,7 @@ func _fired(shot: Dictionary) -> void:
 		if other != 1 and other != by:
 			_fired_seen.rpc_id(other, by, shot)
 	_fired_seen(by, shot)
-	game._on_shot(shot.from, Weapon.SILENCED if shot.silenced and shot.weapon == Weapon.PISTOL else Weapon.LOUDNESS[shot.weapon])
+	game._on_shot(shot.from, Weapon.SILENCED if shot.silenced and shot.weapon in Weapon.TUBES else Weapon.LOUDNESS[shot.weapon])
 
 
 @rpc("authority", "reliable")

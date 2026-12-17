@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/name="Town Square"
+config/name="Grimtown"
 run/main_scene="res://start.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 

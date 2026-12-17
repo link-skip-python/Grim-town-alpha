@@ -1,17 +1,31 @@
 class_name Pane
 extends MeshInstance3D
-## A window that bursts when something goes through it. Lies in its own XY plane.
+## A window. Every shot splits the glass into pieces along the cracks; what has nothing to hold on to falls out, and at
+## last all of it does. Lies in its own XY plane.
+
+## One piece that is still in the frame.
+class Bit:
+	var shape := PackedVector2Array()
+	var mid := Vector2.ZERO
+	var wide := 0.0
+	var framed := false
+	var tilt := Color.WHITE
+	var near: Array[Bit] = []
+	var gone := false
 
 const LAYER := 256              # stops people, not bullets
 
 static var _glass: StandardMaterial3D
-static var _shard: ArrayMesh
-static var _heap_look: StandardMaterial3D
 
 var size := Vector2.ONE
 var whole := true
 var _harm := 0.0              # at 1 it falls apart
 var _hits := PackedVector4Array()
+var _bits: Array[Bit] = []
+var _fresh: Array[Bit] = []       # whose neighbours are not known yet
+var _chance := RandomNumberGenerator.new()
+var _waiting := false
+var _last := Vector3.FORWARD
 var _stains := PackedVector4Array()
 var _look: ShaderMaterial
 var _body: StaticBody3D
@@ -62,14 +76,165 @@ func hit(from: Vector3, to: Vector3) -> void:
 	var a := inv * from
 	var b := inv * to
 	var at := a.lerp(b, a.z / (a.z - b.z))
-	_harm += randf_range(0.30, 0.52) / clampf(sqrt(size.x * size.y), 0.6, 1.5)
-	if _harm >= 1.0:
-		burst(to - from)
-		return
-	if _hits.size() < 4:
-		_hits.append(Vector4(at.x, at.y, randf(), clampf(minf(size.x, size.y) * 0.8, 0.25, 0.9)))
-		_show()
+	var place := Vector2(at.x, at.y)
+	_last = (to - from).normalized()
+	if not _crack(place):
+		return                                       # through a hole that is there already
+	_harm += _chance.randf_range(0.30, 0.52) / clampf(sqrt(size.x * size.y), 0.6, 1.5)
+	if _hits.size() >= 8:
+		_hits.remove_at(0)
+	_hits.append(Vector4(at.x, at.y, _chance.randf(), 0.03))
+	for bit: Bit in _bits.duplicate():               # what is right at the hole often goes too
+		var far := bit.mid.distance_to(place)
+		if far < 0.016 or far < 0.12 and bit.wide < 0.06 and _chance.randf() < 0.4:
+			_fall(bit, 1.6)
 	Gore.here.sound("sounds/glass_crack_%d.wav" % (randi() % 3), global_transform * Vector3(at.x, at.y, 0), 0.0, randf_range(0.9, 1.15))
+	if not _waiting:                                 # all pellets of a shotgun at once
+		_waiting = true
+		_after.call_deferred()
+
+
+## Splits the piece that was hit: cracks run away from the hole, and others go around it.
+func _crack(place: Vector2) -> bool:
+	if _bits.is_empty():
+		_chance.seed = hash(Vector3i(global_position * 50.0))        # the same cracks on every PC
+		var all := Bit.new()
+		var half := size / 2
+		all.shape = PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)])
+		_bits.append(all)
+	var old: Bit = null
+	for bit in _bits:
+		if Geometry2D.is_point_in_polygon(place, bit.shape):
+			old = bit
+			break
+	if old == null:
+		return false
+	var reach := 0.0
+	for p in old.shape:
+		reach = maxf(reach, p.distance_to(place))
+	var rays := _chance.randi_range(11, 16) if reach > 0.3 else _chance.randi_range(6, 9)
+	var turn := _chance.randf() * TAU
+	var angles: Array[float] = []
+	for i in rays:
+		angles.append(turn + TAU * (i + _chance.randf_range(-0.36, 0.36)) / rays)
+	_remove(old)
+	for i in rays:
+		var a := Vector2.from_angle(angles[i])
+		var b := Vector2.from_angle(angles[(i + 1) % rays])
+		var near_a := 0.0
+		var near_b := 0.0
+		var ring := 0.013
+		while true:
+			var last := ring > reach
+			var far_a := 20.0 if last else ring * _chance.randf_range(0.85, 1.2)
+			var far_b := 20.0 if last else ring * _chance.randf_range(0.85, 1.2)
+			ring *= _chance.randf_range(1.9, 2.9)
+			if not last and near_a > 0.0 and _chance.randf() < 0.12 + 0.5 * smoothstep(0.1, 0.8, ring):
+				continue                                  # no crack across here
+			var cell := PackedVector2Array([place + a * near_a, place + b * near_b, place + b * far_b, place + a * far_a])
+			if near_a == 0.0:
+				cell = PackedVector2Array([place, place + b * far_b, place + a * far_a])
+			for shape in Geometry2D.intersect_polygons(old.shape, cell):
+				if Shards.area(shape) > 2e-5:
+					_add(shape)
+			near_a = far_a
+			near_b = far_b
+			if last:
+				break
+	return true
+
+
+func _add(shape: PackedVector2Array) -> void:
+	var bit := Bit.new()
+	bit.shape = shape
+	bit.mid = Shards.middle(shape)
+	for p in shape:
+		bit.wide = maxf(bit.wide, p.distance_to(bit.mid))
+	bit.tilt = Color(_chance.randf(), _chance.randf(), _chance.randf())
+	_bits.append(bit)
+	_fresh.append(bit)
+
+
+func _remove(bit: Bit) -> void:
+	bit.gone = true
+	_bits.erase(bit)
+	for other in bit.near:
+		other.near.erase(bit)
+	bit.near.clear()
+
+
+## Which pieces hold each other, and which ones the frame holds.
+func _join() -> void:
+	var half := size / 2 - Vector2.ONE * 0.0015
+	for bit in _fresh:
+		if bit.gone:
+			continue
+		var n := bit.shape.size()
+		for i in n:
+			var a := bit.shape[i]
+			var b := bit.shape[(i + 1) % n]
+			var out := (b - a).orthogonal().normalized() * 0.002
+			if out.dot((a + b) / 2 - bit.mid) < 0.0:
+				out = -out
+			for t: float in ([0.5] if a.distance_to(b) < 0.12 else [0.2, 0.5, 0.8]):
+				var p := a.lerp(b, t) + out
+				if absf(p.x) > half.x or absf(p.y) > half.y:
+					bit.framed = true
+					continue
+				for other in _bits:
+					if absf(p.x - other.mid.x) < other.wide and absf(p.y - other.mid.y) < other.wide and other != bit and Geometry2D.is_point_in_polygon(p, other.shape):
+						if not other in bit.near:
+							bit.near.append(other)
+						if not bit in other.near:
+							other.near.append(bit)
+						break
+	_fresh.clear()
+
+
+func _after() -> void:
+	_waiting = false
+	if not whole:
+		return
+	_join()
+	# what the frame does not hold any more, not even through others, falls
+	var held := {}
+	var edge: Array[Bit] = []
+	for bit in _bits:
+		if bit.framed:
+			held[bit] = true
+			edge.append(bit)
+	while edge:
+		var bit: Bit = edge.pop_back()
+		for other in bit.near:
+			if not held.has(other):
+				held[other] = true
+				edge.append(other)
+	var left := 0.0
+	for bit: Bit in _bits.duplicate():
+		if held.has(bit):
+			left += Shards.area(bit.shape)
+		else:
+			_fall(bit, 0.5)
+	if _harm >= 1.0 or left < size.x * size.y * 0.55:
+		burst(_last, 1.1)
+	else:
+		_redraw()
+		_show()
+
+
+func _red(bit: Bit) -> bool:
+	for one in _stains:
+		if bit.mid.distance_to(Vector2(one.x, one.y)) < one.z * 0.6:
+			return true
+	return false
+
+
+func _fall(bit: Bit, hard: float) -> void:
+	_remove(bit)
+	if bit.wide < 0.009 or bit.wide < 0.02 and randf() < 0.4:
+		return
+	var spin := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * minf(0.35 / maxf(bit.wide, 0.03), 7.0)
+	Shards.get_here().drop(bit.shape, global_transform, _last * hard * randf_range(0.15, 1.0) + Vector3(randfn(0, 0.15), randfn(0, 0.1), randfn(0, 0.15)), spin, _red(bit))
 
 
 ## Blood flies against it from here.
@@ -102,6 +267,7 @@ func _show() -> void:
 		material_override = _look
 	_look.set_shader_parameter("now", Time.get_ticks_msec() / 1000.0)
 	_look.set_shader_parameter("hit_count", _hits.size())
+	_look.set_shader_parameter("broken", not _bits.is_empty())
 	_look.set_shader_parameter("stain_count", _stains.size())
 	if _hits:
 		_look.set_shader_parameter("hits", _hits)
@@ -109,99 +275,110 @@ func _show() -> void:
 		_look.set_shader_parameter("stains", _stains)
 
 
-func burst(push: Vector3) -> void:
+## All of it comes down, except for some teeth in the frame.
+func burst(push: Vector3, hard := 5.0) -> void:
 	if not whole:
 		return
+	var dir := push.normalized()
+	if _bits.is_empty():
+		_crack(Vector2(randfn(0, 0.18) * size.x, randfn(0, 0.18) * size.y).clamp(size * -0.45, size * 0.45))
+	_join()
 	whole = false
-	material_override = _glass
+	_last = dir
 	_body.queue_free()
 	Gore.here.sound("sounds/glass.wav", global_position, 3.0, randf_range(0.88, 1.12))
-	if _shard == null:
-		_shard = _make_shard()
+	var teeth: Array[Bit] = []
+	for bit: Bit in _bits.duplicate():
+		if bit.framed and randf() < (0.6 if hard < 2.0 else 0.35):
+			_tooth(bit, teeth)
+	for bit: Bit in _bits.duplicate():
+		_fall(bit, hard)
+	_bits = teeth
+	_redraw()
+	_show()
+	_powder(dir, hard)
+
+
+## A piece breaks off close to the frame, and what is in the frame stays.
+func _tooth(bit: Bit, teeth: Array[Bit]) -> void:
+	var half := size / 2
+	var edge := PackedVector2Array()
+	for p in bit.shape:
+		if absf(p.x) > half.x - 0.002 or absf(p.y) > half.y - 0.002:
+			edge.append(p)
+	if edge.size() < 2:
+		return
+	var root := Shards.middle(edge)
+	var inward := (bit.mid - root).normalized()
+	var parts := Shards.cut(bit.shape, root + inward * randf_range(0.015, 0.13), inward.orthogonal().rotated(randf_range(-0.9, 0.9)))
+	if parts.size() < 2:
+		return
+	_remove(bit)
+	for part in parts:
+		var one := Bit.new()
+		one.shape = part
+		one.mid = Shards.middle(part)
+		one.tilt = bit.tilt
+		for p in part:
+			one.wide = maxf(one.wide, p.distance_to(one.mid))
+		if one.mid.distance_to(root) < bit.mid.distance_to(root) * 0.6:
+			teeth.append(one)
+		else:
+			_fall(one, 1.0)
+
+
+## The finest bits, which glitter for a moment.
+func _powder(dir: Vector3, hard: float) -> void:
 	var fly := CPUParticles3D.new()
 	fly.one_shot = true
-	fly.amount = clampi(int(size.x * size.y * 46.0), 24, 160)
-	fly.lifetime = 1.1
+	fly.amount = clampi(int(size.x * size.y * 60.0), 30, 130)
+	fly.lifetime = 0.9
 	fly.explosiveness = 1.0
 	fly.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	fly.emission_box_extents = Vector3(size.x / 2, size.y / 2, 0.01)
-	fly.direction = global_basis.inverse() * (push.normalized() + Vector3(0, 0.1, 0))
-	fly.spread = 38.0
-	fly.initial_velocity_min = 0.2
-	fly.initial_velocity_max = 3.2
+	fly.direction = global_basis.inverse() * dir
+	fly.spread = 50.0
+	fly.initial_velocity_min = 0.1
+	fly.initial_velocity_max = 0.8 + hard * 0.5
 	fly.gravity = Vector3(0, -9.8, 0)
 	fly.particle_flag_rotate_y = true
 	fly.angle_max = 360.0
-	fly.angular_velocity_min = -500.0
 	fly.angular_velocity_max = 500.0
-	fly.scale_amount_min = 0.35
-	fly.scale_amount_max = 1.6
-	fly.mesh = _shard
+	fly.scale_amount_min = 0.3
+	var grain := BoxMesh.new()
+	grain.size = Vector3(0.007, 0.005, 0.003)
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.8, 0.93, 0.9, 0.6)
+	m.roughness = 0.05
+	grain.material = m
+	fly.mesh = grain
 	fly.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fly)
 	fly.emitting = true
-	get_tree().create_timer(1.6).timeout.connect(fly.queue_free)
-	mesh = _jagged()
-	get_tree().create_timer(0.55).timeout.connect(_heap.bind(push.normalized()))
+	get_tree().create_timer(1.4).timeout.connect(fly.queue_free)
 
 
-## What stays in the frame.
-func _jagged() -> ArrayMesh:
+## The pieces that are left. UV.x is how far it is to the nearest crack, the colour how the piece is tilted.
+func _redraw() -> void:
+	if _bits.is_empty():
+		mesh = null
+		return
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half := size / 2
-	var edge := [[Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(0, 1)], [Vector2(half.x, -half.y), Vector2(half.x, half.y), Vector2(-1, 0)],
-		[Vector2(half.x, half.y), Vector2(-half.x, half.y), Vector2(0, -1)], [Vector2(-half.x, half.y), Vector2(-half.x, -half.y), Vector2(1, 0)]]
-	for side: Array in edge:
-		var a: Vector2 = side[0]
-		var b: Vector2 = side[1]
-		var along := a
-		while along.distance_to(a) < a.distance_to(b) - 0.02:
-			var next := along.move_toward(b, randf_range(0.05, 0.22))
-			if randf() < 0.72:
-				var tip: Vector2 = along.lerp(next, randf_range(0.1, 0.9)) + side[2] * (0.03 + 0.22 * pow(randf(), 2.5))
-				for p: Vector2 in [along, next, tip]:
-					tool.set_normal(Vector3.BACK)
-					tool.add_vertex(Vector3(p.x, p.y, 0))
-			along = next
-	return tool.commit()
-
-
-func _heap(push: Vector3) -> void:
-	var low := global_position - Vector3(0, size.y / 2, 0)
-	if _heap_look == null:
-		_heap_look = _glass.duplicate()
-		_heap_look.albedo_color = Color.WHITE
-		_heap_look.vertex_color_use_as_albedo = true
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.use_colors = true
-	many.mesh = _shard
-	many.instance_count = int(size.x * 26.0)
-	var red := clampf(_stains.size() * 0.22, 0.0, 0.7)
-	var flat := push * Vector3(1, 0, 1)
-	for i in many.instance_count:
-		var at := low + global_basis.x * randf_range(-0.5, 0.5) * size.x + flat * absf(randfn(0.35, 0.45)) + global_basis.z * randfn(0, 0.12)
-		at.y = Town.height_at(at) + 0.004
-		many.set_instance_color(i, Color(0.10, 0.004, 0.003, 0.85) if randf() < red else Color(0.75, 0.85, 0.83, 0.35))
-		many.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(randfn(0, 0.12), randf() * TAU, randfn(0, 0.12))).scaled(Vector3.ONE * randf_range(0.3, 1.5)), at))
-	var m := MultiMeshInstance3D.new()
-	m.multimesh = many
-	m.material_override = _heap_look
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.visibility_range_end = 25.0
-	m.top_level = true
-	add_child(m)
-	m.global_transform = Transform3D.IDENTITY
-
-
-static func _make_shard() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_normal(Vector3.UP)
-	for p: Vector3 in [Vector3(-0.03, 0, -0.02), Vector3(0.035, 0, -0.012), Vector3(0.004, 0, 0.045)]:
-		tool.add_vertex(p)
-	var m: StandardMaterial3D = _glass.duplicate()
-	m.albedo_color = Color(0.75, 0.85, 0.83, 0.5)
-	tool.set_material(m)
-	return tool.commit()
+	tool.set_normal(Vector3.BACK)
+	var half := size / 2 - Vector2.ONE * 0.001
+	for bit in _bits:
+		tool.set_color(bit.tilt)
+		var n := bit.shape.size()
+		for i in n:
+			var a := bit.shape[i]
+			var b := bit.shape[(i + 1) % n]
+			var in_frame := absf(a.x) > half.x and absf(b.x) > half.x and a.x * b.x > 0.0 or absf(a.y) > half.y and absf(b.y) > half.y and a.y * b.y > 0.0
+			var deep := absf((b - a).normalized().cross(bit.mid - a))
+			tool.set_uv(Vector2(1.0 if in_frame else deep, 0))
+			tool.add_vertex(Vector3(bit.mid.x, bit.mid.y, 0))
+			tool.set_uv(Vector2(1.0 if in_frame else 0.0, 0))
+			tool.add_vertex(Vector3(a.x, a.y, 0))
+			tool.add_vertex(Vector3(b.x, b.y, 0))
+	mesh = tool.commit()

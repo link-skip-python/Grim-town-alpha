@@ -94,3 +94,50 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - 29 drag bodies, with a trail. 30 hide bodies in bins and cupboards. 31 glass cracks first, bloody shards. 32 slow motion for special kills: always.
 - 33 birds fly better (flocks). 34 rain thins and washes blood away. 35 workers with mops. 36 more varied gore sounds.
 - The user left at question 36 and said: make all this, do all stages until the full game is finished.
+
+## 10. The 140 answers (17 December 2026)
+
+
+Asked for directly: a knife, the game should look better and run better.
+
+- Knife: switchblade, only stabs, quiet takedown from behind, cuts exactly where you hit, next number key, endless throwing, stays bloody; some people fight back when they see it.
+- Looks worst: hands and weapons (hands, guns, grip and moves), light (outside flat, inside fake), buildings and streets (roads, walls, more different houses).
+- Style: body camera (off / light / strong in settings), overlay with date and REC can be switched. Gun moves freely before the camera turns. Gloves or bare hands in the menu. Always sunny.
+- Speed: bad with blood or bodies, loading and explosions. Always 60 fps. 10 bodies stay, blood stays a few minutes, simpler smoke. Loading: "idk" -> load while in the menu.
+- Weapons: sniper, SMG, machine gun, revolver; grenade (normal), baseball bat, spiked bat, axe, chainsaw. Parts: sights, torch and laser, silencers, bigger magazines. Ammo: choose in settings. No jamming. Real recoil. Bullets go through thin walls. Echo and ringing ears indoors. Weapon wheel. No picking up from the ground. Things around you as weapons: many. Punching.
+- People: fight back, daily life, talk to you (hello, get down, give me your money, go away). 40 people. A few carry guns. Gang members. No money.
+- Police: work as a team, difficulty in settings, no stars.
+- Cars: drivable, view from the seat, pistol out of the window, dents and parts fall off, people fly when hit; a few cars in traffic.
+- Maps: skyscraper, hotel. Town a lot bigger, with police station, restaurant, bank.
+
+### 57 to 104
+- Skyscraper: offices, working lifts, roof, building site, 20+ floors. Hotel: modern and rich.
+- Bigger town: main road, poor area, park with lake, houses with gardens. Simpler far away, plus haze. Most houses can be entered (insides load when near).
+- Bank: hostages (shield, walk along, let go), blow up the vault, alarm. Police station: wake up in a cell, attack it, open the cells.
+- No missions. Modes: play as a cop (free patrol, one partner), zombies (waves, mostly slow, some fast). Friends: free play only, same network, player count as now, Discord for talking.
+- Character: tattoos and gloves. Climb through windows. A little tired from running. Bandages to heal. Hurt: shaky aim, blood on your hands.
+- Blood is great already, leave it. Bodies fall more naturally. Gore sounds as they are now. Axe, chainsaw, sniper, machine gun and cars take limbs off.
+- People look good enough; walking and running away look wrong. A few puddles. CLOUDY light (replaces always sunny). Lamps on inside. Eyes adapt only a little.
+- Air: dust in rooms, gun smoke, leaves and paper. Own words: "do glass sims for car windows and apartment windows ETC and do gun smoke sim so it smokes after firing (at the barrel)". House glass: hole and cracks, then shards. Car glass like real cars. Shards just lie there. More shots, more barrel smoke; only the machine gun glows.
+- Walls: sparks on metal, holes you see through, pieces break off. Shells bounce and stay a few minutes. Doors break bit by bit, TVs and lamps break. No collapsing houses.
+- Gang warns you first. People punch, grab the weapon arm, throw things. Daily life: home, going out, working, driving.
+- Own words: "the voices dont sound real FIX".
+
+### 105 to 140
+- Voices: real recordings (free) for screams and shouts, better AI voice for talking. Now: no feeling, robot, weird lines, too often the same. More birds and wind.
+- Music only in the menu. What shows on the screen: choose in settings. No crosshair, use the sights. Paper map on M.
+- Body camera: sounds like a small mic, blood on the lens, glitch when hit, shakes when running. Photo mode yes, replay no. Dying: camera falls with you.
+- No test room. Fun switches: explosive bullets, slow motion on a key. Statistics with achievements. Own keys (no controller).
+- Sniper: real scope that sways, hold Shift. Takedown: short and quick. People only call the police if they saw YOU (a body alone is not enough).
+- Arrest: weapon away and hands up, wake up in the cell, break out. Restaurant: sit down and eat, heals a little.
+- Cars to drive: normal cars and a motorbike; easy but heavy.
+- Free CC0 models and textures from the internet: yes. Game up to 5 GB, RAM below 3 GB. Automatic graphics only as a switch.
+- Order: ALL NEW WEAPONS FIRST, then better people (voices, talking, daily life), then looks and speed, driving, bigger town, maps, modes.
+- "Just tell me" when a part is done (do not launch it). Test everything before saving. Real .exe after the next big part.
+- Name: the user will think of one. Menu: security room, screens show the town live. Small choices are mine, ask for big things.
+
+### Where it stands (18 December 2026)
+- Done: all new weapons, knife, glass that breaks like glass, barrel smoke; bumps on clothes, skin, sleeves and walls, worn paint, cloudy sky (switch), body camera (off, light, strong, date and REC), gun ahead of the view, dirty cars, worn roads, cheaper shadows, 10 bodies.
+- Open from looks and speed: hitch at the first explosion (about 0.25 s), better hands, more kinds of houses, light inside, loading while in the menu.
+- Open sims: shells that stay, sparks, chipped walls, doors bit by bit, TVs and lamps, dust, leaves and paper.
+- Next: better people and voices, then cars to drive.

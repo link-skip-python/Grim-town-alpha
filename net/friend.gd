@@ -180,8 +180,9 @@ func _process(delta: float) -> void:
 	_hold.gun = _guns[weapon]
 	for i in Weapon.COUNT:
 		_guns[i].visible = i == weapon and not lying and gesture == NOTHING and not away
-	_guns[Weapon.PISTOL].get_node("Silencer").visible = silenced
-	_flash.visible = time - _shot_at < 0.05 and (weapon in [Weapon.SHOTGUN, Weapon.RIFLE] or weapon == Weapon.PISTOL and not silenced)
+	if weapon in Weapon.TUBES:
+		_guns[weapon].get_node("Silencer").visible = silenced
+	_flash.visible = time - _shot_at < 0.05 and (weapon in [Weapon.SHOTGUN, Weapon.RIFLE, Weapon.SMG, Weapon.REVOLVER, Weapon.SNIPER, Weapon.MG, Weapon.PISTOL]) and not (silenced and weapon in Weapon.TUBES)
 	if _stream:
 		_stream.emitting = weapon == Weapon.FLAMER and time - _shot_at < 0.3 and not lying
 		if _stream.emitting:
@@ -252,11 +253,19 @@ func fire(shot: Dictionary) -> void:
 	_hold.kick = 1.0
 	var from := muzzle()
 	match shot.weapon:
-		Weapon.PISTOL, Weapon.RIFLE:
+		Weapon.KNIFE when shot.stain > 0.5:
+			_fly(shot)
+		Weapon.GRENADE when shot.stain > 0.5:
+			_fly(shot)
+		Weapon.KNIFE, Weapon.BAT, Weapon.SPIKED, Weapon.AXE, Weapon.GRENADE:
+			Gore.here.sound("weapon/whoosh.wav", from, -6.0, randf_range(0.9, 1.1))
+		Weapon.SAW:
+			Gore.here.sound("weapon/saw.wav", from, 0.0, randf_range(0.95, 1.05))
+		Weapon.PISTOL, Weapon.RIFLE, Weapon.SMG, Weapon.REVOLVER, Weapon.SNIPER, Weapon.MG:
 			silenced = shot.silenced
 			_flash.global_position = from
-			var quiet: bool = silenced and shot.weapon == Weapon.PISTOL
-			Gore.here.sound("weapon/%s.wav" % ("rifle" if shot.weapon == Weapon.RIFLE else "silenced" if quiet else "shot"), from, -8.0 if quiet else 10.0, randf_range(0.95, 1.05))
+			var quiet: bool = silenced and shot.weapon in Weapon.TUBES
+			Gore.here.sound("weapon/%s.wav" % ("silenced" if quiet else String(Weapon.BULLET[shot.weapon].sound)), from, -8.0 if quiet else 10.0, randf_range(0.95, 1.05))
 			game.player.weapon._birds(from, shot.end)
 			if shot.normal != Vector3.ZERO:
 				game.player.weapon._impact(shot.end, shot.normal)
@@ -296,6 +305,11 @@ func fire(shot: Dictionary) -> void:
 			Rocket.new().launch(game, game.player.weapon.warhead(), shot.from, (shot.end - shot.from).normalized(), self)
 
 
+func _fly(shot: Dictionary) -> void:
+	Gore.here.sound("weapon/whoosh.wav", shot.from, -8.0, 1.3)
+	Thrown.new().launch(game, shot.weapon, shot.from, (shot.end as Vector3).limit_length(30.0), self, false)
+
+
 # -- getting hurt ---------------------------------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
@@ -330,6 +344,10 @@ func _physics_process(delta: float) -> void:
 ## Chosen in the settings: everything still hurts, but nothing kills or tears apart.
 func spared() -> bool:
 	return mine and Settings.cant_die and not Net.online and state != State.DEAD
+
+
+func _is_spared() -> bool:
+	return spared()
 
 
 func die(at: Vector3, impulse: Vector3) -> void:

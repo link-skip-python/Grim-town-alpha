@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -38,6 +38,9 @@ var mirrors := true       # wet ground and blood reflect, corners are darker
 var beams := true         # sunbeams in the air
 var lens := true          # glare and dirt on the lens
 var depth_blur := true    # the background blurs when you aim
+var body_cam := 1         # 0 off, 1 light, 2 strong
+var cam_text := false     # REC, date and time
+var gray := true          # a cloudy sky instead of a sunny one
 var show_fps := false
 var volume := 0.8
 var screams := 0.8
@@ -47,6 +50,9 @@ var mouse := 1.0
 var movement := 1.0       # how much the camera moves along with every step
 var police := true        # they come when somebody calls them
 var cant_die := false     # still hurts, never kills: only when playing alone
+var endless := true       # always another magazine
+var big_magazines := false
+var crosshair := false    # without it: use the sights
 var fullscreen := false
 var player_name := ""     # in games with others
 var head := "Male_Adult_05"
@@ -60,8 +66,13 @@ func _ready() -> void:
 	AudioServer.set_bus_name(bus, "Screams")
 	AudioServer.add_bus(bus + 1)
 	AudioServer.set_bus_name(bus + 1, "Voices")
+	AudioServer.add_bus(bus + 2)
+	AudioServer.set_bus_name(bus + 2, "Guns")
+	var echo := AudioEffectReverb.new()
+	echo.wet = 0.0
+	AudioServer.add_bus_effect(bus + 2, echo)
 	var file := ConfigFile.new()
-	if file.load(FILE) == OK:
+	if file.load(FILE) == OK or file.load(OS.get_user_data_dir().get_base_dir() + "/Town Square/settings.cfg") == OK:       # its name until December 2026
 		for key: String in KEYS:
 			set(key, file.get_value("settings", key, get(key)))
 	apply()

@@ -1,10 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled;
-// A window that has been hit: a hole, cracks like a spider's web, and the blood that flew against it.
+// A window that has been hit: the cracks between its pieces, and the blood that flew against it.
 uniform vec2 size = vec2(1.0);
-uniform vec4 hits[4];            // where, own number, how far the cracks go
+uniform vec4 hits[8];            // where, own number, how far it is crushed
 uniform int hit_count = 0;
 uniform vec4 stains[6];          // where, how wide, when
+uniform bool broken = false;
 uniform int stain_count = 0;
 uniform float now = 0.0;
 varying vec2 at;
@@ -30,25 +31,17 @@ void fragment() {
 	float crack = 0.0;
 	float shard = 0.5;
 	float fine = length(VERTEX) * 0.00055 + 0.0004;
-	for (int i = 0; i < hit_count; i++) {
-		vec2 d = at - hits[i].xy;
-		float far = length(d);
-		float own = hits[i].z;
-		if (far < 0.007 + 0.004 * noise(d * 300.0 + own)) {
-			discard;
+	vec3 lean = vec3(0.0);
+	if (broken) {                                  // UV.x: how far to the nearest crack
+		float jag = UV.x + (noise(at * 240.0) - 0.5) * 0.0007;
+		crack = smoothstep(fine * 2.6, fine * 0.9, jag);
+		crack = max(crack, 0.30 * smoothstep(0.009, 0.0, jag));
+		shard = COLOR.r;
+		lean = COLOR.rgb - 0.5;
+		for (int i = 0; i < hit_count; i++) {      // crushed white around the hole
+			float far = length(at - hits[i].xy);
+			crack = max(crack, smoothstep(hits[i].w, 0.006, far) * (0.35 + 0.6 * noise(at * 420.0)));
 		}
-		float a = atan(d.y, d.x) / TAU + 0.5 + (noise(d * 9.0 + own) - 0.5) * 0.012;
-		float rays = 13.0 + floor(own * 6.0);
-		float cell = floor(a * rays);
-		float edge = (hash(vec2(cell, own * 9.0)) - 0.5) * 0.7;
-		float to_ray = abs(fract(a * rays) - 0.5 - edge * 0.6) / rays * TAU * far;
-		float reach = hits[i].w * (0.35 + 0.9 * hash(vec2(cell + 3.0, own)));
-		crack = max(crack, smoothstep(fine * 2.0, fine * 0.5, to_ray) * step(far, reach));
-		float ring = log(far * 60.0 + 1.0) * 2.2 + hash(vec2(cell, own + 4.0)) * 0.5;
-		float to_ring = abs(fract(ring) - 0.5) * far / 2.2;
-		crack = max(crack, smoothstep(fine * 2.0, fine * 0.5, to_ring) * step(far, reach * 0.55) * step(0.35, hash(vec2(floor(ring), cell))));
-		crack = max(crack, smoothstep(0.022, 0.008, far) * 0.8);
-		shard += (hash(vec2(cell, floor(ring))) - 0.5) * step(far, reach);
 	}
 	float red = 0.0;
 	for (int i = 0; i < stain_count; i++) {
@@ -73,8 +66,8 @@ void fragment() {
 	vec3 glass = vec3(0.62, 0.72, 0.70);
 	float a = 0.10 + 0.03 * shard;
 	ALBEDO = mix(mix(glass, vec3(0.85, 0.93, 0.92), crack), mix(vec3(0.07, 0.003, 0.002), vec3(0.02, 0.0006, 0.0005), noise(at * 60.0)), red);
-	ALPHA = max(mix(a, 0.42, crack), red * 0.93);
+	ALPHA = max(mix(a, 0.78, crack), red * 0.93);
 	ROUGHNESS = mix(mix(0.04, 0.3, crack), 0.2, red);
 	SPECULAR = 0.7;
-	NORMAL = normalize(NORMAL + (vec3(shard - 0.5, fract(shard * 7.0) - 0.5, 0.0)) * 0.07 * step(0.5, float(hit_count)));
+	NORMAL = normalize(NORMAL + vec3(lean.xy, 0.0) * 0.16);
 }

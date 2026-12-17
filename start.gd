@@ -250,7 +250,7 @@ func _hold_player(held: bool) -> void:
 
 func _main_menu() -> void:
 	var box := _new_page(Color(0, 0, 0, 0.0), 560, true)
-	var title := _scratched(_label(box, "TOWN SQUARE", 92, Color(0.62, 0.02, 0.02)), 0.45)
+	var title := _scratched(_label(box, "GRIMTOWN", 104, Color(0.62, 0.02, 0.02)), 0.45)
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.add_theme_constant_override("outline_size", 10)
 	title.add_theme_color_override("font_outline_color", Color(0.10, 0.0, 0.0, 0.8))
@@ -347,6 +347,9 @@ func _settings(back: Callable) -> void:
 	_slider(box, "movement", "Camera moves with every step", 0.0, 1.5)
 	_switch(box, "police", "Police come when somebody calls them")
 	_switch(box, "cant_die", "You cannot die (when playing alone)")
+	_switch(box, "endless", "Endless ammo")
+	_switch(box, "big_magazines", "Bigger magazines")
+	_switch(box, "crosshair", "Dot in the middle of the screen")
 	_label(box, "Changes to gore apply to what happens from now on.", 16, Color(0.7, 0.67, 0.65))
 	_space(box, 8)
 	_button(box, "Graphics", _graphics.bind(_settings.bind(back)))
@@ -377,6 +380,9 @@ func _graphics(back: Callable) -> void:
 	_switch(box, "mirrors", "Reflections and dark corners")
 	_switch(box, "beams", "Sunbeams")
 	_switch(box, "lens", "Glare and dirt on the lens")
+	_switch(box, "gray", "Cloudy sky")
+	_choice(box, "body_cam", "Body camera", ["Off", "Light", "Strong"])
+	_switch(box, "cam_text", "Body camera: date and REC")
 	_switch(box, "depth_blur", "Blur behind the target when aiming")
 	_switch(box, "fullscreen", "Fullscreen")
 	_switch(box, "show_fps", "Show frames per second")

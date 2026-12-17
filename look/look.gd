@@ -18,6 +18,9 @@ var mood: Dictionary = MOODS.get(Town.kind, {})
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
 var _flare := ColorRect.new()
+var _panorama: PanoramaSkyMaterial
+var _shown := ""
+var _rain := 0.0
 var _glare := 0.0
 var _seen := 0.0
 var _check := 0.0
@@ -25,7 +28,7 @@ var _check := 0.0
 
 func _ready() -> void:
 	var material := PanoramaSkyMaterial.new()
-	material.panorama = load("res://textures/sky.hdr")
+	_panorama = material
 	var sky := Sky.new()
 	sky.sky_material = material
 	if mood:
@@ -41,7 +44,10 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = mood.get("exposure", 1.15)
 	env.ssao_enabled = true
-	env.ssao_intensity = 1.6
+	env.ssao_intensity = 2.2
+	env.ssao_radius = 0.8
+	env.ssao_light_affect = 0.25       # corners and gaps stay darker in the sun too
+	env.ssao_ao_channel_affect = 0.3
 	env.ssr_enabled = true             # wet blood mirrors people and buildings
 	env.ssr_max_steps = 32
 	env.ssr_fade_in = 0.05
@@ -136,8 +142,11 @@ func adjust() -> void:
 	env.ssr_enabled = Settings.mirrors
 	sun.shadow_enabled = Settings.shadows > 0
 	RenderingServer.directional_shadow_atlas_set_size([256, 1024, 2048, 4096][Settings.shadows], true)
-	sun.directional_shadow_max_distance = [20.0, 35.0, 55.0, 70.0][Settings.shadows]
+	sun.directional_shadow_max_distance = [20.0, 35.0, 55.0, 70.0][Settings.shadows] * (0.7 if Settings.gray else 1.0)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if Settings.gray or Settings.shadows < 3 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_split_1 = 0.22 if Settings.gray or Settings.shadows < 3 else 0.1
 	env.volumetric_fog_enabled = Settings.beams
+	_sky()
 	var view := get_viewport()
 	view.use_taa = false
 	if Settings.upscaling == 0:
@@ -155,21 +164,36 @@ func adjust() -> void:
 		near.visibility_range_end = 20.0 * Settings.detail
 
 
+## The sky is sunny or cloudy; the sun still comes through the clouds, or everything would look flat.
+func _sky() -> void:
+	var file := "sky_grey" if Settings.gray else "sky"
+	if _shown != file:
+		_shown = file
+		_panorama.panorama = load("res://textures/%s.hdr" % file)
+	if not mood:
+		cloudy(_rain)
+
+
 ## Clouds in front of the sun: 0 none, 1 it pours.
 func cloudy(amount: float) -> void:
-	sun.light_energy = lerpf(1.7, 0.22, amount)
-	sun.light_color = Color(1.0, 0.95, 0.87).lerp(Color(0.80, 0.87, 1.0), amount)
-	env.background_energy_multiplier = lerpf(1.0, 0.8, amount)
-	env.ambient_light_energy = lerpf(1.0, 1.7, amount)
+	_rain = amount
+	var gray: bool = Settings.gray
+	sun.light_energy = lerpf(1.25 if gray else 1.7, 0.22, amount)
+	sun.light_color = (Color(1.0, 0.97, 0.93) if gray else Color(1.0, 0.95, 0.87)).lerp(Color(0.80, 0.87, 1.0), amount)
+	sun.light_angular_distance = 2.5 if gray else 0.5
+	sun.shadow_blur = 2.6 if gray else 1.2
+	env.background_energy_multiplier = lerpf(0.62 if gray else 1.0, 0.45 if gray else 0.8, amount)
+	env.ambient_light_energy = lerpf(1.5 if gray else 1.0, 1.9 if gray else 1.7, amount)
 	env.volumetric_fog_density = lerpf(0.0024, 0.0085, amount)
 	env.fog_enabled = amount > 0.0             # the blue sky goes behind the clouds
 	env.fog_light_color = Color(0.46, 0.49, 0.53)
 	env.fog_density = 0.004 * amount
 	env.fog_sky_affect = 0.9 * amount
 	env.fog_sun_scatter = 0.0
-	env.adjustment_enabled = amount > 0.0
-	env.adjustment_saturation = lerpf(1.0, 0.68, amount)
-	env.tonemap_exposure = lerpf(1.15, 1.22, amount)
+	env.adjustment_enabled = amount > 0.0 or gray
+	env.adjustment_saturation = lerpf(0.88 if gray else 1.0, 0.68, amount)
+	env.adjustment_contrast = 1.03 if gray else 1.0
+	env.tonemap_exposure = lerpf(1.42 if gray else 1.15, 1.42 if gray else 1.22, amount)
 
 
 ## Is the sun in the picture, and does anything stand in front of it?

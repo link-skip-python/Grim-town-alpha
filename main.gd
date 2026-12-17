@@ -10,6 +10,7 @@ var look: Look
 var birds: Birds
 var people: Array[Npc] = []
 var friends := {}              # in a game with others: number -> Friend, my own body too
+var wheel: Wheel
 var me: Friend                 # my own body
 var chat: Chat
 var weather: Weather
@@ -27,6 +28,7 @@ var _dot: ColorRect
 var _red := ShaderMaterial.new()
 var _hurt: ColorRect
 var _hit := 0.0
+var cam: BodyCam
 var _weak := 0.0
 var _heart: AudioStreamPlayer
 var _beat := 0.0
@@ -38,7 +40,7 @@ var _state: Label
 var _helping := 0.0
 var _corpse := false
 const RESIDENTS := 11            # on the ground floors; the pool lives upstairs
-const BODIES := 20               # so many stay where they lie
+const BODIES := 10               # so many stay where they lie
 
 var _tick := 2.0
 var _loud_at := -1000.0          # when it was last dangerous, in seconds
@@ -74,6 +76,9 @@ func _ready() -> void:
 		player.friend = me
 
 	player.weapon.fired.connect(_on_shot)
+	wheel = Wheel.new()
+	hud.add_child(wheel)
+	wheel.setup(player.weapon)
 
 	# the navigation map needs a moment before it can be asked for places
 	var map := get_world_3d().navigation_map
@@ -334,6 +339,7 @@ func seen(at: Vector3) -> bool:
 ## I got hit.
 func ouch() -> void:
 	_hit = minf(_hit + 0.5, 0.9)
+	cam.glitch()
 	player.flinch()
 
 
@@ -421,12 +427,12 @@ func _process(delta: float) -> void:
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.filter(func(p: Npc) -> bool: return not p.officer).size()]
 	var gun := player.weapon
 	_ammo.visible = not gun.away
-	_ammo.text = Weapon.NAMES[gun.current] + (" (silenced)" if gun.current == Weapon.PISTOL and gun.silenced else "") + "   " + ("Reloading" if gun.reloading > 0 and gun.current != Weapon.SHOTGUN
-		else "Fuel %d%%" % gun.ammo[gun.current] if gun.current == Weapon.FLAMER else "%d / %d" % [gun.ammo[gun.current], Weapon.MAGAZINE[gun.current]])
+	_ammo.text = Weapon.NAMES[gun.current] if gun.current in Weapon.BLADES or gun.current == Weapon.GRENADE else Weapon.NAMES[gun.current] + (" (silenced)" if gun.silenced else "") + "   " + ("Reloading" if gun.reloading > 0 and gun.current != Weapon.SHOTGUN
+		else "Fuel %d%%" % gun.ammo[gun.current] if gun.current == Weapon.FLAMER else "%d / %s" % [gun.ammo[gun.current], str(gun.magazine(gun.current)) if Settings.endless else str(gun.spare[gun.current])])
 	_fps.visible = Settings.show_fps
 	if _fps.visible:
 		_fps.text = "%d fps" % Engine.get_frames_per_second()
-	_dot.visible = gun.away or player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER]
+	_dot.visible = (Settings.crosshair or gun.away or player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER, Weapon.GRENADE] or player.weapon.current in Weapon.BLADES)
 	if not Net.online and me.state == Npc.State.DEAD:
 		_state.text = "You died"
 	if friends.has(Net.me) and Net.online:
@@ -628,6 +634,9 @@ func _start_a_chat() -> void:
 func _hud() -> void:
 	var layer := hud
 	add_child(layer)
+	cam = BodyCam.new()
+	cam.game = self
+	add_child(cam)
 	_counter = _text(layer, Control.PRESET_TOP_LEFT, 26)
 	_fps = _text(layer, Control.PRESET_TOP_RIGHT, 24)
 	_hint = _text(layer, Control.PRESET_CENTER_BOTTOM, 28)
@@ -635,7 +644,7 @@ func _hud() -> void:
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
 	_help = help
 	var together := "T chat   H hands up   G dance   " if Net.online else ""
-	help.text = "WASD walk   Shift run   C crouch   Space jump or climb over   E say hi or use   F drag a body   L torch   " + together + "Esc menu   F1 help\n1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   Q weapon away or out"
+	help.text = "WASD walk   Shift run   C crouch   Space jump or climb over   E say hi or use   F drag a body   L torch   " + together + "Esc menu   F1 help\nHold Q for all weapons, press it for empty hands   1 to 0 or mouse wheel also switch   R reload   X silencer   V red dot   B laser   Right mouse: aim, or throw the knife"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
 	_ammo.position.y -= 34

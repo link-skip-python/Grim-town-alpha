@@ -27,6 +27,7 @@ uniform vec4 lies = vec4(0.0);           // lying in blood: where in the world, 
 uniform vec4 mouth = vec4(0.0);             // the avatar's own mouth is left out when the w is set
 
 #include "res://gore/face.gdshaderinc"
+#include "res://look/relief.gdshaderinc"
 
 varying vec3 rest;
 varying float eyeball;
@@ -62,6 +63,13 @@ void vertex() {
 void fragment() {
 	vec4 tex = texture(albedo, UV);
 	tex.rgb *= tint * COLOR.rgb;
+	if (!cutout) {
+		vec4 folds = skin > 0.0 ? relief(albedo, UV, VERTEX, NORMAL, 0.006, 0.0022) : relief(albedo, UV, VERTEX, NORMAL, 0.030, 0.006);
+		if (eyeball < 0.6) {
+			NORMAL = FRONT_FACING ? folds.xyz : NORMAL;
+			tex.rgb *= folds.w;
+		}
+	}
 	if (cutout && tex.a < 0.4) {
 		discard;
 	}
