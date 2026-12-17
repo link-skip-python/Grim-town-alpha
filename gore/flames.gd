@@ -198,7 +198,7 @@ func _process(delta: float) -> void:
 		_stop()
 	elif not Net.joined and Gore.here.get_parent().has_method("everyone"):
 		for p: Npc in Gore.here.get_parent().everyone():
-			if p.alight or (p is Friend and not Net.rules.friendly_fire and (p as Friend).number != by):
+			if p.alight or (p is Friend and Net.online and not Net.rules.friendly_fire and (p as Friend).number != by):
 				continue
 			var off := (p.middle_of() if p.body.doll else p.global_position) - global_position
 			if Vector2(off.x, off.z).length() < 0.6 and absf(off.y) < 1.0:

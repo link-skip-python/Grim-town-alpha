@@ -59,6 +59,7 @@ func _lamp(at: Vector3) -> void:
 	ball.position = at + Vector3(0, 3.72, 0)
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ball)
+	weak[-1].lights = [light, around, ball]
 
 
 func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, shop: String, awning: Color, dark: Material, inside: GDScript, number: int) -> void:

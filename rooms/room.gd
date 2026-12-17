@@ -19,6 +19,8 @@ var goods: Array[Goods] = []
 var doors: Array[Dictionary] = []
 var loose: Array[RigidBody3D] = []
 var _boxes: Array[MeshInstance3D] = []
+var breakable: Array[Dictionary] = []     # that a rocket can break: at, size, mat, other, right, looks, body
+var _outer := false                   # building walls that stay
 var lamps: Array[Dictionary] = []    # {light, shine, ok, on, group}
 var _probe: ReflectionProbe
 var _tick := 0.0
@@ -58,7 +60,7 @@ func spot(x: float, d: float, yaw: float, move: String, seat := 0.0, say := "", 
 	town.spot(global_transform * p(x, d), global_rotation.y + yaw, move, seat, say, long)
 
 
-func solid(at: Vector3, size: Vector3, layer := 1) -> void:
+func solid(at: Vector3, size: Vector3, layer := 1) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var b := BoxShape3D.new()
@@ -68,6 +70,7 @@ func solid(at: Vector3, size: Vector3, layer := 1) -> void:
 	body.position = at
 	body.add_child(shape)
 	add_child(body)
+	return body
 
 
 ## Nobody walks here.
@@ -101,7 +104,7 @@ func merge() -> void:
 		if m.mesh is BoxMesh:
 			if not bars.has(key):
 				bars[key] = []
-			bars[key].append(at * Transform3D(Basis.from_scale(m.mesh.size), Vector3.ZERO))
+			bars[key].append([at * Transform3D(Basis.from_scale(m.mesh.size), Vector3.ZERO), m.get_meta("wall", {})])
 		else:
 			if not tools.has(key):
 				tools[key] = SurfaceTool.new()
@@ -115,7 +118,9 @@ func merge() -> void:
 		many.mesh = _cube
 		many.instance_count = bars[key].size()
 		for i in many.instance_count:
-			many.set_instance_transform(i, bars[key][i])
+			many.set_instance_transform(i, bars[key][i][0])
+			if bars[key][i][1]:
+				bars[key][i][1].looks.append([many, i])
 		var all_ := MultiMeshInstance3D.new()
 		all_.multimesh = many
 		_add_merged(all_, key)
@@ -258,22 +263,32 @@ func _wall_piece(a: Vector2, b: Vector2, low: float, high: float, mat: Material,
 	var flat := (b - a).abs()
 	var size := Vector3(flat.x + (WALL if flat.x < 0.01 else 0.0), high - low, flat.y + (WALL if flat.y < 0.01 else 0.0))
 	var at := p(mid.x, mid.y, (low + high) / 2)
-	if other:              # another colour on the right hand side of a to b
-		var right := (p(b.x, b.y) - p(a.x, a.y)).normalized().cross(Vector3.UP)
-		var half := size - right.abs() * WALL / 2
-		box(at - right * WALL / 4, half, mat)
-		box(at + right * WALL / 4, half, other)
-	else:
-		box(at, size, mat)
-	solid(at, size)
+	wall_box(at, size, mat, other, (p(b.x, b.y) - p(a.x, a.y)).normalized().cross(Vector3.UP))
 	if low < 1.0:
 		block(mid.x, mid.y, size.x, size.z)
 		box(p(mid.x, mid.y, 0.05), Vector3(size.x + (0.02 if flat.x < 0.01 else -0.02), 0.1, size.z + (0.02 if flat.y < 0.01 else -0.02)), plain(Color(0.50, 0.47, 0.42), 0.5))
 
 
+## With another colour on the right hand side.
+func wall_box(at: Vector3, size: Vector3, mat: Material, other: Material, right: Vector3) -> void:
+	var all_: Array[MeshInstance3D] = []
+	if other:
+		var half := size - right.abs() * WALL / 2
+		all_ = [box(at - right * WALL / 4, half, mat), box(at + right * WALL / 4, half, other)]
+	else:
+		all_ = [box(at, size, mat)]
+	var body := solid(at, size)
+	if _outer:
+		return
+	var e := {"at": at, "size": size, "mat": mat, "other": other, "right": right, "looks": [], "body": body}
+	breakable.append(e)
+	for m in all_:
+		m.set_meta("wall", e)
+
+
 ## Floor, ceiling, the walls around it and the front with its windows.
 ## `well`: where the stairs are, [x, d]; `down`: they come up through this floor, `up`: they go on.
-func shell(door: int, ground: Material, walls: Material, above: Material, well := Rect2(), down := false, up := false) -> void:
+func shell(door: int, ground: Material, sides: Material, above: Material, well := Rect2(), down := false, up := false) -> void:
 	var mid := p(wide / 2, deep / 2)
 	_slab(-0.05, 0.1, ground, well if down else Rect2())
 	_slab(-0.5 if not down and position.y < 1.0 else -0.08, 1.0 if position.y < 1.0 else 0.15, null, well if down else Rect2(), 8)
@@ -285,9 +300,11 @@ func shell(door: int, ground: Material, walls: Material, above: Material, well :
 		var b := transform * p(area.end.x, area.end.y)
 		town._walkable(a.x, a.z, b.x, b.z, y)
 	var e := WALL / 2
-	wall(Vector2(e, 0.2), Vector2(e, deep), walls)
-	wall(Vector2(wide - e, 0.2), Vector2(wide - e, deep), walls)
-	wall(Vector2(0, deep - e), Vector2(wide, deep - e), walls)
+	_outer = true
+	wall(Vector2(e, 0.2), Vector2(e, deep), sides)
+	wall(Vector2(wide - e, 0.2), Vector2(wide - e, deep), sides)
+	wall(Vector2(0, deep - e), Vector2(wide, deep - e), sides)
+	_outer = false
 	if door >= 0:
 		_front(door)
 	_probe = ReflectionProbe.new()
@@ -672,6 +689,7 @@ func sparks(at: Vector3) -> void:
 
 
 func _blast(at: Vector3) -> void:
+	Breach.open(self, at)
 	for pane in panes:
 		if pane.global_position.distance_to(at) < 9.0:
 			pane.burst(pane.global_position - at)

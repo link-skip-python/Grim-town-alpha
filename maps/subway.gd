@@ -363,7 +363,8 @@ class Station extends Interior:
 			if -l.z > 3.3 or absf(l.x - x) > half + 0.4:
 				continue
 			if who == game.player:
-				game.run_over()
+				if not game.me.down():
+					game.run_over(global_basis * Vector3(180, 60, 30))
 			elif who.state != Npc.State.DEAD and not Net.joined:
 				who.die(who.middle_of(), global_basis * Vector3(26, 8, 4))
 

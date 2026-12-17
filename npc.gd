@@ -301,7 +301,7 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 	_timer -= delta
-	if not self is Friend:
+	if not self is Friend and not officer:
 		mind.think(delta)
 	if wounded or bleeding > 0.0:
 		_suffer(delta)
@@ -389,13 +389,69 @@ func _on_the_ground() -> Array:
 				var at: Vector3 = (other.body.doll.get_node(part) as Node3D).global_position
 				line.append(Vector2(at.x, at.z))
 			_lying.append([other, (other.body.doll.get_node("pelvis") as Node3D).global_position.y, line])
+		for bag: Node3D in game.police.bags if game.police else []:
+			var at := Vector2(bag.global_position.x, bag.global_position.z)
+			var end := Vector2(bag.global_basis.y.x, bag.global_basis.y.z) * 0.8
+			_lying.append([bag, bag.global_position.y, PackedVector2Array([at + end, at, at - end, at - end, at + end, at + end])])
 	return _lying
+
+
+## The ways are known from before the police parked there: go past a corner of the car.
+func _past_cars(wish: Vector3) -> Vector3:
+	if game.police == null:
+		return wish
+	for ride: Dictionary in game.police.rides.values():
+		var car: Car = ride.car
+		if not ride.done or car.global_position.distance_squared_to(global_position) > 81.0:
+			continue
+		var back := car.global_transform.affine_inverse()
+		var l := back * global_position
+		var g := back * _agent.target_position
+		var here := Vector2(l.x, l.z)
+		var goal := Vector2(g.x, g.z)
+		var half := Vector2(1.45, car.long_() / 2 + 0.45)
+		var area := Rect2(-half, half * 2)
+		var ahead := car.global_basis.inverse() * wish
+		var next := here + Vector2(ahead.x, ahead.z).normalized() * 1.6
+		if area.has_point(here):                       # too close: away from its side first
+			var out := Vector2(signf(here.x), 0) if half.x - absf(here.x) < half.y - absf(here.y) else Vector2(0, signf(here.y))
+			var to := car.global_basis * Vector3(out.x, 0, out.y) + wish.normalized() * 0.5
+			return (to * Vector3(1, 0, 1)).normalized() * wish.length()
+		if not _crosses(here, next, area) and not (here.distance_to(goal) < 6.0 and _crosses(here, goal, area)):
+			continue
+		var best := INF
+		var corner := next
+		for c: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+			var at := c * (half + Vector2(0.2, 0.2))
+			if _crosses(here, at, area):
+				continue
+			var far := here.distance_to(at) + at.distance_to(goal) + (6.0 if _crosses(at, goal, area) else 0.0)
+			if here.distance_to(at) < 0.35 or far >= best:
+				continue
+			var spot := car.global_transform * Vector3(at.x, 0, at.y)
+			spot.y = global_position.y + 0.28
+			var on := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, spot)
+			if Vector2(on.x - spot.x, on.z - spot.z).length() < 0.35:      # something else stands there if not
+				best = far
+				corner = at
+		var way := (corner - here).normalized()
+		return ((car.global_basis * Vector3(way.x, 0, way.y)) * Vector3(1, 0, 1)).normalized() * wish.length()
+	return wish
+
+
+static func _crosses(a: Vector2, b: Vector2, area: Rect2) -> bool:
+	if area.has_point(a) or area.has_point(b):
+		return true
+	var p := area.position
+	var e := area.end
+	return Geometry2D.segment_intersects_segment(a, b, p, e) != null or Geometry2D.segment_intersects_segment(a, b, Vector2(p.x, e.y), Vector2(e.x, p.y)) != null
 
 
 ## Walk around people who lie on the ground, not through them.
 func _around(wish: Vector3) -> Vector3:
 	if wish == Vector3.ZERO:
 		return wish
+	wish = _past_cars(wish)
 	const ROOM := 0.95
 	var speed := wish.length()
 	var here := Vector2(global_position.x, global_position.z)
@@ -583,6 +639,15 @@ func _check_stuck(delta: float) -> void:
 # -- at home -----------------------------------------------------------------------------------------
 
 ## [model, name, number that picks the flat, clothes] of `count` people for the flats.
+## Those who only come when they are needed: cleaners, police, medics.
+static func on_call(names: Dictionary) -> Array:
+	var out := []
+	for group: Array in [[CLEANERS, -2], [Police.COPS, -3], [Police.MEDICS, -4]]:
+		for model: String in group[0]:
+			out.append([model, names[Person.info_of(model).sex].pop_back(), group[1], model])
+	return out
+
+
 static func residents(count: int, names: Dictionary) -> Array:
 	var out := []
 	var models := Person.infos().map(func(i: Dictionary) -> String: return i.name).filter(func(n: String) -> bool: return n.contains("_Adult_"))
@@ -1023,12 +1088,7 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 			_leaks("mouth", randf_range(1.0, 2.5))
 	if hit.group > 0 and hit.get("power", 1.0) > 1.2 and Settings.wounds and randf() < 0.45:       # a rifle breaks the bone
 		_snap(body.skeleton.get_bone_name(hit.bone_in), hit.b)
-	if randf() < 0.3:
-		gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
-	else:
-		gore.sound("sounds/flesh_%d.wav" % (randi() % 5), hit.from, 2.0, randf_range(0.85, 1.15))
-	if hit.group == 0 or hit.get("pellets", 0) > 3:
-		gore.sound("sounds/gore_hit_%d.wav" % (randi() % 3), hit.to, 0.0, randf_range(0.9, 1.1))
+	gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
 
 
 func _leaks(where: String, after: float) -> void:
@@ -1580,7 +1640,7 @@ func _hold_at(place: Vector3, bone := "spine") -> void:
 
 
 func _snap(bone: String, at: Vector3) -> void:
-	Gore.here.sound(["sounds/bone.wav", "sounds/crack_0.wav", "sounds/crack_1.wav", "sounds/crack_2.wav"].pick_random(), middle_of(), 0.0, randf_range(0.85, 1.15))
+	Gore.here.sound("sounds/bone.wav", middle_of(), 0.0, randf_range(0.85, 1.15))
 	if Settings.wounds and not bone in ["spine", "chest", "pelvis"]:
 		body.bone_end(bone, at, Vector3(0, -0.4, 1))
 
@@ -1656,7 +1716,6 @@ func _choke(hit: Dictionary, dir: Vector3, by: int) -> void:
 	_react(FEELS, func() -> void:
 		if state == State.DEAD:
 			return
-		_show("_shout", ["gurgle_" + info.sex.left(1), _pitch])
 		if state < State.STUNNED:
 			_run_away())
 	_gives_way = INF

@@ -215,6 +215,10 @@ func _rules() -> void:
 	hurt.button_pressed = Net.rules.friendly_fire
 	hurt.toggled.connect(func(on: bool) -> void: Net.rules.friendly_fire = on)
 	ui._row(box, "Players can hurt each other", hurt)
+	var police := CheckButton.new()
+	police.button_pressed = Net.rules.get("police", true)
+	police.toggled.connect(func(on: bool) -> void: Net.rules.police = on)
+	ui._row(box, "Police come when somebody calls them", police)
 	var death := OptionButton.new()
 	for key: String in Net.DEATHS:
 		death.add_item(DEATH_NAMES[key])

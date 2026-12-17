@@ -94,8 +94,7 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	var fire := Flames.on(person.body)
 	person.body.char_skin(1.0)
 	for i in 3:
-		for file: String in ["gore_hit_%d", "splat_%d", "crack_%d", "step_wet_%d", "glass_crack_%d", "flesh_%d"]:
-			load("res://sounds/%s.wav" % (file % i))
+		load("res://sounds/glass_crack_%d.wav" % i)
 	for file: String in ["gore_0.mp3", "gore_1.mp3", "sever.mp3", "crowd.mp3"]:
 		sound("sounds/" + file, at)
 	for file: String in ["head_m", "head_f"]:
@@ -223,8 +222,6 @@ func _against(wall: Dictionary, dir: Vector3, amount: float, far: float) -> void
 		var away := right * cos(a) + Vector3.UP * sin(a)
 		var out := wide * randf_range(0.6, 2.6)
 		Blood.here.drop(wall.position + away * out, n, away * randf_range(3.0, 7.0) + dir * 2.0, randf_range(0.002, 0.0065), 0.4)
-	if far < 1.8:
-		sound("sounds/splat_%d.wav" % (randi() % 3), wall.position, -7.0, randf_range(0.85, 1.15))
 	for i in int(5.0 * amount / (0.6 + far)) + 2:
 		var spot: Vector3 = wall.position + right * randfn(0, wide * 0.8) + Vector3.UP * randfn(0, wide * 0.7)
 		Blood.here.pour(spot, n, randf_range(0.22, 0.8) * minf(amount, 1.6), randf_range(0.006, 0.011))
@@ -297,8 +294,6 @@ func walk(who: Node3D, yaw: float) -> void:
 			who.body.red_shoes(0.35)
 	if steps.left <= 0:
 		return
-	if steps.left > 9:                        # it squelches for a few steps
-		sound("sounds/step_wet_%d.wav" % (randi() % 3), at, -24.0 + steps.left * 0.55, randf_range(0.9, 1.12)).unit_size = 4.0
 	var ground := _look_along(spot + Vector3.UP * 0.3, Vector3.DOWN, 0.6)
 	if ground and ground.normal.y > 0.9:
 		Blood.here.shoe(ground.position, forward, steps.side, pow(steps.left / 24.0, 0.8))

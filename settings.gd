@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -44,6 +44,9 @@ var screams := 0.8
 var voices := 0.9
 var subtitles := true     # what people say, above their heads
 var mouse := 1.0
+var movement := 1.0       # how much the camera moves along with every step
+var police := true        # they come when somebody calls them
+var cant_die := false     # still hurts, never kills: only when playing alone
 var fullscreen := false
 var player_name := ""     # in games with others
 var head := "Male_Adult_05"

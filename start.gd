@@ -12,7 +12,8 @@ const TERMS := """By choosing "I am 18 or older and I agree" you confirm that:
 •  You will stop playing if it upsets you. Gore can be turned down or off in Settings."""
 
 const TIPS := ["Press E twice on a locked door to kick it in.", "X screws the silencer on the pistol: fewer people hear it.", "People who beg may run when you let them.", "E also works on lights, taps, televisions and cookers.",
-	"Shots are heard across the whole square.", "Rolling on the ground puts a fire out."]
+	"Shots are heard across the whole square.", "Rolling on the ground puts a fire out.",
+	"Space gets you over benches, counters and car bonnets.", "You heal when nobody has hit you for a while.", "C makes you small: behind a wall nobody sees you.", "When somebody phones, the police are on their way.", "L switches the torch on."]
 
 var game: Node3D
 
@@ -177,6 +178,24 @@ func _play_alone() -> void:
 		_play()
 
 
+## Dead: everything goes dark, and there is a fresh town.
+func _again() -> void:
+	if Net.online or not _playing:
+		return
+	_menu_open = false
+	get_tree().paused = false
+	var dark := ColorRect.new()
+	dark.color = Color(0, 0, 0, 0)
+	_layer.add_child(dark)
+	dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var fade := dark.create_tween()
+	fade.tween_property(dark, "color:a", 1.0, 1.2)
+	await fade.finished
+	dark.queue_free()
+	if _playing:
+		_play_alone()
+
+
 ## A new town, for playing alone or with others.
 func load_town(text: String) -> void:
 	_playing = false
@@ -213,6 +232,7 @@ func load_town(text: String) -> void:
 	game.capture_mouse = false
 	add_child(game)
 	game.paused.connect(_pause)
+	game.died.connect(_again)
 	while which == _loads and not game.ready_to_play:
 		if game.town:
 			bar.value = 0.4 + 0.6 * game.town.progress
@@ -324,6 +344,9 @@ func _settings(back: Callable) -> void:
 	_slider(box, "voices", "Voices", 0.0, 1.0)
 	_switch(box, "subtitles", "Subtitles above heads")
 	_slider(box, "mouse", "Mouse speed", 0.2, 3.0)
+	_slider(box, "movement", "Camera moves with every step", 0.0, 1.5)
+	_switch(box, "police", "Police come when somebody calls them")
+	_switch(box, "cant_die", "You cannot die (when playing alone)")
 	_label(box, "Changes to gore apply to what happens from now on.", 16, Color(0.7, 0.67, 0.65))
 	_space(box, 8)
 	_button(box, "Graphics", _graphics.bind(_settings.bind(back)))

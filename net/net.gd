@@ -10,7 +10,7 @@ signal go                             # everybody has loaded it
 signal ended(message: String)
 signal said(who: String, text: String)
 
-const VERSION := 5
+const VERSION := 6
 const PORT := 47624
 const FIND_PORT := 47625
 const ASK := "town-square?"
@@ -21,7 +21,7 @@ const SPAN := 400.0                   # places are sent as 1/400 m
 const BASE_ANIMS := ["idle", "walk", "run", "talk", "wave", "cower", "moves/lie", "moves/hands_up"]
 const DEATHS := ["respawn", "revive", "watch"]
 ## What the host may have everybody do to a person (see Npc._show).
-const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at", "_catch_fire", "_fire_out", "_hide_away", "_scrub", "_take_mop", "_speak", "_remember"]
+const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at", "_catch_fire", "_fire_out", "_hide_away", "_scrub", "_take_mop", "_speak", "_remember", "_draw", "_aims", "_fires"]
 
 var me := 1                           # my number; the host is 1
 var connected := false                # in a lobby or a game
@@ -37,7 +37,7 @@ var joined: bool:
 
 var anims: Array = []                 # every movement has a number
 var players := {}                     # number -> {name, head, clothes, seat}
-var rules := {"map": "town", "people": 25, "weapons": [true, true, true, true, true, true], "friendly_fire": true, "death": "respawn"}
+var rules := {"map": "town", "people": 25, "weapons": [true, true, true, true, true, true], "friendly_fire": true, "police": true, "death": "respawn"}
 var stats := {}                       # number -> {kills, headshots, limbs}
 var cast: Array = []                  # [model, name] of every townsperson
 var games := {}                       # what find_games() has found: key -> details
@@ -321,7 +321,7 @@ func _short(text: String, length: int) -> String:
 func start() -> void:
 	var worn := players.values().map(func(p: Dictionary) -> String: return p.head)
 	var models := Person.infos().map(func(i: Dictionary) -> String: return i.name).filter(func(n: String) -> bool: return not n in worn)
-	models = models.filter(func(n: String) -> bool: return not n in Npc.CLEANERS)
+	models = models.filter(func(n: String) -> bool: return not n in Npc.CLEANERS + Police.COPS + Police.MEDICS)
 	models.shuffle()
 	var names := {"female": Npc.NAMES.female.duplicate(), "male": Npc.NAMES.male.duplicate()}
 	cast = []
@@ -329,8 +329,7 @@ func start() -> void:
 		cast.append([model, names[Person.info_of(model).sex].pop_back()])
 	if rules.get("map", "town") in ["town", "night"]:          # only there are houses to live in
 		cast.append_array(Npc.residents(roundi(rules.people * 0.5) + Npc.POOL, names))
-	for model: String in Npc.CLEANERS:
-		cast.append([model, names[Person.info_of(model).sex].pop_back(), -2, model])
+	cast.append_array(Npc.on_call(names))
 	_start.rpc(players, rules, cast)
 	_start(players, rules, cast)
 
@@ -657,6 +656,17 @@ func tell_boom(at: Vector3, normal: Vector3) -> void:
 func _boom(at: Vector3, normal: Vector3) -> void:
 	if game:
 		game.boom(at, normal)
+
+
+## Cars, bags and news of the police.
+func tell_police(what: StringName, args: Array) -> void:
+	_police.rpc(what, args)
+
+
+@rpc("authority", "reliable")
+func _police(what: StringName, args: Array) -> void:
+	if game and game.police and String(what) in Police.SHOWN:
+		game.police.callv(what, args)
 
 
 ## A light switch, a tap, a television.

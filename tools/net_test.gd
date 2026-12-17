@@ -40,7 +40,7 @@ func _ready() -> void:
 		lobby._rules()
 		Net.rules.people = 20
 		Net.rules.map = OS.get_environment("TOWN_MAP") if OS.has_environment("TOWN_MAP") else "town"
-		Net.rules.death = "respawn" if args[3] == "guns" else args[3]
+		Net.rules.death = "respawn" if args[3] in ["guns", "police"] else args[3]
 		await wait(0.2)
 		await snap("02_rules")
 		print("hosting ", Net.host(lobby.looks(), "abc"))
@@ -346,3 +346,28 @@ func dump(what: String) -> void:
 			pieces[n] = [x.x, x.y, x.z]
 	var file := FileAccess.open("%s/%s_%s.json" % [out, role, what], FileAccess.WRITE)
 	file.store_string(JSON.stringify({"people": all, "pieces": pieces}))
+
+
+## The police come; does everybody see the same car and the same people?
+func _play_police() -> void:
+	var police: Police = game.police
+	if role == "host":
+		put(Vector3(2, 0.12, 14), 0.0)
+	else:
+		put(Vector3(-3, 0.12, 14), 0.0)
+	await at(2.0)
+	if role == "host":
+		police.last_seen = Vector3(0, 0, 14)
+		police.phoned(game.people[0])
+		police._wait = 0.5
+	for i in 9:
+		await at(4.0 + i * 3.0)
+		print("t", i, " cars ", police.rides.values().map(func(r: Dictionary) -> Vector3: return r.car.global_position.snapped(Vector3(0.1, 0.1, 0.1))),
+			" cops ", police.cops.filter(func(c: Officer) -> bool: return c.visible).map(func(c: Officer) -> String: return "%s drawn %s aims %d st %d" % [c.global_position.snapped(Vector3(0.1, 0.1, 0.1)), c._drawn, c._aiming_at, c.state]),
+			" health ", game.friends.values().map(func(f: Friend) -> int: return f.health), " news ", game._news)
+		if i == 5:
+			pl.look_toward(police.cops[0].global_position + Vector3(0, 1.3, 0))
+			await snap("p5")
+		if i == 7 and role == "host":
+			police.tell_all("_bag", [game.people[2].net_id, game.people[2].global_position, 1.0])
+	dump("police")

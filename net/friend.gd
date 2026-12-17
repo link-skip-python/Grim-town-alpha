@@ -27,6 +27,10 @@ var _wire_to: Npc
 var _wire_end := Vector3.ZERO
 var silenced := false
 var away := false                # the weapon is put away
+var low := false                 # crouching
+var torch := false
+var own: OwnBody                 # what I see of it myself
+var _lamp: SpotLight3D
 var _stream: CPUParticles3D
 var _roar: AudioStreamPlayer3D
 var _shot_at := -10.0
@@ -62,6 +66,7 @@ func join_in(p_game: Node3D, p_number: int, who: Dictionary) -> void:
 		for m: MeshInstance3D in gun.find_children("*", "MeshInstance3D", true, false):
 			if mine:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				m.layers = 8
 	_tag.text = who.name
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.no_depth_test = true
@@ -78,6 +83,18 @@ func join_in(p_game: Node3D, p_number: int, who: Dictionary) -> void:
 	_flash.visible = false
 	add_child(_flash)
 	_flash.top_level = true
+	if mine:
+		own = OwnBody.new(self)
+		add_child(own)
+	else:
+		_lamp = SpotLight3D.new()
+		_lamp.light_color = Color(1.0, 0.95, 0.84)
+		_lamp.light_energy = 6.0
+		_lamp.spot_range = 22.0
+		_lamp.spot_angle = 27.0
+		_lamp.visible = false
+		add_child(_lamp)
+		_lamp.top_level = true
 
 
 ## Lying on the ground or getting up: not in control.
@@ -95,7 +112,7 @@ func write() -> PackedByteArray:
 	b.put_16(roundi(clampf(going.x, -60, 60) * 500.0))
 	b.put_16(roundi(clampf(going.z, -60, 60) * 500.0))
 	b.put_u8(weapon)
-	b.put_u8(gesture | (4 if aiming else 0) | (8 if silenced else 0) | (16 if away else 0))
+	b.put_u8(gesture | (4 if aiming else 0) | (8 if silenced else 0) | (16 if away else 0) | (32 if low else 0) | (64 if torch else 0))
 	b.put_u8(moves % 256)
 	b.put_u8(0)
 	return b.data_array
@@ -114,6 +131,8 @@ func read(bytes: PackedByteArray, time: float) -> void:
 	data.aiming = flags & 4 != 0
 	data.silenced = flags & 8 != 0
 	data.away = flags & 16 != 0
+	data.low = flags & 32 != 0
+	data.torch = flags & 64 != 0
 	if b.get_u8() == moves % 256:            # or it is from before they were moved
 		_track.add(time, place, turned, data)
 
@@ -130,7 +149,9 @@ func _process(delta: float) -> void:
 			weapon = player.weapon.current
 			aiming = player.aiming
 			silenced = player.weapon.silenced
-			away = player.weapon.away
+			away = player.weapon.away and player.weapon._gone > 0.8
+			low = player.low()
+			torch = player.torch
 			gesture = player.gesture
 		elif _track.at(Net.now() - NetTrack.BEHIND):
 			global_position = _track.place
@@ -141,6 +162,12 @@ func _process(delta: float) -> void:
 		if not mine:
 			Gore.here.walk(self, yaw)
 	_dress_up(lying)
+	if own:
+		own.show_me(lying, delta)
+	if _lamp:
+		_lamp.visible = torch and not lying
+		if _lamp.visible:
+			_lamp.global_transform = Transform3D(Basis.looking_at(_hold.aim, Vector3.UP if absf(_hold.aim.y) < 0.95 else Vector3.RIGHT), global_position + Vector3(0, 1.35, 0))
 	_hold.active = not lying
 	_hold.aim = Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 	_hold.weapon = weapon
@@ -179,11 +206,15 @@ func _walk(delta: float) -> void:
 	if speed > 0.4:          # the legs go where they walk, the arms where they look
 		var off := wrapf(atan2(-going.x, -going.z) - yaw, -PI, PI)
 		backwards = absf(off) > 1.9
-		facing = yaw + (wrapf(off + PI, -PI, PI) if backwards else off)
+		var turn := wrapf(off + PI, -PI, PI) if backwards else off
+		facing = yaw + (clampf(turn, -0.75, 0.75) if mine else turn)
 	rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-12.0 * delta))
 	var anim := "idle"
 	var pace := 1.0
-	if speed > 0.4:
+	if low:
+		anim = "moves/sneak"
+		pace = clampf(speed / float(Person.moves().sneak), 0.0, 1.7) * (-1.0 if backwards else 1.0) if speed > 0.2 else 0.0
+	elif speed > 0.4:
 		anim = "run" if speed > 3.4 else "walk"
 		pace = clampf(speed / float(info[anim + "_speed"]), 0.5, 1.8) * (-1.0 if backwards else 1.0)
 	elif gesture == DANCE:
@@ -200,6 +231,7 @@ func _dress_up(lying: bool) -> void:
 	_seen = lying
 	_changed = false
 	body.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lying else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	body.mesh.layers = 2 if lying else 8          # (my torch goes through it)
 	for node in body._extra:
 		if is_instance_valid(node):
 			node.visible = lying
@@ -286,14 +318,59 @@ func _physics_process(delta: float) -> void:
 			_shape.disabled = false
 			_anim.speed_scale = 1.0
 			state = State.IDLE
-	elif state != State.DEAD and health < 100 and Net.hosting and Time.get_ticks_msec() / 1000.0 - _hurt_at > 6.0:
+	elif state != State.DEAD and health < 100 and not Net.joined and Time.get_ticks_msec() / 1000.0 - _hurt_at > 4.0:
 		_healing += delta * 10.0
 		if _healing > 1.0:
 			_healing -= 1.0
 			health += 1
+			if health == 100 and not body._wound_a.is_empty() and body.cut.is_empty():
+				_show("_patched")
+
+
+## Chosen in the settings: everything still hurts, but nothing kills or tears apart.
+func spared() -> bool:
+	return mine and Settings.cant_die and not Net.online and state != State.DEAD
+
+
+func die(at: Vector3, impulse: Vector3) -> void:
+	if not spared():
+		super(at, impulse)
+		return
+	health = 10
+	_knocked_down(at, impulse)
+
+
+func blast(center: Vector3, by := Net.me) -> void:
+	var distance := middle_of().distance_to(center)
+	if not spared():
+		super(center, by)
+	elif distance < 9.0:
+		health = maxi(health - roundi(90.0 - distance * 10.0), 10)
+		_knocked_down(center, Vector3.ZERO)
+		body.doll.blast(center, 15.0 if distance < 6.0 else 7.0)
+
+
+func _burn(delta: float) -> void:
+	if spared():
+		health = maxi(health, 12)
+	super(delta)
+
+
+func _knocked_down(at: Vector3, impulse: Vector3) -> void:
+	_hurt_at = Time.get_ticks_msec() / 1000.0
+	if body.doll == null:
+		_fall(at, impulse)
+	state = State.STUNNED
+	_twitch = 0.0
+	_timer = randf_range(1.5, 2.5)
 
 
 func _wound(hit: Dictionary, dir: Vector3) -> void:
+	if spared():
+		Gore.here.spray(hit.from, -dir, 0.35)
+		Gore.here.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
+		game.ouch()
+		return
 	super(hit, dir)
 	_changed = true                # what was added to the body has to be shown or hidden as well
 	if mine:
@@ -302,10 +379,15 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 
 func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
 	_hurt_at = Time.get_ticks_msec() / 1000.0
+	if spared():
+		health = maxi(health - (60 if hit.group == 0 else 25), 10)
+		return
 	super(hit, dir, by)
 
 
 func _limp(speed: Vector3, at: Vector3, impulse: Vector3) -> void:
+	if own:
+		own.show_me(true, 0.0)
 	if body.doll == null:
 		moves += 1
 		velocity = going
@@ -377,6 +459,9 @@ func _cripple(_hit: Dictionary, _dir: Vector3) -> void:
 
 
 func _come_back(life: int) -> void:
+	if not Net.online:
+		game.lost()
+		return
 	if Net.rules.death != "respawn":
 		return
 	await get_tree().create_timer(5.0).timeout
@@ -389,6 +474,10 @@ func _come_back(life: int) -> void:
 func _stroll() -> void:
 	state = State.IDLE
 	_gait = "idle"
+
+
+func speak(_kind: String, _loud := 0.0, _at_once := false, _to: Npc = null) -> void:
+	pass
 
 
 func panic() -> void:

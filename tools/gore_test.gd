@@ -14,6 +14,7 @@ func _ready() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	seed(4)
 	Settings.use_preset(Settings.Level.FULL)
+	Settings.police = false
 	game = load("res://main.tscn").instantiate()
 	add_child(game)
 	while not game.ready_to_play:
@@ -183,21 +184,31 @@ func state(p: Npc) -> String:
 	return Npc.State.keys()[p.state]
 
 
+var _stand_in := {}
+
 func who(avatar: String, at: Vector3, yaw: float) -> Npc:
+	var found: Npc = _stand_in.get(avatar)
 	for p: Npc in game.people:
-		if p.info.name == avatar:
-			if p.partner:
-				p.end_chat()
-			p.global_position = at
-			p.rotation.y = yaw + PI
-			p.state = Npc.State.IDLE
-			p._timer = 60.0
-			p.velocity = Vector3.ZERO
-			p._face = Vector3.ZERO
-			p._anim.play("idle", 0.0)
-			p.reset_physics_interpolation()
-			return p
-	return null
+		if found == null and p.info.name == avatar and not p.pooled:
+			found = p
+	if found == null:                    # not in town today: somebody like them
+		for p: Npc in game.people:
+			if found == null and not p.pooled and not p.officer and not p.cleaner and not p.home and p.state < Npc.State.STUNNED and p.info.sex == Person.info_of(avatar).sex and not p in _stand_in.values():
+				found = p
+	if found == null:
+		return null
+	_stand_in[avatar] = found
+	if found.partner:
+		found.end_chat()
+	found.global_position = at
+	found.rotation.y = yaw + PI
+	found.state = Npc.State.IDLE
+	found._timer = 60.0
+	found.velocity = Vector3.ZERO
+	found._face = Vector3.ZERO
+	found._anim.play("idle", 0.0)
+	found.reset_physics_interpolation()
+	return found
 
 
 func freeze(p: Npc) -> void:

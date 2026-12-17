@@ -63,4 +63,5 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	Room.shot_along(global_position, global_position + step)
+	Car.shot_along(global_position, global_position + step)
 	global_position += step

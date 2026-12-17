@@ -2,8 +2,7 @@ extends Node3D
 ## Sets up the sky, the town, the townspeople and the player.
 
 signal paused                  # the player pressed Esc (start.gd shows the menu)
-
-const PLAYER_MODEL := "Male_Adult_05"
+signal died                    # alone: this town is over
 
 var town: Town
 var player: Player
@@ -11,8 +10,10 @@ var look: Look
 var birds: Birds
 var people: Array[Npc] = []
 var friends := {}              # in a game with others: number -> Friend, my own body too
+var me: Friend                 # my own body
 var chat: Chat
 var weather: Weather
+var police: Police
 var ready_to_play := false
 var capture_mouse := true      # off while the main menu is in front
 
@@ -23,7 +24,16 @@ var _hint: Label
 var _ammo: Label
 var _fps: Label
 var _dot: ColorRect
-var _red: ColorRect
+var _red := ShaderMaterial.new()
+var _hurt: ColorRect
+var _hit := 0.0
+var _weak := 0.0
+var _heart: AudioStreamPlayer
+var _beat := 0.0
+var _help: Label
+var _help_for := 45.0
+var _news := ""                  # a line in the middle, for a while
+var _news_for := 0.0
 var _state: Label
 var _helping := 0.0
 var _corpse := false
@@ -53,9 +63,15 @@ func _ready() -> void:
 	player = Player.new()
 	player.position = start_place(Net.players[Net.me].seat) if Net.online else town.start(0) + Vector3(2.4 if not town.inside else 0.0, 0, 0)
 	add_child(player)
-	player.setup(self, Person.info_of(PLAYER_MODEL))
+	player.setup(self, Person.info_of(Net.players[Net.me].head if Net.online else Settings.head))
 	if Net.online:
 		_bring_friends()
+	else:
+		me = Friend.new()
+		me.position = player.position
+		add_child(me)
+		me.join_in(self, Net.me, {"seat": 0, "name": "You", "head": Settings.head, "clothes": Settings.clothes})
+		player.friend = me
 
 	player.weapon.fired.connect(_on_shot)
 
@@ -70,14 +86,19 @@ func _ready() -> void:
 		cast = []
 		infos.shuffle()
 		for info: Dictionary in infos:
-			if info.name != PLAYER_MODEL and not info.name in Npc.CLEANERS and cast.size() < (town.crowd if town.inside else town.crowd - RESIDENTS - Npc.POOL):
+			if info.name != Settings.head and not info.name in Npc.CLEANERS + Police.COPS + Police.MEDICS and cast.size() < (town.crowd if town.inside else town.crowd - RESIDENTS - Npc.POOL):
 				cast.append([info.name, names[info.sex].pop_back()])
 		if not town.inside:
 			cast.append_array(Npc.residents(RESIDENTS + Npc.POOL, names))
-		for model: String in Npc.CLEANERS:
-			cast.append([model, names[Person.info_of(model).sex].pop_back(), -2, model])
+		cast.append_array(Npc.on_call(names))
+	police = Police.new()
+	police.game = self
+	add_child(police)
 	for who: Array in cast:
-		var npc := Npc.new()
+		var special: int = who[2] if who.size() > 2 else 0
+		var npc: Npc = Officer.new() if special <= -3 else Npc.new()
+		if npc is Officer:
+			(npc as Officer).medic = special == -4
 		npc.net_id = people.size()
 		npc.position = town.random_place()
 		npc.rotation.y = randf() * TAU
@@ -86,7 +107,9 @@ func _ready() -> void:
 		if who.size() > 2:
 			info.clothes = who[3]
 		npc.setup(self, info, who[1])
-		if who.size() > 2 and int(who[2]) == -2:
+		if npc is Officer:
+			police.take(npc)
+		elif special == -2:
 			npc.cleaner = true
 			npc.rest()
 		elif who.size() > 2 and not town.inside:
@@ -123,7 +146,7 @@ func _ready() -> void:
 
 ## Everybody has somebody to call for.
 func _make_friends() -> void:
-	var left := people.filter(func(p: Npc) -> bool: return not p.cleaner)
+	var left := people.filter(func(p: Npc) -> bool: return not p.cleaner and not p.officer)
 	while left.size() > 1:
 		var one: Npc = left.pop_back()
 		var same := left.filter(func(p: Npc) -> bool: return p.home == one.home and p.pooled == one.pooled)
@@ -141,6 +164,8 @@ func _make_friends() -> void:
 func armed() -> Array:
 	if friends.is_empty():
 		var gun := player.weapon
+		if me.down():
+			return []
 		return [{"at": player.global_position, "dir": -player.camera.global_basis.z, "gun": not gun.away and not player.dragging, "aiming": player.aiming}]
 	return friends.values().filter(func(f: Friend) -> bool: return not f.down()).map(func(f: Friend) -> Dictionary:
 		return {"at": f.global_position, "dir": Vector3(-sin(f.yaw) * cos(f.pitch), sin(f.pitch), -cos(f.yaw) * cos(f.pitch)), "gun": not f.away and f.gesture == Friend.NOTHING, "aiming": f.aiming})
@@ -153,8 +178,8 @@ func shoved(at: Vector3, dir: Vector3) -> void:
 
 
 ## Somebody got through to the police.
-func phoned(_who: Npc) -> void:
-	pass
+func phoned(who: Npc) -> void:
+	police.phoned(who)
 
 
 ## Is this a place for flowers and candles? Not on the road, not next to others.
@@ -233,7 +258,8 @@ func _bring_friends() -> void:
 		add_child(friend)
 		friend.join_in(self, id, Net.players[id])
 		friends[id] = friend
-	player.friend = friends[Net.me]
+	me = friends[Net.me]
+	player.friend = me
 	for which in Weapon.COUNT:
 		if not player.weapon.allowed(player.weapon.current):
 			player.weapon.select(which)
@@ -272,9 +298,9 @@ func by_id(id: int) -> Npc:
 
 ## Townspeople and players.
 func everyone() -> Array[Npc]:
-	if friends.is_empty():
-		return people
 	var out := people.duplicate()
+	if friends.is_empty():
+		out.append(me)
 	for friend: Friend in friends.values():
 		out.append(friend)
 	return out
@@ -307,8 +333,42 @@ func seen(at: Vector3) -> bool:
 
 ## I got hit.
 func ouch() -> void:
-	_red.color.a = 0.35
-	player.shake(0.02)
+	_hit = minf(_hit + 0.5, 0.9)
+	player.flinch()
+
+
+## Red edges and a heart that beats, the worse it gets.
+func _feel(delta: float) -> void:
+	_hit = move_toward(_hit, 0.0, delta * 1.1)
+	var goal := 1.0 if me.state == Npc.State.DEAD else clampf(1.0 - me.health / 100.0, 0.0, 1.0)
+	_weak = lerpf(_weak, goal, 1.0 - exp(-3.0 * delta))
+	_beat += delta * (1.1 + 0.9 * _weak)
+	var lub := fmod(_beat, 1.0)
+	_hurt.visible = _hit > 0.01 or _weak > 0.02
+	if _hurt.visible:
+		_red.set_shader_parameter("hit", _hit)
+		_red.set_shader_parameter("weak", _weak)
+		_red.set_shader_parameter("beat", exp(-lub * 7.0) + 0.6 * exp(-absf(lub - 0.28) * 14.0))
+	if _weak > 0.35 and me.state != Npc.State.DEAD and lub < delta * 2.2 and not _heart.playing:
+		_heart.volume_db = lerpf(-16.0, 2.0, clampf((_weak - 0.35) / 0.5, 0.0, 1.0))
+		_heart.play()
+
+
+## Alone, and dead.
+func lost() -> void:
+	player.weapon.trigger = false
+	await get_tree().create_timer(3.4, true, false, true).timeout
+	died.emit()
+
+
+## Something to tell in the middle of the screen.
+func tell(text: String, time := 5.0) -> void:
+	_news = text
+	_news_for = time
+
+
+func show_help() -> void:
+	_help_for = 1.0 if _help_for > 1.0 else 45.0
 
 
 ## A friend who lies dead within reach, if I can help them up.
@@ -322,14 +382,11 @@ func _fallen() -> Friend:
 
 
 func _hud_together(delta: float) -> void:
-	_red.color.a = move_toward(_red.color.a, 0.0, delta * 0.6)
-	var me := player.friend
-	_state.text = ""
 	if me.state == Npc.State.DEAD:
 		_state.text = {"respawn": "You died. You come back in a moment.", "revive": "You are down. A friend can help you up.\nClick to watch the others",
 			"watch": "You died.\nClick to watch the others"}[Net.rules.death]
 	elif me.health < 100:
-		_state.text = "Health %d" % me.health
+		_hint.text = _hint.text if _hint.text else "Health %d" % me.health
 	var fallen := _fallen()
 	if fallen:
 		var holding := Input.is_physical_key_pressed(KEY_E) and not player.busy
@@ -344,6 +401,11 @@ func _hud_together(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_keep_time()
+	_feel(delta)
+	_help_for = maxf(0.0, _help_for - delta)
+	_help.modulate.a = 0.75 * minf(_help_for, 1.0)
+	_news_for -= delta
+	_state.text = _news if _news_for > 0.0 else ""
 	if Blood.here.raining > 0.2 and player.weapon.blood > 0.0 and Engine.get_process_frames() % 30 == 0 and not town.inside and Town.height_at(player.global_position) < 0.2 and maxf(absf(player.global_position.x), absf(player.global_position.z)) < Town.WALL:
 		player.weapon.bloody(-0.012)
 	var near := _nearest()
@@ -356,7 +418,7 @@ func _process(delta: float) -> void:
 		_corpse = not player.corpse().is_empty()
 	if _corpse and not player.dragging and not thing and not near:
 		_hint.text = "F   Drag the body"
-	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.size()]
+	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.filter(func(p: Npc) -> bool: return not p.officer).size()]
 	var gun := player.weapon
 	_ammo.visible = not gun.away
 	_ammo.text = Weapon.NAMES[gun.current] + (" (silenced)" if gun.current == Weapon.PISTOL and gun.silenced else "") + "   " + ("Reloading" if gun.reloading > 0 and gun.current != Weapon.SHOTGUN
@@ -365,6 +427,8 @@ func _process(delta: float) -> void:
 	if _fps.visible:
 		_fps.text = "%d fps" % Engine.get_frames_per_second()
 	_dot.visible = gun.away or player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER]
+	if not Net.online and me.state == Npc.State.DEAD:
+		_state.text = "You died"
 	if friends.has(Net.me) and Net.online:
 		_hud_together(delta)
 	if not Net.joined and ready_to_play and Engine.get_process_frames() % 12 == 0:
@@ -399,7 +463,7 @@ func _fill_houses() -> void:
 			continue
 		house.lived_in = true
 		var idle := people.filter(func(q: Npc) -> bool:
-			return q.pooled and not q.cleaner and (q.home == null or not players_.any(func(r: Node3D) -> bool: return ((q.home.room as Apartments).house_of()).has_inside(r.global_position))))
+			return q.pooled and not q.cleaner and not q.officer and (q.home == null or not players_.any(func(r: Node3D) -> bool: return ((q.home.room as Apartments).house_of()).has_inside(r.global_position))))
 		var places := []
 		for up in house.upstairs:
 			places.append_array(up.flats)
@@ -458,6 +522,11 @@ func _on_shot(from: Vector3, loudness: float) -> void:
 	if birds:
 		birds.scare(from, loudness)
 	_loud_at = Time.get_ticks_msec() / 1000.0
+	shot_heard(from, loudness)
+
+
+## People within reach of a shot hear it.
+func shot_heard(from: Vector3, loudness: float) -> void:
 	if Net.joined:
 		return
 	for p in people:
@@ -479,7 +548,7 @@ func explode(at: Vector3, normal: Vector3, by := 1) -> void:
 	var near := everyone()
 	near.sort_custom(func(a: Npc, b: Npc) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
 	for p: Npc in near:                  # one every frame: tearing somebody up is a lot of work
-		if not is_instance_valid(p) or p is Friend and not Net.rules.friendly_fire:
+		if not is_instance_valid(p) or p is Friend and Net.online and not Net.rules.friendly_fire:
 			continue
 		var close := p.global_position.distance_to(at) < 6.0
 		p.blast(at, by)
@@ -488,8 +557,13 @@ func explode(at: Vector3, normal: Vector3, by := 1) -> void:
 
 
 ## A train or a machine hits the player: thrown out of the way.
-func run_over() -> void:
+func run_over(push := Vector3(0, 60, 0)) -> void:
 	player.shake(0.12)
+	if not Net.joined:
+		if not me.down():
+			me.health = 0
+			me.die(me.middle_of(), push)
+		return
 	Gore.here.splashed.emit(4)
 	player.global_position = town.free_near(town.start(0)) * Vector3(1, 0, 1) + Vector3(0, Town.CURB, 0)
 
@@ -498,6 +572,8 @@ func run_over() -> void:
 func boom(at: Vector3, normal: Vector3) -> void:
 	Gore.here.explosion(at, normal)
 	Room.blast_all(at)
+	Car.blast_all(at)
+	town.blast(at)
 	if birds:
 		birds.blast(at)
 	for piece: Node in Gore.here.get_children():       # what is already lying around
@@ -557,16 +633,22 @@ func _hud() -> void:
 	_hint = _text(layer, Control.PRESET_CENTER_BOTTOM, 28)
 	_hint.position.y -= 60
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
+	_help = help
 	var together := "T chat   H hands up   G dance   " if Net.online else ""
-	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi / use   F drag a body   Q put the weapon away   " + together + "Esc menu"
+	help.text = "WASD walk   Shift run   C crouch   Space jump or climb over   E say hi or use   F drag a body   L torch   " + together + "Esc menu   F1 help\n1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   Q weapon away or out"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
 	_ammo.position.y -= 34
-	_red = ColorRect.new()
-	_red.color = Color(0.6, 0.0, 0.0, 0.0)
-	_red.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(_red)
-	_red.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_red.shader = preload("res://look/hurt.gdshader")
+	_hurt = ColorRect.new()
+	_hurt.material = _red
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt.visible = false
+	layer.add_child(_hurt)
+	_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_heart = AudioStreamPlayer.new()
+	_heart.stream = load("res://sounds/heart.wav")
+	add_child(_heart)
 	var drops := ScreenBlood.new()
 	layer.add_child(drops)
 	Gore.here.splashed.connect(drops.splash)

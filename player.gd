@@ -2,19 +2,21 @@ class_name Player
 extends CharacterBody3D
 ## First-person player: WASD to walk, Shift to run, mouse to look, left click to shoot,
 ## right click to aim, 1 to 6 or the wheel to change weapon, R to reload, X for the silencer,
-## E to say hi or to use what you look at, F to drag a body, Q to put the weapon away.
+## E to say hi or to use what you look at, F to drag a body, Q to put the weapon away,
+## Space to jump or climb over something, C or Ctrl to crouch, L for the torch.
 
 const EYE := 1.68
 const SENSITIVITY := 0.0024
 const FOV := 72.0
 const AIM_FOV := 52.0
+const LOW := 1.02               # eyes when crouching
 
 var game: Node3D
 var info: Dictionary
 var camera: Camera3D
 var weapon: Weapon
 var aiming := false
-var friend: Friend             # my body in a game with others
+var friend: Friend             # my body
 var gesture := 0
 var busy := false              # typing, or in a menu
 var dragging: Npc              # a body
@@ -24,8 +26,20 @@ var _drag_sound: AudioStreamPlayer
 
 var _watching: Friend
 
-var _shadow: Node3D
-var _anim: AnimationPlayer
+var crouching := false
+var torch := false
+var _duck := 0.0
+var _shape: CollisionShape3D
+var _fall := 0.0               # speed upwards
+var _air := false              # jumping or falling
+var _on_top := false           # standing on something that is not the ground
+var _climb := {}               # over something: from, top, to, time, long
+var _dip := 0.0                # knees that give way when landing
+var _dip_speed := 0.0
+var _steps := 0.0
+var _moved := 0.0
+var _tilt := 0.0
+var _lamp: SpotLight3D
 var _yaw := 0.0
 var _pitch := 0.0
 var _recoil := 0.0
@@ -41,15 +55,8 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	collision_mask = 1 | 2 | Ragdoll.LAYER | Pane.LAYER
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 
-	if not Net.online:         # your own body is only there for its shadow
-		_shadow = Person.build(info.name)
-		add_child(_shadow)
-		for m: MeshInstance3D in _shadow.find_children("*", "MeshInstance3D", true, false):
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		_anim = Person.prepare_animations(_shadow)
-		_anim.play("idle")
-
 	var shape := CollisionShape3D.new()
+	_shape = shape
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.35
 	capsule.height = info.height
@@ -70,6 +77,19 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	camera.attributes = _eye
 	add_child(camera)
 	camera.make_current()
+	_lamp = SpotLight3D.new()
+	_lamp.light_color = Color(1.0, 0.95, 0.84)
+	_lamp.light_energy = 7.0
+	_lamp.spot_range = 26.0
+	_lamp.spot_angle = 27.0
+	_lamp.spot_angle_attenuation = 0.7
+	_lamp.shadow_enabled = true
+	_lamp.light_cull_mask = 0xFFFFF & ~4         # not on what I hold: that is far too close
+	_lamp.shadow_caster_mask = 0xFFFFF & ~8
+	_lamp.light_volumetric_fog_energy = 0.6
+	_lamp.position = Vector3(0.17, -0.16, -0.05)
+	_lamp.visible = false
+	camera.add_child(_lamp)
 	weapon = Weapon.new()
 	camera.add_child(weapon)
 	weapon.setup(self)
@@ -117,9 +137,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Q: weapon.put_away(not weapon.away)
 			KEY_E: game.use()
 			KEY_R: weapon.reload()
-			KEY_H when friend: gesture = Friend.NOTHING if gesture == Friend.HANDS_UP else Friend.HANDS_UP
-			KEY_G when friend: gesture = Friend.NOTHING if gesture == Friend.DANCE else Friend.DANCE
-			KEY_T when friend:
+			KEY_SPACE: jump()
+			KEY_C: crouching = not crouching
+			KEY_L: light()
+			KEY_F1: game.show_help()
+			KEY_H when Net.online: gesture = Friend.NOTHING if gesture == Friend.HANDS_UP else Friend.HANDS_UP
+			KEY_G when Net.online: gesture = Friend.NOTHING if gesture == Friend.DANCE else Friend.DANCE
+			KEY_T when Net.online:
 				get_viewport().set_input_as_handled()      # or the T would be the first letter
 				game.chat.open()
 
@@ -226,6 +250,136 @@ func knock(dir: Vector3) -> void:
 	shake(0.035)
 
 
+## Somebody hurts me: the head jerks.
+func flinch(hard := 1.0) -> void:
+	recoil(0.02 * hard)
+	_yaw += randfn(0, 0.025 * hard)
+	_tilt += (0.06 if randf() < 0.5 else -0.06) * hard
+	shake(0.02 * hard)
+
+
+func light() -> void:
+	torch = not torch
+	_lamp.visible = torch
+	Gore.here.sound("sounds/switch.wav", camera.global_position, -14.0, 1.4)
+
+
+## Space: over what is in the way, or else a small jump.
+func jump() -> void:
+	if is_down() or _climb or _air or dragging or busy:
+		return
+	_climb = _way_over()
+	if _climb:
+		gesture = Friend.NOTHING
+		Gore.here.sound("sounds/fall_road.wav", global_position, -14.0, 1.5)
+	elif crouching:
+		crouching = false
+	else:
+		_fall = 3.8
+		_air = true
+
+
+## Something up to the chest, with room above it: how to get over or on top of it.
+func _way_over() -> Dictionary:
+	var ahead := Vector3(-sin(_yaw), 0, -cos(_yaw))
+	var space := get_world_3d().direct_space_state
+	var near := INF
+	for high: float in [0.42, 0.75, 1.05]:
+		var from := global_position + Vector3(0, high, 0)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * 1.1, 1))
+		if hit:
+			near = minf(near, from.distance_to(hit.position))
+	if near == INF:
+		return {}
+	var over := global_position + ahead * (near + 0.22)
+	var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(over + Vector3(0, 1.6, 0), over + Vector3(0, 0.3, 0), 1))
+	if not down or down.normal.y < 0.6:
+		return {}
+	var top: Vector3 = down.position
+	var high := top.y - global_position.y
+	if high < 0.3 or high > 1.4 or not _fits(top + Vector3(0, 0.05, 0), 1.05):
+		return {}
+	var to := top
+	for far: float in [0.55, 0.8, 1.1, 1.4, 1.8]:
+		var place := top + ahead * far
+		place.y = top.y - high
+		place.y = game.ground_height(place)
+		if place.y < top.y - 0.25 and _fits(place + Vector3(0, 0.06, 0), 1.3):
+			var line := PhysicsRayQueryParameters3D.create(top + Vector3(0, 0.5, 0), place + Vector3(0, high * 0.5 + 0.5, 0), 1 | Pane.LAYER)
+			if space.intersect_ray(line).is_empty():
+				to = place
+				break
+	return {"from": global_position, "top": top + Vector3(0, 0.04, 0), "to": to, "time": 0.0, "long": 0.45 + high * 0.28 + top.distance_to(to) * 0.1}
+
+
+func _fits(at: Vector3, high: float) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.24
+	c.height = high
+	q.shape = c
+	q.transform.origin = at + Vector3(0, high / 2, 0)
+	q.collision_mask = 1 | Pane.LAYER
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Climbing, jumping and falling. Returns whether the legs are in the air.
+func _up_and_down(delta: float) -> bool:
+	if _climb:
+		_climb.time += delta
+		var t := clampf(float(_climb.time) / float(_climb.long), 0.0, 1.0)
+		var up := smoothstep(0.0, 0.5, t)
+		var over := smoothstep(0.25, 1.0, t)
+		var at: Vector3 = (_climb.from as Vector3).lerp(_climb.top, smoothstep(0.15, 0.6, t)) if t < 0.6 else (_climb.top as Vector3).lerp(_climb.to, smoothstep(0.6, 1.0, t))
+		at.y = lerpf(_climb.from.y, _climb.top.y, up) if t < 0.6 else lerpf(_climb.top.y, _climb.to.y, pow((t - 0.6) / 0.4, 2.0))
+		velocity = (_climb.to - _climb.from) * Vector3(1, 0, 1) / float(_climb.long)
+		global_position = at
+		_tilt = sin(over * PI) * 0.09
+		if t >= 1.0:
+			_on_top = _climb.to.y > game.ground_height(at) + 0.08
+			_dip_speed = -1.1
+			velocity *= 0.6
+			_climb = {}
+		return true
+	var ground: float = game.ground_height(global_position)
+	if not _air and not _on_top:
+		global_position.y = lerpf(global_position.y, ground, 1.0 - exp(-14.0 * delta))
+		return false
+	var feet := global_position
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(feet + Vector3(0, 0.45, 0), feet + Vector3(0, -3.5, 0), 1))
+	var floor_ := maxf(ground, hit.position.y if hit else ground)
+	_fall -= 13.0 * delta
+	global_position.y += _fall * delta
+	if global_position.y <= floor_:
+		if _air:
+			_dip_speed = minf(_fall * 0.45, 0.0)
+			Gore.here.sound("sounds/fall_road.wav", feet, -16.0, 1.4)
+		global_position.y = floor_
+		_fall = 0.0
+		_air = false
+		_on_top = floor_ > ground + 0.08
+	elif global_position.y > floor_ + 0.08:
+		_air = true
+	return _air
+
+
+## Lower, unless there is something above.
+func _bend(delta: float) -> void:
+	var low := crouching or (Input.is_physical_key_pressed(KEY_CTRL) and not busy) or not _climb.is_empty()
+	if not low and _duck > 0.5 and get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.6, 0), global_position + Vector3(0, 1.85, 0), 1)):
+		low = true
+	_duck = move_toward(_duck, 1.0 if low else 0.0, delta * 5.0)
+	var tall: float = lerpf(info.height, 1.15, _duck)
+	var capsule := _shape.shape as CapsuleShape3D
+	if absf(capsule.height - tall) > 0.01:
+		capsule.height = tall
+		_shape.position.y = tall / 2
+
+
+func low() -> bool:
+	return _duck > 0.5
+
+
 ## An explosion nearby.
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
@@ -239,8 +393,9 @@ func recoil(amount: float, stay := 0.0) -> void:
 
 
 func _process(delta: float) -> void:
-	if friend:
-		weapon.visible = not friend.down() and gesture == Friend.NOTHING
+	if friend and (Net.online or is_down() or _hidden):
+		_hidden = is_down() or gesture != Friend.NOTHING
+		weapon.visible = not _hidden
 	_down = move_toward(_down, 1.0 if dragging else 0.0, delta * 4.0)
 	if is_down():
 		_look_from_outside()
@@ -248,13 +403,36 @@ func _process(delta: float) -> void:
 	_watching = null
 	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-9.0 * delta))
 	# the camera follows the smoothed (interpolated) body every frame
-	camera.global_position = get_global_transform_interpolated().origin + Vector3(0, EYE, 0)
+	camera.global_position = get_global_transform_interpolated().origin + Vector3(0, lerpf(EYE, LOW, smoothstep(0.0, 1.0, _duck)), 0)
 	_shake = lerpf(_shake, 0.0, 1.0 - exp(-4.0 * delta))
 	var time := Time.get_ticks_msec() / 1000.0
 	var shaken := Vector3(sin(time * 47.0), sin(time * 39.0 + 1.0), sin(time * 33.0 + 2.0)) * _shake
-	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken)
+	var step := _walk_along(delta)
+	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken + step)
 	camera.fov = lerpf(FOV, AIM_FOV, weapon.aim_amount())
 	_sharpen(delta)
+
+
+var _hidden := false
+
+
+## The head goes along with every step, leans into a turn and dips after a jump. Returns how it is turned.
+func _walk_along(delta: float) -> Vector3:
+	var much: float = Settings.movement
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	var speed := 0.0 if _air or _climb else flat.length()
+	_moved = lerpf(_moved, speed, 1.0 - exp(-8.0 * delta))
+	var stride := 0.72 + 0.11 * _moved             # metres for one step
+	_steps += _moved * delta / stride * PI
+	var size := minf(_moved / 2.6, 1.7) * (1.0 - 0.7 * weapon.aim_amount()) * much
+	var right := Vector3(cos(_yaw), 0, -sin(_yaw))
+	_dip_speed += (-_dip * 130.0 - _dip_speed * 16.0) * delta
+	_dip = clampf(_dip + _dip_speed * delta, -0.35, 0.1)
+	var breath := sin(Time.get_ticks_msec() / 1000.0 * 1.5) * 0.004 * much
+	camera.global_position += Vector3(0, -absf(sin(_steps)) * 0.034 * size + 0.017 * size + _dip * much + breath, 0) + right * sin(_steps) * 0.016 * size
+	var side := flat.dot(right) / 5.2
+	_tilt = lerpf(_tilt, -side * 0.035 * much, 1.0 - exp(-5.0 * delta))
+	return Vector3(sin(_steps * 2.0) * 0.0035 * size, cos(_steps) * 0.0022 * size, _tilt + sin(_steps) * 0.0045 * size)
 
 
 ## Aiming: what is behind the target blurs.
@@ -277,6 +455,15 @@ func _physics_process(delta: float) -> void:
 	if is_down():
 		velocity = Vector3.ZERO
 		global_position = friend.middle_of() * Vector3(1, 0, 1)
+		crouching = false
+		_climb = {}
+		_air = false
+		_on_top = false
+		_fall = 0.0
+		return
+	_bend(delta)
+	if _climb:
+		_up_and_down(delta)
 		return
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
@@ -285,14 +472,14 @@ func _physics_process(delta: float) -> void:
 		input = Vector2.ZERO
 	if input != Vector2.ZERO and gesture == Friend.DANCE:
 		gesture = Friend.NOTHING
-	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming and not dragging
-	var speed := 5.2 if running else 1.6 if aiming else 1.25 if dragging else 2.6
+	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming and not dragging and not low()
+	var speed := 5.2 if running else 1.25 if dragging else 1.3 if low() else 1.6 if aiming else 2.6
 	if dragging:
 		_pull(delta)
 		if not dragging:
 			_drag_sound.stop()
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, _yaw)
-	velocity = velocity.lerp(dir * speed, 1.0 - exp(-12.0 * delta))
+	velocity = velocity.lerp(dir * speed, 1.0 - exp((-2.5 if _air else -12.0) * delta))
 	velocity.y = 0
 	move_and_slide()
 	for i in get_slide_collision_count():        # whoever lies in the way gets shoved a little
@@ -302,12 +489,5 @@ func _physics_process(delta: float) -> void:
 		var part := bump.get_collider() as PhysicalBone3D
 		if part:
 			part.apply_impulse(-bump.get_normal() * Vector3(1, 0.2, 1) * speed * 1.4, bump.get_position() - part.global_position)
-	Gore.here.walk(self, _yaw)
-	global_position.y = lerpf(global_position.y, game.ground_height(global_position), 1.0 - exp(-14.0 * delta))
-
-	if not _shadow:
-		return
-	_shadow.rotation.y = _yaw + PI
-	var anim := "idle" if dir == Vector3.ZERO else "run" if running else "walk"
-	if _anim.assigned_animation != anim:
-		_anim.play(anim, 0.2)
+	if not _up_and_down(delta):
+		Gore.here.walk(self, _yaw)

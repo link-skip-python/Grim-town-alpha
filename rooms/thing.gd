@@ -13,6 +13,7 @@ var breaks := 0.0                        # how big it is for a bullet, 0: it doe
 var change: Callable                     # change.call(on) shows it
 var breaking: Callable
 var number := 0
+var quiet := false                       # nothing to do with E
 
 
 func _init(words: Array, what: Callable) -> void:
@@ -51,7 +52,7 @@ static func looked_at(from: Vector3, dir: Vector3) -> Thing:
 	for thing in all:
 		var to := thing.global_position - from
 		var far := to.length()
-		if not thing.works or far > REACH or far < 0.01:
+		if not thing.works or thing.quiet or far > REACH or far < 0.01:
 			continue
 		var straight := to.dot(dir) / far + 0.02 * (REACH - far)
 		if straight > most:

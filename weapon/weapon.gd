@@ -181,6 +181,7 @@ func setup(p_player: Player) -> void:
 	for rig in _rigs:
 		for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.layers = 4                        # too close for my own torch
 			for s in m.mesh.get_surface_count():
 				var mat := m.mesh.surface_get_material(s) as BaseMaterial3D
 				mat.use_z_clip_scale = true         # never pokes into walls
@@ -514,6 +515,8 @@ func _tell(from: Vector3, end: Vector3, normal := Vector3.ZERO, stain := 0.0, ta
 func _birds(from: Vector3, to: Vector3, wide := 0.0, burnt := false) -> void:
 	if not burnt:
 		Room.shot_along(from, to)
+		Car.shot_along(from, to)
+		player.game.town.shot_along(from, to)
 	if player.game.get("birds"):
 		player.game.birds.shot_along(from, to, wide, burnt)
 

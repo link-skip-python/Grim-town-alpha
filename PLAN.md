@@ -59,16 +59,16 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - About 12 very realistic British voices, made for free on this PC; swearing only when scared or hurt. Subtitles above heads.
 - Afterwards people come back slowly, workers clean up, memorials appear.
 
-## 6. You and the police
+## 6. You and the police: done (17 December 2026)
 - Police can be switched on. They come only when somebody phones them (message on screen), in cars, with pistols, and are easy. Hide or win to end it. An ambulance comes when it is calm.
 - Your health heals in 10 to 15 seconds. Red edges, heartbeat, fading colours, flinching. When you die: a fresh town.
 - Whole body visible, realistic camera movement, crouching, climbing over things. Doors open by shooting the lock.
 
-## 7. Town
+## 7. Town: done (17 December 2026)
 - One ring of streets with alleys, a parking lot and a gas station. Detailed places everywhere, like in Hitman (its look and feel only: no targets, disguises or suspicion meter).
 - Cafe, grocery store, pharmacy and apartments to enter, with people working, shopping and hiding. Light switches, TVs, radios, taps, cookers and small objects work.
 - Parked cars with alarms, glass, tires and doors that fly off. Windows, lamps, benches, bins and walls break; rockets leave holes you can walk through.
-- (done, without the flashlight) Night, picked in the menu: dark corners, flashlight, fewer people, neon.
+- Night, picked in the menu: dark corners, flashlight, neon.
 
 ## 8. More maps (asked for on 17 December 2026; after the new blood and the menu): done
 - A map picker in the menu, also for playing with friends.

@@ -12,7 +12,7 @@ security_camera_01 industrial_microscope street_rat rusted_hacksaw clipboard met
 bolt_cutters_01 fire_alarm hamburger_buns gaming_console chemistry_set trashbag caged_hanging_light industrial_wall_lamp
 small_lpg_tank utility_box_01 fire_hydrant modern_ceiling_lamp_01 mounted_fluorescent_lights hanging_industrial_lamp""".split()
 n = 0
-for f in glob.glob("props/*.import") + glob.glob("textures/*.import"):
+for f in glob.glob("props/*.import") + glob.glob("textures/*.import") + glob.glob("cars/tex/*.import"):
     if f.endswith(".glb.import") or "sky" in f:
         continue
     s = old = open(f, encoding="utf-8").read()

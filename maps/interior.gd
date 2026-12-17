@@ -7,7 +7,7 @@ var ends := []                   # holes in the left and the right wall
 var _time := 0.0
 
 
-func hull(ground: Material, walls: Material, above: Material, warmth := Color(1.0, 0.93, 0.84), light := 0.12, flat := true) -> void:
+func hull(ground: Material, sides: Material, above: Material, warmth := Color(1.0, 0.93, 0.84), light := 0.12, flat := true) -> void:
 	if flat:
 		_slab(-0.05, 0.1, ground, Rect2())
 		_slab(-0.5, 1.0, null, Rect2(), 8)
@@ -15,10 +15,12 @@ func hull(ground: Material, walls: Material, above: Material, warmth := Color(1.
 	_slab(tall + 0.06, 0.12, above, Rect2())
 	_slab(tall + 0.075, 0.15, null, Rect2(), 8)
 	var e := WALL / 2
-	wall(Vector2(e, 0), Vector2(e, deep), walls, ends)
-	wall(Vector2(wide - e, 0), Vector2(wide - e, deep), walls, ends)
-	wall(Vector2(0, e), Vector2(wide, e), walls)
-	wall(Vector2(0, deep - e), Vector2(wide, deep - e), walls)
+	_outer = true
+	wall(Vector2(e, 0), Vector2(e, deep), sides, ends)
+	wall(Vector2(wide - e, 0), Vector2(wide - e, deep), sides, ends)
+	wall(Vector2(0, e), Vector2(wide, e), sides)
+	wall(Vector2(0, deep - e), Vector2(wide, deep - e), sides)
+	_outer = false
 	_probe = ReflectionProbe.new()
 	_probe.size = Vector3(wide, tall + 0.1, deep)
 	_probe.position = p(wide / 2, deep / 2, tall / 2)
