@@ -43,6 +43,9 @@ var ammo := MAGAZINE.duplicate()
 var reloading := 0.0
 var silenced := false
 var trigger := false            # the mouse button is down
+var away := false               # put away: nobody is afraid of empty hands
+var _gone := 0.0
+var _at_once := false           # shoot as soon as it is out
 
 var blood := 0.0               # on the hands and on what they hold
 var _red: ShaderMaterial
@@ -246,7 +249,19 @@ func aim_amount() -> float:
 
 
 func select(which: int) -> void:
-	if which == _next or not allowed(which):
+	if not allowed(which):
+		return
+	if which == _next:
+		put_away(not away)
+		return
+	if away:                        # comes up as the new one
+		away = false
+		_rigs[current].visible = false
+		current = which
+		_next = which
+		reloading = 0.0
+		_screwing = 0.0
+		_drop_wires()
 		return
 	_next = which
 	reloading = 0.0
@@ -256,12 +271,23 @@ func select(which: int) -> void:
 	_drop_wires()
 
 
+## Out of sight, or back in the hands.
+func put_away(yes: bool) -> void:
+	if away == yes or yes and (reloading > 0.0 or _screwing > 0.0 or _switch > 0.0):
+		return
+	away = yes
+	_at_once = false
+	_drop_wires()
+
+
 ## The host of a game with others chooses the weapons.
 func allowed(which: int) -> bool:
 	return not Net.online or Net.rules.weapons[which]
 
 
 func reload() -> void:
+	if away:
+		return
 	if reloading <= 0 and _switch <= 0 and _screwing <= 0 and ammo[current] < MAGAZINE[current]:
 		reloading = RELOAD_TIME[current]
 		_sounds[{SHOTGUN: "shell_in", RIFLE: "rifle_reload"}.get(current, "reload")].play()
@@ -270,13 +296,22 @@ func reload() -> void:
 
 ## Screw the silencer on the pistol, or off.
 func silencer() -> void:
-	if current != PISTOL or _switch > 0 or reloading > 0 or _screwing > 0:
+	if away or current != PISTOL or _switch > 0 or reloading > 0 or _screwing > 0:
 		return
 	_screwing = 1.25
 	_sounds.screw.play()
 
 
 func shoot() -> void:
+	if player.dragging or player.busy:
+		return
+	if away:
+		put_away(false)
+		_at_once = true
+		return
+	if _gone > 0.12:
+		_at_once = true
+		return
 	if current == SHOTGUN and reloading > 0 and ammo[SHOTGUN] > 0:      # enough shells for now
 		reloading = 0.0
 	if _wait > 0 or reloading > 0 or _switch > 0 or _screwing > 0 or not allowed(current) or player.dragging:
@@ -672,6 +707,13 @@ func _impact(at: Vector3, normal: Vector3, loud := true) -> void:
 func _process(delta: float) -> void:
 	_wait -= delta
 	_since += delta
+	if player.aiming and away and not player.dragging:
+		put_away(false)
+	_gone = move_toward(_gone, 1.0 if away else 0.0, delta * (3.0 if away else 5.0))
+	_rigs[current].visible = _gone < 1.0
+	if _at_once and _gone <= 0.12:
+		_at_once = false
+		shoot()
 	if trigger:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or player.is_down() or player.busy:
 			trigger = false
@@ -726,7 +768,7 @@ func _process(delta: float) -> void:
 		dip = sin(clampf(reloading / RELOAD_TIME[current], 0, 1) * PI)
 	if _switch > 0:
 		dip = maxf(dip, 1.0 - absf(_switch / SWITCH_TIME * 2.0 - 1.0))
-	dip = maxf(dip, player._down)          # both hands on somebody
+	dip = maxf(dip, maxf(player._down, smoothstep(0.0, 1.0, _gone)))          # both hands on somebody, or put away
 	position += Vector3(0.02, -0.28, 0.05) * dip * (1.5 if current >= RPG else 1.0)
 	rotation.x -= 0.7 * dip
 	if current >= SHOTGUN:           # the elbow goes down, out of the line of sight

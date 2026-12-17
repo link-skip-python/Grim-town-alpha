@@ -50,7 +50,7 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Most buildings become apartment houses. People live in the flats: they cook, eat, watch TV, phone, wash, sweep and sleep.
 - The doors of the flats are locked: kick them in, or shoot the lock. People at home hide, put their hands up or run.
 
-## 5. People
+## 5. People (done; hats do not fall, they are part of the models)
 - **How people move is the most annoying thing now:** better walking, running and falling, and more walking styles.
 - They should seem alive: routines, jobs, relationships, noticing things. They sit, shop, eat, drink and look at phones.
 - They hide (in buildings, behind cars and trees, under tables, behind locked doors), beg, and help the wounded, which sometimes works. Crying, peeking and blood trails give them away. Spare somebody who begs and they run.

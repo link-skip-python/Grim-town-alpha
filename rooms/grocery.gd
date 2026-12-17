@@ -55,6 +55,10 @@ func build() -> void:
 		counter(x, 1.9, 1.9, PI / 2, front, plain(Color(0.03, 0.03, 0.032), 0.5), 0.9, 0.7)
 		put("CashRegister_01", x, 2.45, PI / 2, 0.9, 0.9)
 		drop_in("plastic_crate_01", x, 1.35, 0.9, 0.2, 0.8, 0.8)
+		spot(x + 0.8, 2.3, -PI / 2, "moves/type", 0.0, "serve", true)
+		spot(x - 0.75, 2.4, PI / 2, "moves/wait", 0.0, "order")
+	for at: Array in [[3.95, 4.2, -PI / 2], [4.85, 5.6, PI / 2], [11.45, 4.6, PI / 2], [13.35, 5.8, -PI / 2], [6.75, 4.0, -PI / 2], [3.0, 7.1, PI], [10.0, 7.1, PI]]:
+		spot(at[0], at[1], at[2], "moves/buy")
 	board("PAY HERE", 14.5, 2.9, 2.35, 0.0, 56, Color(0.75, 0.1, 0.06))
 	put("WetFloorSign_01", 8.6, 6.4, 0.6)
 	put("metal_trash_can", 17.3 + 0.55, 0.9, 0.0, 0.0, 1.0, Vector3.ZERO, func(b: AABB) -> bool: return b.get_center().x < -0.15)

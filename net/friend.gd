@@ -26,6 +26,7 @@ var _wire_time := 0.0
 var _wire_to: Npc
 var _wire_end := Vector3.ZERO
 var silenced := false
+var away := false                # the weapon is put away
 var _stream: CPUParticles3D
 var _roar: AudioStreamPlayer3D
 var _shot_at := -10.0
@@ -94,7 +95,7 @@ func write() -> PackedByteArray:
 	b.put_16(roundi(clampf(going.x, -60, 60) * 500.0))
 	b.put_16(roundi(clampf(going.z, -60, 60) * 500.0))
 	b.put_u8(weapon)
-	b.put_u8(gesture | (4 if aiming else 0) | (8 if silenced else 0))
+	b.put_u8(gesture | (4 if aiming else 0) | (8 if silenced else 0) | (16 if away else 0))
 	b.put_u8(moves % 256)
 	b.put_u8(0)
 	return b.data_array
@@ -112,6 +113,7 @@ func read(bytes: PackedByteArray, time: float) -> void:
 	data.gesture = flags & 3
 	data.aiming = flags & 4 != 0
 	data.silenced = flags & 8 != 0
+	data.away = flags & 16 != 0
 	if b.get_u8() == moves % 256:            # or it is from before they were moved
 		_track.add(time, place, turned, data)
 
@@ -128,6 +130,7 @@ func _process(delta: float) -> void:
 			weapon = player.weapon.current
 			aiming = player.aiming
 			silenced = player.weapon.silenced
+			away = player.weapon.away
 			gesture = player.gesture
 		elif _track.at(Net.now() - NetTrack.BEHIND):
 			global_position = _track.place
@@ -145,11 +148,11 @@ func _process(delta: float) -> void:
 	var alert := aiming or time - _shot_at < 2.5
 	_hold.ready_amount = move_toward(_hold.ready_amount, 1.0 if alert else 0.0, delta * 7.0)
 	_hold.up_amount = move_toward(_hold.up_amount, 1.0 if gesture == HANDS_UP else 0.0, delta * 4.0)
-	_hold.amount = move_toward(_hold.amount, 0.0 if gesture == DANCE else 1.0, delta * 4.0)
+	_hold.amount = move_toward(_hold.amount, 0.0 if gesture == DANCE or away and gesture != HANDS_UP else 1.0, delta * 4.0)
 	_hold.kick = maxf(0.0, _hold.kick - delta * 6.0)
 	_hold.gun = _guns[weapon]
 	for i in Weapon.COUNT:
-		_guns[i].visible = i == weapon and not lying and gesture == NOTHING
+		_guns[i].visible = i == weapon and not lying and gesture == NOTHING and not away
 	_guns[Weapon.PISTOL].get_node("Silencer").visible = silenced
 	_flash.visible = time - _shot_at < 0.05 and (weapon in [Weapon.SHOTGUN, Weapon.RIFLE] or weapon == Weapon.PISTOL and not silenced)
 	if _stream:

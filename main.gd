@@ -109,6 +109,9 @@ func _ready() -> void:
 		birds = Birds.new()
 		birds.game = self
 		add_child(birds)
+	if not OS.get_cmdline_user_args():
+		player.weapon.away = true        # a quiet day, so far
+		player.weapon._gone = 1.0
 	ready_to_play = true
 	town.progress = 1.0
 	set_process(true)
@@ -132,6 +135,32 @@ func _make_friends() -> void:
 		left.erase(other)
 		one.mate = other
 		other.mate = one
+
+
+## Everybody who could have a gun in their hands, for those who watch out: where, where they look, gun, aiming.
+func armed() -> Array:
+	if friends.is_empty():
+		var gun := player.weapon
+		return [{"at": player.global_position, "dir": -player.camera.global_basis.z, "gun": not gun.away and not player.dragging, "aiming": player.aiming}]
+	return friends.values().filter(func(f: Friend) -> bool: return not f.down()).map(func(f: Friend) -> Dictionary:
+		return {"at": f.global_position, "dir": Vector3(-sin(f.yaw) * cos(f.pitch), sin(f.pitch), -cos(f.yaw) * cos(f.pitch)), "gun": not f.away and f.gesture == Friend.NOTHING, "aiming": f.aiming})
+
+
+## Somebody had enough of being bumped into.
+func shoved(at: Vector3, dir: Vector3) -> void:
+	if player.global_position.distance_to(at) < 0.6:
+		player.knock(dir)
+
+
+## Somebody got through to the police.
+func phoned(_who: Npc) -> void:
+	pass
+
+
+## Is this a place for flowers and candles? Not on the road, not next to others.
+func remembers(at: Vector3) -> bool:
+	return not town.inside and Memorial.all.size() < 6 and Town.height_at(at) == Town.CURB and maxf(absf(at.x), absf(at.z)) < Town.WALL - 0.5 \
+		and not Memorial.all.any(func(m: Memorial) -> bool: return m.global_position.distance_to(at) < 4.0)
 
 
 ## Seconds since the last shot or scream.
@@ -329,12 +358,13 @@ func _process(delta: float) -> void:
 		_hint.text = "F   Drag the body"
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.size()]
 	var gun := player.weapon
+	_ammo.visible = not gun.away
 	_ammo.text = Weapon.NAMES[gun.current] + (" (silenced)" if gun.current == Weapon.PISTOL and gun.silenced else "") + "   " + ("Reloading" if gun.reloading > 0 and gun.current != Weapon.SHOTGUN
 		else "Fuel %d%%" % gun.ammo[gun.current] if gun.current == Weapon.FLAMER else "%d / %d" % [gun.ammo[gun.current], Weapon.MAGAZINE[gun.current]])
 	_fps.visible = Settings.show_fps
 	if _fps.visible:
 		_fps.text = "%d fps" % Engine.get_frames_per_second()
-	_dot.visible = player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER]
+	_dot.visible = gun.away or player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER]
 	if friends.has(Net.me) and Net.online:
 		_hud_together(delta)
 	if not Net.joined and ready_to_play and Engine.get_process_frames() % 12 == 0:
@@ -528,7 +558,7 @@ func _hud() -> void:
 	_hint.position.y -= 60
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
 	var together := "T chat   H hands up   G dance   " if Net.online else ""
-	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi / use   F drag a body   " + together + "Esc menu"
+	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi / use   F drag a body   Q put the weapon away   " + together + "Esc menu"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
 	_ammo.position.y -= 34

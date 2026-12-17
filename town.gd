@@ -32,6 +32,7 @@ var crowd := 40                  # how many people are there
 var _rooms := {2: Cafe, 4: Grocery, 9: Pharmacy}     # the buildings you can walk into; most others are houses
 var _closed := [0, 6, 10]
 var flats: Array[Flat] = []
+var spots: Array[Dictionary] = []      # things to do for people who are out, like those in a flat
 
 static var lawns: Array[Rect2] = []
 static var wet: Array[ShaderMaterial] = []      # what blood can lie on
@@ -59,6 +60,8 @@ func _begin() -> void:
 	lawns.clear()
 	wet.clear()
 	Room.all.clear()
+	spots.clear()
+	Memorial.all.clear()
 	Apartments.houses.clear()
 	Thing.all.clear()
 	Stash.all.clear()
@@ -117,6 +120,21 @@ static func ground_at(p: Vector3) -> String:
 		if area.has_point(Vector2(p.x, p.z)):
 			return "grass"
 	return "stone"
+
+
+## Something to do here, with that animation; `seat`: how high they sit. `say`: what they talk about then.
+func spot(at: Vector3, yaw: float, move: String, seat := 0.0, say := "", long := false) -> void:
+	spots.append({"at": at, "yaw": yaw + PI, "move": move, "seat": seat, "taken": null, "stand": null, "say": say, "long": long})
+
+
+## One nearby that nobody uses, or nothing.
+func free_spot(who: Npc, last: Dictionary) -> Dictionary:
+	var left := spots.filter(func(s: Dictionary) -> bool: return s != last and s.at.distance_to(who.global_position) < 34.0 and (s.taken == null or s.taken == who or s.taken._spot != s or s.taken.state >= Npc.State.FLEE))
+	if left.is_empty():
+		return {}
+	var best: Dictionary = left.pick_random()
+	best.taken = who
+	return best
 
 
 ## The navigation server takes a few frames to pick up the new mesh.
@@ -623,6 +641,12 @@ func _furniture() -> void:
 			_planter(Vector3(x * 32.2, CURB, z * 20.0), PI / 2)
 			_bin(Vector3(x * 31.4, CURB, z * 32.35), 0.0 if z < 0.0 else PI)
 			_single("wooden_picnic_table", Vector3(x * 29.2, CURB, z * 28.6), 0.0, Vector2(2.3, 3.0))
+		spot(Vector3(x * 16.0, CURB, x * 18.3), x * 0.7, "moves/phone", 0.0, "phone")
+		spot(Vector3(x * 18.6, CURB, -x * 16.2), x * 2.0, "moves/phone_b", 0.0, "phone")
+		spot(Vector3(x * 6.4, CURB, x * 5.6), x * 1.2, "moves/drink")
+		spot(Vector3(-x * 6.6, CURB, x * 6.0), x * -2.2, "moves/eat")
+		spot(Vector3(x * 14.0, CURB, x * 27.2), 0.4, "moves/wait")
+		spot(Vector3(x * 27.4, CURB, x * 12.8), 1.9, "moves/phone", 0.0, "phone")
 		_lamp(Vector3(x * 25.8, CURB, 0))
 		_lamp(Vector3(0, CURB, x * 25.8))
 		# these files hold two variants side by side: keep the left one and centre it
@@ -644,6 +668,8 @@ func _bench(at: Vector3, yaw: float) -> void:
 	# the seating kit holds parts for several benches: keep the assembled one
 	_single("modular_street_seating", at, yaw, Vector2(2.4, 0.7),
 		func(b: AABB) -> bool: return b.end.x < 0.12, Vector3(1.15, 0, 0))
+	for s: float in [-0.65, 0.65]:
+		spot(at + Vector3(s, 0, 0.02).rotated(Vector3.UP, yaw), yaw, "moves/sit" if s < 0.0 else "moves/sit_b", 0.45, "rest")
 
 
 ## A steel container for rubbish, with room for more.

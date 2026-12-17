@@ -66,6 +66,7 @@ func setup(body: Node3D, p_avatar: String) -> void:
 	mesh.layers = 2                 # blood on the ground does not stick to people
 	_reset()
 	_shape()
+	_fresh()
 
 
 func _reset() -> void:
@@ -100,8 +101,50 @@ func heal() -> void:
 	_ember = 0.0
 	cut.clear()
 	_reset()
+	_fresh()
+
+
+static var _faces := {}           # people/faces.json: where the eyes and the mouth are
+static var _heads := {}           # material of the avatar -> its moving version
+
+
+## Nobody hurt: the clothes as they come, and a face that can move.
+func _fresh() -> void:
 	for s in mesh.mesh.get_surface_count():
 		mesh.set_surface_override_material(s, null)
+		var from := mesh.mesh.surface_get_material(s) as BaseMaterial3D
+		if from == null or not (from.resource_name.ends_with("_head") or from.resource_name.ends_with("_opacity")) or not face_of():
+			continue
+		if not _heads.has(from):
+			var m := ShaderMaterial.new()
+			m.shader = load("res://gore/face.gdshader")
+			if from.resource_name.ends_with("_opacity"):
+				if _lash_shader == null:
+					_lash_shader = Shader.new()
+					_lash_shader.code = m.shader.code.replace("render_mode sss_mode_skin;", "#define CUTOUT")
+				m.shader = _lash_shader
+			m.set_shader_parameter("albedo", from.albedo_texture)
+			_put_face(m, from)
+			_heads[from] = m
+		mesh.set_surface_override_material(s, _heads[from])
+
+
+static var _lash_shader: Shader
+
+
+## Where the eyes and the mouth are on this head, if it can move.
+func face_of() -> Dictionary:
+	if _faces.is_empty():
+		_faces = JSON.parse_string(FileAccess.get_file_as_string("res://people/faces.json"))
+	return _faces.get(avatar.get_slice("+", 0), {})
+
+
+func _put_face(m: ShaderMaterial, from: Material) -> void:
+	var at := face_of()
+	if at and (from.resource_name.ends_with("_head") or from.resource_name.ends_with("_opacity")):
+		m.set_shader_parameter("face", true)
+		m.set_shader_parameter("eye_at", Vector3(at.eye[0], at.eye[1], at.eye[2]))
+		m.set_shader_parameter("mouth_at", Vector3(at.mouth[0], at.mouth[1], at.mouth[2]))
 
 
 # -- the shape of the body --------------------------------------------------------------------------
@@ -637,6 +680,7 @@ func _skin(surface: Dictionary) -> ShaderMaterial:
 			_hair_shader.code = m.shader.code.replace("cull_disabled", "cull_back")
 		m.shader = _hair_shader
 	m.set_shader_parameter("cutout", surface.hair)
+	_put_face(m, surface.material)
 	m.set_shader_parameter("skin", 0.28 if surface.material.resource_name.ends_with("_head") else 0.0)
 	m.set_shader_parameter("albedo", surface.material.albedo_texture)
 	var tint: Color = surface.material.albedo_color

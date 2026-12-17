@@ -26,7 +26,10 @@ uniform vec4 palm_r = vec4(0.0);
 uniform vec4 lies = vec4(0.0);           // lying in blood: where in the world, and how much
 uniform vec4 mouth = vec4(0.0);             // the avatar's own mouth is left out when the w is set
 
+#include "res://gore/face.gdshaderinc"
+
 varying vec3 rest;
+varying float eyeball;
 varying float head;
 varying vec4 limbs;
 
@@ -48,6 +51,12 @@ void vertex() {
 	rest = CUSTOM0.xyz;
 	head = CUSTOM0.w;
 	limbs = CUSTOM1;
+	eyeball = 0.0;
+	if (face) {
+		eyeball = COLOR.a;
+		VERTEX += face_moves(rest, COLOR);
+		COLOR = vec4(1.0);
+	}
 }
 
 void fragment() {
@@ -178,8 +187,9 @@ void fragment() {
 		tex.rgb = mix(tex.rgb, vec3(0.94, 0.97, 1.0) * (grey * 1.06 + 0.012), pale * bare * 0.62);
 	}
 	vec3 color = tex.rgb * (1.0 - soot * (0.55 + 0.4 * wide));
-	float rough = 0.75;
-	float shine = 0.4;
+	float eye = step(0.6, eyeball);
+	float rough = mix(0.75, 0.10 + 0.4 * pale, eye);         // dead eyes are dull
+	float shine = mix(0.4, 0.5, eye);
 	float glow = 0.0;
 	if (charred > 0.0) {
 		float big = noise(p * 11.0);

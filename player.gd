@@ -2,7 +2,7 @@ class_name Player
 extends CharacterBody3D
 ## First-person player: WASD to walk, Shift to run, mouse to look, left click to shoot,
 ## right click to aim, 1 to 6 or the wheel to change weapon, R to reload, X for the silencer,
-## E to say hi or to use what you look at, F to drag a body.
+## E to say hi or to use what you look at, F to drag a body, Q to put the weapon away.
 
 const EYE := 1.68
 const SENSITIVITY := 0.0024
@@ -114,6 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_6, KEY_KP_6: weapon.select(Weapon.FLAMER)
 			KEY_X: weapon.silencer()
 			KEY_F: drag()
+			KEY_Q: weapon.put_away(not weapon.away)
 			KEY_E: game.use()
 			KEY_R: weapon.reload()
 			KEY_H when friend: gesture = Friend.NOTHING if gesture == Friend.HANDS_UP else Friend.HANDS_UP
@@ -219,6 +220,12 @@ func look_toward(point: Vector3) -> void:
 	_process(0.0)
 
 
+## Somebody gives me a push.
+func knock(dir: Vector3) -> void:
+	velocity += dir.normalized() * 5.5
+	shake(0.035)
+
+
 ## An explosion nearby.
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
@@ -290,6 +297,8 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	for i in get_slide_collision_count():        # whoever lies in the way gets shoved a little
 		var bump := get_slide_collision(i)
+		if bump.get_collider() is Npc and velocity.length() + dir.length() > 0.4:
+			Net.bump(bump.get_collider())
 		var part := bump.get_collider() as PhysicalBone3D
 		if part:
 			part.apply_impulse(-bump.get_normal() * Vector3(1, 0.2, 1) * speed * 1.4, bump.get_position() - part.global_position)

@@ -53,6 +53,11 @@ func p(x: float, d: float, y := 0.0) -> Vector3:
 	return Vector3(x, y, -d)
 
 
+## Something to do for those who come in. They look the way a piece of furniture with this yaw does.
+func spot(x: float, d: float, yaw: float, move: String, seat := 0.0, say := "", long := false) -> void:
+	town.spot(global_transform * p(x, d), global_rotation.y + yaw, move, seat, say, long)
+
+
 func solid(at: Vector3, size: Vector3, layer := 1) -> void:
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()

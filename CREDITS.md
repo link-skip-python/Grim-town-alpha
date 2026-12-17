@@ -17,3 +17,4 @@
 - sounds/city.mp3: "CITY AMBIENCE for CLEAN LOOP" by ListenTonyBoy, Freesound (CC0)
 - Smoke, fire and scorch pictures: Kenney particle pack (CC0)
 - Screams, taser and rocket sounds, organs, skull, jaw and brain, blood and taser model: made by the scripts in tools/
+- Voices: made on this PC by tools/make_voices.py with Kokoro-82M by hexgrad (Apache 2.0)

@@ -57,6 +57,8 @@ func build() -> void:
 	tap(13.6, 8.65, 0.0, 0.94, 0.92)
 	put("tea_set_01", 12.6, 8.45, 0.0, 0.94, 0.9)
 	_cakes(11.0, 5.0)
+	spot(9.75, 4.05, PI, "moves/wait", 0.0, "order")
+	spot(9.4, 5.8, 0.0, "moves/type", 0.0, "serve", true)
 	radio(9.6, 8.5, 0.0, 0.94, true)
 	_menu()
 
@@ -86,6 +88,9 @@ func _table(x: float, d: float) -> void:
 		var a := i * TAU / 3 + x
 		var at := Vector2(x + sin(a) * 0.72, d - cos(a) * 0.72)
 		put("dining_chair_02", at.x, at.y, a + PI, 0.0, 0.95, Vector3(0.4, 0.5, 0.4))
+	for i in 2:
+		var a := i * TAU / 3 + x
+		spot(x + sin(a) * 0.72, d - cos(a) * 0.72, a + PI, "moves/sit_b" if i else "moves/sit", 0.45, "rest" if i else "")
 	drop_in(["croissant", "carrot_cake", "croissant"][int(x) % 3], x + 0.12, d - 0.1, 0.71, x, 0.3)
 	drop_in("potted_plant_04", x - 0.2, d + 0.16, 0.71, d, 0.4, 0.6)
 	var n := Node3D.new()

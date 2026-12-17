@@ -149,7 +149,7 @@ func _ready() -> void:
 			await snap("18_open_%d" % n)
 	n = 0
 	for piece in Gore.here._pieces:
-		if is_instance_valid(piece) and piece.mass > 1.0 and n < 8:
+		if is_instance_valid(piece) and piece.mass > 1.0 and n < 8 and piece.find_children("*", "MeshInstance3D", false, false):
 			n += 1
 			cam.look_at_from_position(piece.global_position + Vector3(0.55, 0.65, 0.55), piece.global_position)
 			await snap("19_piece_%d" % n)
@@ -165,7 +165,7 @@ func _ready() -> void:
 				var down: Vector3 = t.basis.y * (1.0 if limb == 0 else -1.0)
 				cam.look_at_from_position(t.origin + down * 0.8 + Vector3(0.15, 0.35, 0.15), t.origin + down * 0.15)
 				await snap("20_stump_%d" % n)
-	print("fps ", Engine.get_frames_per_second())
+	print("fps ", Engine.get_frames_per_second(), " process ", Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, " physics ", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	b.renew()
 	await wait(0.5)
 	print("newcomer: state ", state(b), " health ", b.health, " wounds ", b.body._wound_a.size())

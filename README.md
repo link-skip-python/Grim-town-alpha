@@ -32,12 +32,17 @@ You can also open the folder in the Godot 4.8 editor and press F5.
 | 1 / 2 / 3 | Pistol / taser / rocket launcher |
 | 4 / 5 / 6 | Shotgun / rifle (hold to keep firing) / flamethrower |
 | X | Screw the silencer on the pistol, or off |
+| Q | Put the weapon away, or take it out (so does a click, or the key of another weapon). Nobody is scared of empty hands |
 | R | Reload |
 | Right click | Aim down the sights |
 | E | Talk to somebody, or use what you look at: lights, TVs, radios, taps, cookers. Twice on the locked door of a flat kicks it in (or shoot the lock) |
 | F | Drag a body along. **E** at a bin or cupboard hides it |
 | Esc | Pause, clean up the blood, settings |
 | T / H / G | With friends: chat / hands up / dance |
+
+## The people
+
+They sit, shop, phone, chat and walk along with friends. A weapon in your hands scares them: they run, hide, or beg. Lower it or walk away, and somebody who begs runs for it. Somebody who hides cannot help whispering and peeking. Bump into them often enough and they push back. Their voices and the subtitles are in the settings.
 
 ## Play with friends
 

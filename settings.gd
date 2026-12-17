@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -41,6 +41,8 @@ var depth_blur := true    # the background blurs when you aim
 var show_fps := false
 var volume := 0.8
 var screams := 0.8
+var voices := 0.9
+var subtitles := true     # what people say, above their heads
 var mouse := 1.0
 var fullscreen := false
 var player_name := ""     # in games with others
@@ -53,6 +55,8 @@ func _ready() -> void:
 	var bus := AudioServer.bus_count
 	AudioServer.add_bus(bus)
 	AudioServer.set_bus_name(bus, "Screams")
+	AudioServer.add_bus(bus + 1)
+	AudioServer.set_bus_name(bus + 1, "Voices")
 	var file := ConfigFile.new()
 	if file.load(FILE) == OK:
 		for key: String in KEYS:
@@ -92,6 +96,7 @@ func use_look(which: int) -> void:
 func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Screams"), linear_to_db(maxf(screams, 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Voices"), linear_to_db(maxf(voices, 0.0001)))
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN) != fullscreen:
 		DisplayServer.window_set_mode(mode)

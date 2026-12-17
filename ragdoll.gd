@@ -84,8 +84,10 @@ static func _ignore(a: PhysicsBody3D, b: PhysicsBody3D, yes: bool) -> void:
 
 ## A moment after going limp the limbs start to collide, with each other and with other bodies. What
 ## overlaps at that time (a hand on the hip) would be flung apart, so it has to come free first.
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_tick += 1
+	if _tone > 0.0 and _goal.is_empty():
+		_hold_on(delta)
 	if _tick == 2:
 		for part: PhysicalBone3D in get_children():
 			if part.collision_layer == 0:
@@ -127,6 +129,43 @@ func _touching(part: PhysicalBone3D) -> Array[PhysicsBody3D]:
 		if hit.collider is PhysicsBody3D:
 			out.append(hit.collider)
 	return out
+
+
+# -- the last bit of strength ------------------------------------------------------------------------------
+
+## Nobody drops like a puppet: for a moment the muscles still hold, the knees give way first.
+const HOLDS := {"spine": ["pelvis", 1.0], "chest": ["spine", 1.0], "head": ["chest", 0.8], "upper_arm_L": ["chest", 0.6], "upper_arm_R": ["chest", 0.6],
+	"forearm_L": ["upper_arm_L", 0.7], "forearm_R": ["upper_arm_R", 0.7], "thigh_L": ["pelvis", 0.35], "thigh_R": ["pelvis", 0.35], "shin_L": ["thigh_L", 0.22], "shin_R": ["thigh_R", 0.22],
+	"foot_L": ["shin_L", 0.5], "foot_R": ["shin_R", 0.5]}
+var _tone := 0.0
+var _tone_time := 0.8
+var _bent := {}
+
+
+func tense(time: float) -> void:
+	_tone_time = time
+	_tone = time
+	for bone: String in HOLDS:
+		var part: PhysicalBone3D = get_node(bone)
+		var to: PhysicalBone3D = get_node(HOLDS[bone][0])
+		_bent[bone] = to.global_basis.orthonormalized().inverse() * part.global_basis.orthonormalized()
+
+
+func _hold_on(delta: float) -> void:
+	_tone -= delta
+	var left := clampf(_tone / _tone_time, 0.0, 1.0)
+	for bone: String in HOLDS:
+		var part: PhysicalBone3D = get_node(bone)
+		var to: PhysicalBone3D = get_node(HOLDS[bone][0])
+		if part.collision_layer == 0 or to.collision_layer == 0:
+			continue
+		var turn := (to.global_basis.orthonormalized() * (_bent[bone] as Basis) * part.global_basis.orthonormalized().inverse()).get_rotation_quaternion()
+		if turn.w < 0.0:
+			turn = -turn
+		var want := to.angular_velocity
+		if turn.get_angle() > 0.01:
+			want += turn.get_axis() * minf(turn.get_angle() * 9.0, 6.0)
+		part.angular_velocity = part.angular_velocity.lerp(want, left * float(HOLDS[bone][1]) * 0.35)
 
 
 var _goal: Array[Transform3D] = []      # where the host says every bone is

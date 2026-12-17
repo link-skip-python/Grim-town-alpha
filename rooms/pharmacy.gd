@@ -45,6 +45,11 @@ func build() -> void:
 	# waiting
 	for i in 4:
 		put("plastic_monobloc_chair_01", 0.55, 1.4 + i * 0.8, PI / 2 + [0.05, -0.1, 0.0, 0.12][i], 0.0, 0.95, Vector3(0.5, 0.45, 0.5))
+		spot(0.55, 1.4 + i * 0.8, PI / 2, "moves/sit_b" if i % 2 else "moves/sit", 0.44)
+	spot(7.0, 4.15, PI, "moves/wait", 0.0, "order")
+	spot(7.0, 5.65, 0.0, "moves/type", 0.0, "serve", true)
+	spot(6.45, 2.7, -PI / 2, "moves/buy")
+	spot(10.6, 1.8, PI, "moves/buy")
 	put("modern_coffee_table_01", 1.75, 2.5, 0.0, 0.0, 0.9, Vector3(0.55, 0.36, 1.05))
 	put("potted_plant_02", 0.5, 4.8, 1.0, 0.0, 1.2, Vector3(0.4, 0.5, 0.4))
 	shelves(5.6, 2.9, 2.4, PI / 2, [14, 15, 4, 6, 15], true, 4, 1.5)

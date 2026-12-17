@@ -448,6 +448,8 @@ class Mall extends Interior:
 			poster(signs[k], x, 37.7, 2.2, 0.0, 3.4, 1.4, [Color(0.50, 0.05, 0.03), Color(0.03, 0.32, 0.12), Color(0.48, 0.26, 0.05)][k], Color(1, 0.96, 0.86), 1.1, 62)
 			put("CashRegister_01", x + 1.6, 35.4, PI, 1.0, 0.9)
 			shine(p(x, 36.4, 2.6), Color(1.0, 0.85, 0.62), 1.2, 4.5)
+			spot(x + 1.6, 34.6, PI, "moves/wait", 0.0, "order")
+			spot(x + 1.5, 36.2, 0.0, "moves/type", 0.0, "serve", true)
 		for k in 3:
 			drop_in("hamburger_buns", 10.4 + k * 0.7, 35.3, 1.01, k * 1.1, 0.2)
 			drop_in("food_apple_01", 15.6 + k * 0.4, 35.35, 1.01, k * 2.0, 0.2)
@@ -460,6 +462,7 @@ class Mall extends Interior:
 			put("round_wooden_table_01", x, d, 0.0, 0.0, 0.9)
 			for a: float in [0.6, 0.6 + PI]:
 				put("plastic_monobloc_chair_01", x + sin(a) * 0.95, d - cos(a) * 0.95, a + PI)
+				spot(x + sin(a) * 0.95, d - cos(a) * 0.95, a + PI, "moves/sit" if a < 1.0 else "moves/sit_b", 0.45, "rest")
 			if k % 2 == 0:
 				drop_in("hamburger_buns", x + 0.1, d, 0.72, k, 0.2)
 				drop_in("tea_set_01", x - 0.2, d + 0.1, 0.72, k, 0.4)

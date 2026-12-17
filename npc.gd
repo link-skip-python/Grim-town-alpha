@@ -18,22 +18,8 @@ const WALKS := {
 }
 const RUNS := ["run_a", "run_b", "run_c", "run_d", "run_scared"]
 
-const LINES := {
-	"Business": ["Late for a meeting. Again.", "Have you seen a good coffee place?", "I should have worn other shoes."],
-	"Construction": ["That building? Built it myself. Mostly.", "Measure twice, cut once.", "Break time is the best time."],
-	"Delivery": ["Are you number 14? No? Darn.", "Forty parcels down, forty to go."],
-	"Fire": ["All quiet today. Just how I like it.", "Check your smoke alarm, yeah?"],
-	"Gardener": ["I planted that big tree, you know.", "Please stay off the grass!"],
-	"Medical": ["Remember to drink some water.", "Twelve-hour shift. I need a bench."],
-	"Pilot": ["Clear skies. Perfect flying weather.", "Feels odd being on the ground."],
-	"Police": ["Everything all right?", "Use the crosswalks, please.", "Quiet day on the square."],
-	"Sports": ["Ten laps around the square, every day!", "Race you to the big tree?"],
-	"": ["Lovely day, isn't it?", "Oh, hi there!", "I just love this square.", "Nice to see a friendly face.", "Just stretching my legs."],
-}
 const CLEANERS := ["Gardener_Male_01", "Construction_Male_04"]
 const POOL := 10                # of them live upstairs, where somebody goes
-const RAIDED := ["Who the hell are you?!", "Get out of my house!", "Oh my god!", "What do you want?!", "What are you doing?!", "My door!"]
-const BEGGING := ["Please! Take whatever you want!", "Okay, okay! My hands are up!", "Don't hurt me, please!", "I've got nothing, I swear!", "Please, just go!"]
 const NAMES := {
 	"female": ["Anna", "Maya", "Lucia", "Sofia", "Grace", "Nora", "Ivy", "Clara", "Ruth", "Zoe", "Emma", "Hana", "Lily", "Rosa", "Alice", "Petra", "Yuki", "Elena", "Dana", "Mina", "Kate", "Lena", "Olga", "Priya", "Tess", "Vera", "Wendy", "Nina", "Megan", "Holly", "Fiona", "Carol"],
 	"male": ["Marcus", "Leo", "Daniel", "Omar", "Victor", "Sam", "Felix", "Tom", "Ravi", "Hugo", "Ben", "Carl", "Nico", "Adam", "Max", "Jon", "Theo", "Pablo", "Igor", "Yusuf", "Karl", "Dev", "Otto", "Paul", "Eric", "Noah", "Alan", "Gary", "Keith", "Liam", "Neil", "Oscar", "Pete", "Ross", "Simon", "Toby", "Wayne", "Zack", "Colin"],
@@ -98,6 +84,17 @@ var stashed := false           # hidden in a bin or a cupboard
 var cleaner := false           # comes with a mop when it is quiet again
 var _mopping := 0.0
 var _mop: Node3D
+var officer := false           # a policeman on duty
+
+var mind: Mind                 # what they notice and decide (people/mind.gd)
+var face: Face
+var _words := Voice.new()
+var _things: Belongings
+var _peeking := false
+var _curious := 0.0            # seconds that they look at you for, below zero: that they do not
+var _heading := 0.0
+var _turning := 0.0            # how fast they turn, in radians a second
+var _was_at := Vector3.ZERO
 
 var alight := false            # on fire
 var _fire: Flames
@@ -131,7 +128,7 @@ var _talking := false
 var _in_view: VisibleOnScreenNotifier3D
 var _saved := 0.0
 var _turn_timer := 0.0
-var _lines: Array
+var _job := ""
 
 
 func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
@@ -142,7 +139,7 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	collision_mask = 1 | Pane.LAYER        # walls, furniture, windows and locked doors
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	var job := String(info.name).get_slice("_", 0)
-	_lines = LINES.get(job, LINES[""])
+	_job = job
 
 	var clothes: String = info.get("clothes", info.name)
 	var model := Person.build(info.name, clothes)
@@ -169,6 +166,15 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	_voice.position.y = 1.6
 	_voice.finished.connect(_quiet)
 	add_child(_voice)
+	_words.choose(info.sex, net_id)
+	_words.pitch_scale = randf_range(0.96, 1.05)
+	_words.position.y = 1.6
+	add_child(_words)
+	face = Face.new(body)
+	mind = Mind.new(self)
+	if not self is Friend:
+		_things = Belongings.new(self)
+		_things.pack()
 
 	_shape = CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -216,11 +222,18 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 
 ## Whoever is far away or out of view lives on, but moves their limbs less often.
 func _process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var far := camera.global_position.distance_to(middle_of()) if camera else 0.0
+	if far < Face.NEAR * Settings.detail and not stashed and visible and (body.doll or _in_view.is_on_screen()):
+		_feel(delta, camera.global_position)
+	else:
+		face.rest()
+		_low.heed = Vector3.ZERO
 	if body.doll:
 		return
+	if _things and far < 30.0:
+		_things.hang()
 	_saved += delta
-	var camera := get_viewport().get_camera_3d()
-	var far := camera.global_position.distance_to(global_position) if camera else 0.0
 	var every := 0.0
 	_hidden_far = far > 22.0 and not _in_view.is_on_screen()
 	if not _in_view.is_on_screen():
@@ -232,6 +245,40 @@ func _process(delta: float) -> void:
 		_saved = 0.0
 
 
+## What their face shows, and what they look at.
+func _feel(delta: float, eyes: Vector3) -> void:
+	face.dead = state == State.DEAD
+	face.fear = 1.0 if state in [State.FLEE, State.COWER, State.GETUP] or alight else 0.5 if state == State.STUNNED else mind.fear * 0.8
+	face.pain = 1.0 if alight or _twitch > 0.0 else 0.75 if wounded or bleeding > 0.0 else mind.angry * 0.5
+	face.smile = 0.7 if state in [State.WAVE, State.GREET] and mind.angry < 0.1 else 0.25 if state == State.CHAT else 0.0
+	face.eyes_shut = state == State.HOME and _spot.get("move", "") == "moves/lie"
+	face.mouth = _words.mouth()
+	if _voice.playing:
+		face.mouth = 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.021)
+	var look := Vector3.ZERO
+	if body.doll == null and not face.eyes_shut:
+		_curious -= delta
+		if _curious < -6.0:
+			_curious = randf_range(1.5, 5.0) if randf() < 0.75 else randf_range(-4.0, -1.0)
+		if partner and state == State.CHAT:
+			look = partner.global_position + Vector3(0, 1.6, 0)
+		elif _mourning or _tending or _helping or mind.phoning > 0.0:
+			look = _face
+		elif _begging or state in [State.WAVE, State.GREET] or (state < State.FLEE and _curious > 0.0 and eyes.distance_to(global_position) < 7.0):
+			look = eyes
+		elif state == State.FLEE and _curious > 2.0:               # are they still behind me?
+			look = game.nearest_player(global_position) + Vector3(0, 1.6, 0)
+		elif mind.leader and _curious > -3.0:
+			look = mind.leader.global_position + Vector3(0, 1.6, 0)
+		elif _face != Vector3.ZERO and state == State.IDLE:
+			look = _face if _face.y > 0.5 else _face + Vector3(0, 0.3, 0)
+	face.watching = look
+	_low.heed = look
+	if _words.is_processing() and body.doll:
+		_words.global_position = middle_of()
+	face.tick(delta)
+
+
 func _physics_process(delta: float) -> void:
 	_stride = 1
 	if not self is Friend and not Net.online and not alight and _hidden_far and state in [State.WALK, State.IDLE, State.CHAT, State.HOME, State.COWER, State.MEET]:
@@ -239,6 +286,8 @@ func _physics_process(delta: float) -> void:
 		if (Engine.get_physics_frames() + get_index()) % 4 != 0:
 			return
 		delta *= 4.0
+	if body.doll == null:
+		_sway(delta)
 	_low.want = body.doll == null and _anim.assigned_animation == "moves/crawl"
 	_low.holding = body.doll == null and (_anim.assigned_animation == "moves/hold_belly" or _clutch and not _anim.assigned_animation in ["moves/crawl", "moves/hands_up", "cower", "moves/kneel"])
 	_mess.tick(delta)
@@ -252,6 +301,8 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 	_timer -= delta
+	if not self is Friend:
+		mind.think(delta)
 	if wounded or bleeding > 0.0:
 		_suffer(delta)
 		if state == State.DEAD:
@@ -302,7 +353,9 @@ func _physics_process(delta: float) -> void:
 				if state == State.COWER and home and game.raiding(home):
 					_timer = randf_range(3.0, 7.0)          # they are still here
 					if _begging and randf() < 0.6:
-						_show("_say", [BEGGING.pick_random()])
+						speak("beg")
+				elif state == State.COWER and _begging:
+					mind.let_go()
 				else:
 					_stroll()
 		State.CHAT:
@@ -425,13 +478,19 @@ func _move(wish: Vector3, delta: float) -> void:
 		_play("moves/kneel")
 	elif _mopping > 0.0 and state == State.IDLE:
 		_play("moves/mop")
+	elif mind.phoning > 0.0:
+		_play("moves/phone")
 	elif state == State.COWER:
-		_play("moves/kneel" if _mourning else "moves/hands_up" if _begging else "cower")
+		_play("moves/kneel" if _mourning else "moves/hands_up" if _begging else "moves/look" if _peeking else "cower")
 	elif _tended > 0.0 and wounded == "crawl":
 		_play("moves/crawl")
 		_anim.speed_scale = 0.0
 	elif speed > (0.2 if _anim.assigned_animation == _gaits[_gait][0] else 0.4) or wounded == "crawl":
 		_play(_gaits[_gait][0], speed / float(_gaits[_gait][1]))
+	elif absf(_turning) > 1.0 and not wounded:          # small steps to turn on the spot
+		_play(_gaits[_gait][0], 0.55)
+	elif state == State.GREET and mind.angry > 0.0:
+		_play("moves/upset")
 	elif _talking:
 		_play("talk")
 	else:
@@ -441,7 +500,9 @@ func _move(wish: Vector3, delta: float) -> void:
 func _play(anim: String, speed := 1.0) -> void:
 	_anim.speed_scale = clampf(speed, 0.5, 1.5)
 	if _anim.assigned_animation != anim:
-		_anim.play(anim, 0.15 if state in [State.FLEE, State.COWER] else 0.3)
+		_anim.play(anim, 0.15 if state in [State.FLEE, State.COWER] else 0.35)
+		if _things:
+			_things.doing(anim)
 
 
 func _stroll() -> void:
@@ -452,6 +513,7 @@ func _stroll() -> void:
 	_hiding = false
 	_begging = false
 	_mourning = false
+	_peeking = false
 	_mopping = 0.0
 	if cleaner:
 		_next_stain()
@@ -459,13 +521,16 @@ func _stroll() -> void:
 		_spot = home.free_spot(self, _spot)
 		_agent.target_position = _stand()
 	else:
-		_agent.target_position = game.random_place()
+		_spot = game.town.free_spot(self, _spot) if mind and randf() < (0.8 if game.weather and game.weather.amount > 0.4 else 0.5) else {}
+		_agent.target_position = _stand() if _spot else game.random_place()
+		if mind:
+			mind.set_off()
 	_stuck_time = 0.0
 	_stuck_pos = global_position
 
 
 func _arrived() -> void:
-	if _tending:
+	if _tending or mind.leader:
 		return
 	if state == State.MEET:
 		_face = partner.global_position
@@ -479,13 +544,15 @@ func _arrived() -> void:
 	elif state == State.FLEE:
 		if _timer > 0 or wounded or bleeding > 0.0:
 			_run_away()
+		elif randf() < 0.3 and not mind._called and game.nearest_player(global_position).distance_to(global_position) > 12.0:
+			mind.call_police()
 		else:
 			_stroll()
 	elif wounded or bleeding > 0.0:
 		_run_away()
 	elif cleaner:
 		_start_mopping()
-	elif home:
+	elif home or _spot:
 		_settle()
 	elif randf() < 0.55:
 		state = State.IDLE
@@ -552,7 +619,7 @@ func _settle() -> void:
 		return
 	_leave = _stand()
 	state = State.HOME
-	_timer = randf_range(18.0, 55.0) if _spot.seat > 0.0 else randf_range(9.0, 24.0)
+	_timer = randf_range(70.0, 160.0) if _spot.get("long", false) else randf_range(18.0, 55.0) if _spot.seat > 0.0 else randf_range(9.0, 24.0)
 	var anim := _anim.get_animation(_spot.move)
 	var path := String(_anim.get_node(_anim.root_node).get_path_to(body.skeleton)) + ":pelvis"
 	var hips: Vector3 = anim.position_track_interpolate(anim.find_track(path, Animation.TYPE_POSITION_3D), 0.0)
@@ -633,7 +700,7 @@ func raided() -> void:
 		if partner:
 			end_chat()
 		_talking = false
-		_show("_say", [RAIDED.pick_random()])
+		speak("raided", 2.0)
 		var roll := randf()
 		if roll < 0.4:
 			state = State.COWER
@@ -679,6 +746,9 @@ func start_chat(leads: bool) -> void:
 	state = State.CHAT
 	_timer = randf_range(10.0, 24.0)
 	_talking = leads
+	_asked = leads
+	if leads:
+		speak("chat_ask")
 	_turn_timer = randf_range(2.5, 5.0) if leads else INF
 
 
@@ -686,10 +756,14 @@ func _chat(delta: float) -> void:
 	_face = partner.global_position
 	_turn_timer -= delta
 	if _timer < 0:
+		if _talking:
+			speak("chat_bye")
 		end_chat()
 	elif _talking and _turn_timer < 0:   # hand the word to the other one
 		_talking = false
 		partner._talking = true
+		partner.speak("chat_answer" if _asked else "chat_ask")
+		partner._asked = not _asked
 		partner._turn_timer = randf_range(2.5, 5.0)
 
 
@@ -721,7 +795,14 @@ func greet() -> void:
 	state = State.GREET
 	_talking = true
 	_timer = 4.0
-	_show("_say", ["%s\n%s" % [person_name, _lines.pick_random()]])
+	mind.angry = 0.0
+	if game.weather and game.weather.amount > 0.4 and randf() < 0.5:
+		speak("rain")
+	elif mind.fear > 0.4 or game.player.weapon.blood > 0.35:
+		speak("bloody_you")
+	else:
+		speak("hello_again" if _greeted else "job_" + _job if Voice.lines.has("job_" + _job) and randf() < 0.7 else "hello")
+	_greeted = true
 
 
 # -- gunfire -----------------------------------------------------------------------------------
@@ -760,8 +841,10 @@ func panic() -> void:
 		scream(0.35)
 	if partner:
 		end_chat()
-	if _label.visible:
-		_show("_say", [""])
+	mind.fear = 1.0
+	mind.leader = null
+	if _words.is_processing() and not Voice.busy() or randf() < 0.3:
+		speak("panic", 4.0)
 	_talking = false
 	_face = Vector3.ZERO
 	_begging = false
@@ -772,7 +855,7 @@ func panic() -> void:
 		state = State.COWER
 		_timer = randf_range(6.0, 12.0)
 	else:
-		if state != State.FLEE:
+		if state != State.FLEE and not (not wounded and randf() < 0.4 and mind.hide()):
 			_run_away()
 		_timer = randf_range(10.0, 18.0)
 
@@ -811,6 +894,7 @@ func scream(chance := 1.0, shocked := false) -> void:
 
 func _shout(file: String, pitch: float) -> void:
 	_quiet_now()
+	_words.hush()
 	_voice.stream = load("res://sounds/%s.wav" % file)
 	_voice.pitch_scale = pitch
 	_voices += 1
@@ -824,17 +908,66 @@ func _quiet() -> void:
 
 
 func _quiet_now() -> void:
+	if body.cut.has(0) or state == State.DEAD:
+		_words.hush()
 	if _voice.playing:
 		_quiet()
 
 
+## Say one of the lines of voices/lines.json. `to`: call them by their name first.
+func speak(kind: String, loud := 0.0, at_once := false, to: Npc = null) -> void:
+	if body.cut.has(0) or state == State.DEAD or _voice.playing or (_words.is_processing() and not at_once) or not Voice.lines.has(kind):
+		return
+	if Voice.busy() and not at_once and loud <= 0.0 and kind != "beg":
+		return
+	var which: int = randi() % Voice.lines[kind].size()
+	if Voice.lines[kind].size() > 1 and _last_said == kind + str(which):
+		which = (which + 1) % Voice.lines[kind].size()
+	_last_said = kind + str(which)
+	_show("_speak", [kind, which, loud, Voice.lines.names.find(to.person_name + "!") if to else -1])
+
+
+var _last_said := ""
+var _asked := false
+var _greeted := false
+
+
+func _speak(kind: String, which: int, loud: float, name_: int) -> void:
+	if not Voice.lines.has(kind) or which < 0 or which >= Voice.lines[kind].size() or _words.number < 0:
+		return
+	var text: String = Voice.lines[kind][which]
+	var time := 0.0
+	_words.position = Vector3(0, 1.6, 0)
+	if name_ >= 0 and name_ < Voice.lines.names.size():
+		text = Voice.lines.names[name_] + " " + text
+		time = _words.say("names", name_, loud)
+		time += _words.say(kind, which, loud, true)
+	else:
+		time = _words.say(kind, which, loud)
+	if kind.begins_with("job_") or kind.begins_with("hello"):
+		met = true
+		text = person_name + "\n" + text
+	if Settings.subtitles:
+		_say(text, time + 0.7)
+
+
+## They lean into a bend and into running, and take small steps when they turn on the spot.
+func _sway(delta: float) -> void:
+	var turned := wrapf(rotation.y - _heading, -PI, PI) / maxf(delta, 0.001)
+	_heading = rotation.y
+	_turning = lerpf(_turning, clampf(turned, -6.0, 6.0), 1.0 - exp(-7.0 * delta))
+	var speed := (velocity.length() if not Net.joined else (global_position - _was_at).length() / maxf(delta, 0.001))
+	_was_at = global_position
+	_low.lean = Vector2(clampf(_turning * minf(speed, 4.0) * 0.045, -0.24, 0.24), clampf((speed - _low.pace) * 0.10, -0.16, 0.20))
+	_low.pace = lerpf(_low.pace, minf(speed, 6.0), 1.0 - exp(-2.5 * delta))
+
+
 ## Words above the head, for as long as it takes to read them.
-func _say(text: String) -> void:
+func _say(text: String, time := 4.0) -> void:
 	_label.text = text
 	_label.visible = text != ""
 	if text != "":
-		met = true
-		await get_tree().create_timer(4.0, false, true).timeout
+		await get_tree().create_timer(time, false, true).timeout
 		if _label.text == text:
 			_label.visible = false
 
@@ -991,6 +1124,8 @@ func _fall(at: Vector3, impulse: Vector3) -> void:
 func _limp(speed: Vector3, at: Vector3, impulse: Vector3) -> void:
 	if body.doll or stashed:
 		return
+	if _things:
+		_things.drop_all(impulse)
 	velocity = Vector3.ZERO
 	_label.visible = false
 	_shape.set_deferred("disabled", true)
@@ -1007,7 +1142,10 @@ func _limp(speed: Vector3, at: Vector3, impulse: Vector3) -> void:
 	_low.want = false
 	_low.amount = 0.0
 	_upright_at = Engine.get_physics_frames()
+	var brain: Vector3 = _upright[body.skeleton.find_bone("head")] * Vector3(0, 0.08, 0)
 	body.doll = Ragdoll.start(body.skeleton, speed, at, impulse)
+	if brain.distance_to(at) > 0.17 and impulse.length() < 70.0 and not body.cut.has(0):
+		body.doll.tense(randf_range(0.6, 1.1))
 	get_tree().create_timer(0.6).timeout.connect(func() -> void:
 		if body.doll:
 			var where: Vector3 = body.doll.get_node("pelvis").global_position
@@ -1169,7 +1307,9 @@ func _burn(delta: float) -> void:
 		if _burnt > 3.5:
 			_show("_fire_out")
 		return
-	if randf() < delta * 0.9:
+	if randf() < delta * 0.35:
+		speak("hurt_fire", 5.0)
+	elif randf() < delta * 0.9:
 		scream()
 	if state == State.FLEE and not _helping and (randf() < delta * 1.3 or _agent.is_navigation_finished()):      # this way, that way
 		_agent.target_position = global_position + Vector3(randfn(0, 1), 0, randfn(0, 1)).normalized() * randf_range(3.0, 8.0)
@@ -1462,6 +1602,10 @@ func _suffer(delta: float) -> void:
 		_cry_for_help()
 	if bleeding <= 0.0:
 		return
+	_moan -= delta
+	if _moan < 0.0 and state < State.STUNNED and _called:
+		_moan = randf_range(5.0, 11.0)
+		speak("dying" if bleeding < 7.0 and _clot > bleeding else ["hurt", {"crawl": "hurt_leg", "limp": "hurt_leg", "drag_leg": "hurt_leg"}.get(wounded, "hurt")].pick_random() if wounded else "hurt_arm")
 	bleeding -= delta
 	_ebb = move_toward(_ebb, 0.3, delta * 0.03)
 	_next_ooze -= delta
@@ -1474,6 +1618,9 @@ func _suffer(delta: float) -> void:
 	elif bleeding <= 0.0:
 		health = 0
 		die(middle_of(), Vector3.ZERO)
+
+
+var _moan := 2.5
 
 
 func _stop_bleeding() -> void:
@@ -1525,20 +1672,11 @@ func _choke(hit: Dictionary, dir: Vector3, by: int) -> void:
 
 # -- friends ------------------------------------------------------------------------------------------
 
-const HELP_ALONE := ["Help! Somebody help me!", "Help me... please...", "Call an ambulance!", "I don't want to die!"]
-const HELP := ["%s! Help me!", "%s! %s, please!", "%s! I'm hit!", "Where are you, %s?!"]
-const PATCHING := ["I'm here, I'm here!", "Stay with me, %s!", "Keep pressure on it!", "You'll be okay, %s."]
-const MOURNING := ["No... no, no, no!", "%s! Wake up! Please!", "%s... no...", "Somebody help! %s isn't breathing!"]
-
-static func _named(line: String, name_: String) -> String:
-	return line.replace("%s", name_)
-
-
 func _cry_for_help() -> void:
 	if mate == null or mate.state >= State.STUNNED or mate.stashed:
-		_show("_say", [HELP_ALONE.pick_random()])
+		speak("help_alone" if bleeding > 8.0 or randf() < 0.4 else "dying", 2.0)
 		return
-	_show("_say", [_named(HELP.pick_random(), mate.person_name)])
+	speak("help_friend", 4.0, false, mate)
 	if mate.global_position.distance_to(global_position) < 42.0:
 		mate._react(HEARS + randf_range(0.3, 1.2), mate._come_to.bind(self), global_position.distance_to(mate.global_position) / SOUND_SPEED)
 
@@ -1579,7 +1717,7 @@ func _tend(delta: float) -> void:
 	to.y = 0.0
 	if to.length() < 1.2 and who.state != State.GETUP:
 		if _patting == 0.0:
-			_show("_say", [_named(PATCHING.pick_random(), who.person_name)])
+			speak("patching", 1.0, true, who if randf() < 0.6 else null)
 		state = State.IDLE
 		_timer = 5.0
 		_face = who.middle_of()
@@ -1609,8 +1747,7 @@ func _mourn(who: Npc) -> void:
 	_begging = false
 	_face = who.middle_of()
 	_timer = randf_range(9.0, 20.0)
-	_show("_say", [_named(MOURNING.pick_random(), who.person_name)])
-	scream(0.7)
+	speak("mourning", 3.0, true, who)
 
 
 # -- dead for a while --------------------------------------------------------------------------------
@@ -1767,6 +1904,9 @@ func _come_back(life: int) -> void:
 
 
 func renew() -> void:
+	if not home and not cleaner and not stashed and game.remembers(middle_of()):
+		_show("_remember", [middle_of() * Vector3(1, 0, 1) + Vector3(0, Town.CURB, 0)])
+	mind.fresh()
 	health = 100
 	_called = false
 	_ebb = 1.0
@@ -1784,7 +1924,21 @@ func renew() -> void:
 	_stroll()
 
 
+## Somebody left flowers.
+func _remember(place: Vector3) -> void:
+	Memorial.at(place, person_name, game)
+
+
+## Say nothing more than that they are there; the rest is up to them.
+func cowers_quietly() -> bool:
+	return state == State.COWER and not _begging and not _mourning and not wounded and game.nearest_player(global_position).distance_to(global_position) < 14.0
+
+
 func _anew(place: Vector3) -> void:
+	_peeking = false
+	_greeted = false
+	if _things:
+		_things.fresh()
 	_life += 1
 	stashed = false
 	visible = true
@@ -1838,4 +1992,6 @@ func _follow(delta: float) -> void:
 	state = now.state
 	_anim.speed_scale = now.speed
 	if _anim.assigned_animation != now.anim:
+		if _things:
+			_things.doing(now.anim)
 		_anim.play(now.anim, 0.15 if state in [State.FLEE, State.COWER] else 0.3)

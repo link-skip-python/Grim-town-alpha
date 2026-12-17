@@ -1,0 +1,313 @@
+{
+ "job_Business": [
+  "Late for a meeting. Again.",
+  "Have you seen a good coffee place?",
+  "I should have worn other shoes."
+ ],
+ "job_Construction": [
+  "That building? Built it myself. Mostly.",
+  "Measure twice, cut once.",
+  "Break time is the best time."
+ ],
+ "job_Delivery": [
+  "Are you number fourteen? No? Damn.",
+  "Forty parcels down, forty to go."
+ ],
+ "job_Fire": [
+  "All quiet today. Just how I like it.",
+  "Check your smoke alarm, yeah?"
+ ],
+ "job_Gardener": [
+  "I planted that big tree, you know.",
+  "Please stay off the grass!"
+ ],
+ "job_Medical": [
+  "Remember to drink some water.",
+  "Twelve-hour shift. I need a bench."
+ ],
+ "job_Pilot": [
+  "Clear skies. Perfect flying weather.",
+  "Feels odd being on the ground."
+ ],
+ "job_Police": [
+  "Everything all right?",
+  "Use the crossing, please.",
+  "Quiet day on the square."
+ ],
+ "job_Sports": [
+  "Ten laps around the square, every day!",
+  "Race you to the big tree?"
+ ],
+ "hello": [
+  "Lovely day, isn't it?",
+  "Oh, hi there!",
+  "I just love this square.",
+  "Nice to see a friendly face.",
+  "Just stretching my legs.",
+  "All right, mate?",
+  "Morning!"
+ ],
+ "hello_again": [
+  "Oh, it's you again.",
+  "Hello again!",
+  "We really must stop meeting like this.",
+  "Everything okay?"
+ ],
+ "rain": [
+  "Typical. Rain again.",
+  "I knew I should have brought an umbrella.",
+  "It's absolutely pouring."
+ ],
+ "chat_ask": [
+  "Did you see the match last night?",
+  "How's your mum doing?",
+  "So, did you get the job?",
+  "Have you heard about the new café?",
+  "Are you coming on Saturday?",
+  "You will not believe what happened to me.",
+  "Did you ever fix that car?",
+  "Have you been sleeping any better?",
+  "What are you having for dinner?",
+  "Is it just me, or is everything getting more expensive?"
+ ],
+ "chat_answer": [
+  "Don't even start.",
+  "Better, thanks. Much better.",
+  "Honestly? I have no idea.",
+  "No way. You're joking.",
+  "Yeah, I think so.",
+  "That's what I said!",
+  "Well, you know how it is.",
+  "Oh, that's brilliant.",
+  "Tell me about it.",
+  "I'd rather not talk about it, to be honest."
+ ],
+ "chat_bye": [
+  "Right, I'd better get going.",
+  "See you later, then.",
+  "Give my love to everyone.",
+  "Text me, yeah?"
+ ],
+ "phone": [
+  "Yeah, no, I'm on the square.",
+  "Can you hear me now?",
+  "Tell Mum I'll be late.",
+  "I'll call you back, all right?",
+  "No, the other one. The blue one.",
+  "Mm-hm. Yeah. Mm-hm."
+ ],
+ "order": [
+  "One flat white, please.",
+  "Do you have any bread left?",
+  "Just the milk, thanks.",
+  "Can I pay by card?"
+ ],
+ "serve": [
+  "Here you go, love.",
+  "That'll be four pounds fifty.",
+  "Cheers, have a good one.",
+  "Next, please!"
+ ],
+ "rest": [
+  "Ah, that's better.",
+  "My feet are killing me.",
+  "Five minutes. Just five minutes."
+ ],
+ "bump": [
+  "Oi, watch it!",
+  "Excuse me?",
+  "Mind where you're going!",
+  "Careful!",
+  "Sorry, didn't see you there."
+ ],
+ "bump_angry": [
+  "Are you blind?",
+  "What is your problem?",
+  "Do that again, I dare you.",
+  "Seriously? Again?",
+  "Get off me!"
+ ],
+ "bump_furious": [
+  "Touch me one more time and I'll knock you out!",
+  "Right, that's it!",
+  "Leave me alone or I'm calling the police!",
+  "Back off! Now!"
+ ],
+ "gun": [
+  "Is that a gun?",
+  "They've got a gun!",
+  "Oh my God, a gun!",
+  "Put that thing away!",
+  "Bloody hell, is that real?",
+  "Whoa, whoa, whoa, easy!"
+ ],
+ "silent_gun": [
+  "What was that noise?",
+  "Did you hear that?"
+ ],
+ "panic": [
+  "Oh my God!",
+  "Run! Run!",
+  "What the fuck was that?",
+  "Shit! Get down!",
+  "Somebody call the police!",
+  "Jesus Christ!",
+  "Oh fuck, oh fuck!",
+  "Help! Police!",
+  "Go, go, go!",
+  "They're shooting at us!",
+  "We're all going to die!",
+  "Get out of the way!",
+  "Fucking hell, run!",
+  "No, no, no, no!"
+ ],
+ "hurt": [
+  "Ah, fuck!",
+  "I've been shot!",
+  "It hurts! It hurts!",
+  "Oh God, the blood...",
+  "Shit, shit, shit!",
+  "Why? Why would you do that?",
+  "Ah! You bastard!"
+ ],
+ "hurt_leg": [
+  "My leg! My fucking leg!",
+  "I can't walk!",
+  "Ah, my leg!"
+ ],
+ "hurt_arm": [
+  "My arm! Oh God, my arm!",
+  "I can't feel my hand!"
+ ],
+ "hurt_fire": [
+  "I'm on fire! Help me!",
+  "Put it out! Put it out!"
+ ],
+ "dying": [
+  "I don't want to die...",
+  "It's so cold...",
+  "Please... tell my mum...",
+  "I can't... breathe...",
+  "Help me... please..."
+ ],
+ "beg": [
+  "Please! Take whatever you want!",
+  "Okay, okay! My hands are up!",
+  "Don't hurt me, please!",
+  "I've got nothing, I swear!",
+  "Please, just go!",
+  "I've got kids! Please!",
+  "I didn't see anything! I swear!",
+  "Please don't shoot. Please."
+ ],
+ "spared": [
+  "Thank you, thank you...",
+  "I won't tell anyone, I promise!",
+  "Oh God. Thank you."
+ ],
+ "raided": [
+  "Who the hell are you?",
+  "Get out of my house!",
+  "Oh my God!",
+  "What do you want?",
+  "What are you doing?",
+  "My door!"
+ ],
+ "help_alone": [
+  "Help! Somebody help me!",
+  "Help me... please...",
+  "Call an ambulance!",
+  "I don't want to die!"
+ ],
+ "help_friend": [
+  "Help me!",
+  "Please!",
+  "I'm hit!",
+  "Where are you?"
+ ],
+ "patching": [
+  "I'm here, I'm here!",
+  "Stay with me!",
+  "Keep pressure on it!",
+  "You'll be okay. Look at me."
+ ],
+ "mourning": [
+  "No... no, no, no!",
+  "Wake up! Please!",
+  "No... please, no...",
+  "Somebody help! They're not breathing!"
+ ],
+ "body": [
+  "Is... is that person dead?",
+  "Oh my God, there's a body!",
+  "Somebody, help! There's a body here!",
+  "Oh no. No, no, no.",
+  "I think I'm going to be sick."
+ ],
+ "blood": [
+  "Is that... blood?",
+  "What on earth happened here?",
+  "That is a lot of blood."
+ ],
+ "bloody_you": [
+  "Is that blood on your hands?",
+  "Are you hurt? You're covered in blood!",
+  "Stay away from me!"
+ ],
+ "hiding": [
+  "Please don't find me...",
+  "Shh. Be quiet.",
+  "Oh God, oh God, oh God...",
+  "I want to go home..."
+ ],
+ "found": [
+  "No! No, please!",
+  "Please, no! I was only hiding!",
+  "Oh God, they've found me!"
+ ],
+ "police_call": [
+  "Police! There's someone shooting on the square!",
+  "Yes, hello, I need the police! Now!",
+  "Please hurry! They're killing everybody!"
+ ],
+ "after": [
+  "I heard what happened here.",
+  "They say someone died, right there.",
+  "It's so sad.",
+  "I can't believe it.",
+  "Rest in peace."
+ ],
+ "cleaner": [
+  "Every single week.",
+  "They don't pay me enough for this.",
+  "It never comes out of the stones."
+ ],
+ "cop_stop": [
+  "Armed police! Drop the weapon!",
+  "Police! On the ground, now!",
+  "Stop right there!",
+  "Show me your hands!"
+ ],
+ "cop_fight": [
+  "Shots fired! Shots fired!",
+  "Suspect in sight!",
+  "Cover me!",
+  "Officer down!",
+  "Moving up!"
+ ],
+ "cop_lost": [
+  "I've lost them. Keep looking.",
+  "Check over there.",
+  "They can't have gone far."
+ ],
+ "cop_calm": [
+  "All units, the area is secure.",
+  "Stand down. It's over.",
+  "We need an ambulance on the square."
+ ],
+ "medic": [
+  "Let me through, please.",
+  "Can you hear me? Stay still.",
+  "This one's gone. I'm sorry."
+ ]
+}

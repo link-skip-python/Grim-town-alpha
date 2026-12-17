@@ -321,6 +321,8 @@ func _settings(back: Callable) -> void:
 	_switch(box, "slow_motion", "Slow motion for special kills")
 	_slider(box, "volume", "Volume", 0.0, 1.0)
 	_slider(box, "screams", "Screams", 0.0, 1.0)
+	_slider(box, "voices", "Voices", 0.0, 1.0)
+	_switch(box, "subtitles", "Subtitles above heads")
 	_slider(box, "mouse", "Mouse speed", 0.2, 3.0)
 	_label(box, "Changes to gore apply to what happens from now on.", 16, Color(0.7, 0.67, 0.65))
 	_space(box, 8)

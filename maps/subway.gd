@@ -103,6 +103,8 @@ class Station extends Interior:
 		for s: float in [-0.9, 0.9]:
 			box(p(x + s, d, 0.21), Vector3(0.06, 0.42, 0.4), steel)
 		_stand(x, d, 0.0, Vector3(2.4, 0.9, 0.5))
+		spot(x - 0.9, d - 0.02, 0.0, "moves/sit", 0.47, "rest")
+		spot(x + 0.3, d - 0.02, 0.0, "moves/sit_b", 0.47)
 
 	func _platform() -> void:
 		var post := stuff("rounded_square_tiled_wall", 1.2, Color(0.30, 0.46, 0.70))

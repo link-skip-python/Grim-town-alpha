@@ -12,6 +12,12 @@ var bone := "spine"            # the bone it belongs to
 var hands := 0                 # 0 both, -1 only the right one, 1 only the left
 var out := Vector3.BACK        # which way the skin faces there
 var _hands := 0.0
+var heed := Vector3.ZERO        # what they look at, in the world: the head turns that way
+var lean := Vector2.ZERO        # into a bend, and into running
+var pace := 0.0
+var _lean := Vector2.ZERO
+var _look := Vector2.ZERO
+var _heeds := 0.0
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -20,8 +26,17 @@ func _process_modification_with_delta(delta: float) -> void:
 	var s := get_skeleton()
 	if amount <= 0.0:
 		body.bent.clear()
+		_lean = _lean.lerp(lean, 1.0 - exp(-6.0 * delta))
+		if _lean.length_squared() > 0.0001:
+			var back := s.find_bone("spine")
+			var pose := s.get_bone_global_pose(back)
+			pose.basis = Basis.from_euler(Vector3(_lean.y, 0, _lean.x)) * pose.basis
+			s.set_bone_global_pose(back, pose)
+		var turned := _turn_head(s, delta)
 		if _hands > 0.0:
 			_press(s)
+		elif turned or _lean.length_squared() > 0.0001:
+			body.keep_pose()
 		return
 	var ease_ := smoothstep(0.0, 1.0, amount)
 	var left := s.get_bone_global_pose(s.find_bone("hand_L")).origin
@@ -61,6 +76,30 @@ func _process_modification_with_delta(delta: float) -> void:
 		x = (x - y * x.dot(y)).normalized()
 		s.set_bone_global_pose(hand, Transform3D(Basis(pose.basis.get_rotation_quaternion().slerp(Basis(x, y, x.cross(y)).get_rotation_quaternion(), ease_)), pose.origin))
 	body.keep_pose()
+
+
+## The head follows the eyes, as far as a neck goes.
+func _turn_head(s: Skeleton3D, delta: float) -> bool:
+	var on := 0.0
+	var head := s.find_bone("head")
+	var chest := s.get_bone_global_pose(s.find_bone("chest")).basis.orthonormalized()
+	if heed != Vector3.ZERO:
+		var to := chest.inverse() * (s.global_transform.affine_inverse() * heed - s.get_bone_global_pose(head).origin - Vector3(0, 0.08, 0))
+		var yaw := atan2(to.x, to.z)
+		if absf(yaw) < 2.2:
+			on = 0.85
+			_look = _look.lerp(Vector2(clampf(yaw, -1.15, 1.15), clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.65, 0.5)), 1.0 - exp(-5.5 * delta))
+	_heeds = move_toward(_heeds, on, delta * 2.2)
+	if _heeds < 0.01:
+		_look = Vector2.ZERO
+		return false
+	var want := chest * Basis.from_euler(Vector3(-_look.y, _look.x, 0))
+	for part: Array in [["neck", 0.45], ["head", 1.0]]:
+		var b := s.find_bone(part[0])
+		var pose := s.get_bone_global_pose(b)
+		pose.basis = Basis(pose.basis.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), _heeds * float(part[1])))
+		s.set_bone_global_pose(b, pose)
+	return true
 
 
 func _press(s: Skeleton3D) -> void:
