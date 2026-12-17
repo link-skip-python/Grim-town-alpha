@@ -1,6 +1,6 @@
 # Town Square
 
-A first-person Godot 4.8 game set in a busy town square. **Adults only (18+): extreme blood and gore.**
+A first-person Godot 4.8 game set in a busy town square and five other places. **Adults only (18+): extreme blood and gore.**
 
 ## Start it
 
@@ -20,6 +20,10 @@ godot_console --headless --path . --import
 Open a new PowerShell window after installing, so that it finds `godot`.
 
 You can also open the folder in the Godot 4.8 editor and press F5.
+
+## Maps
+
+**Play** shows the maps: the town square, the same town on a rainy night, an abandoned hospital, a subway station (stay off the tracks), a shopping mall and an old factory (the red barrels blow up). Whoever hosts a game with friends picks the map in the rules.
 
 ## Controls
 

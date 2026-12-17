@@ -11,6 +11,7 @@ static var game: Node3D
 
 var town: Town
 var wide := 15.0
+var tall := HIGH                 # of the walls that come next
 var deep := 9.0
 var paint: Color                     # of the shop front
 var panes: Array[Pane] = []
@@ -234,9 +235,9 @@ func wall(a: Vector2, b: Vector2, mat: Material, holes := [], other: Material = 
 	for hole: Array in holes + [[long + 1.0, 0.0, 0.0]]:
 		var start: float = minf(hole[0] - hole[1] / 2, long)
 		if start > from + 0.01:
-			_wall_piece(a + along * from, a + along * start, 0.0, HIGH, mat, other)
+			_wall_piece(a + along * from, a + along * start, 0.0, tall, mat, other)
 		if hole[1] > 0.0:
-			_wall_piece(a + along * start, a + along * (start + hole[1]), hole[2], HIGH, mat, other)
+			_wall_piece(a + along * start, a + along * (start + hole[1]), hole[2], tall, mat, other)
 			for side: float in [start + 0.03, start + hole[1] - 0.03]:
 				var at := a + along * side
 				box(p(at.x, at.y, hole[2] / 2), Vector3(0.06 + absf(along.y) * 0.12, hole[2], 0.06 + absf(along.x) * 0.12), trim)
@@ -269,8 +270,8 @@ func shell(door: int, ground: Material, walls: Material, above: Material, well :
 	var mid := p(wide / 2, deep / 2)
 	_slab(-0.05, 0.1, ground, well if down else Rect2())
 	_slab(-0.5 if not down and position.y < 1.0 else -0.08, 1.0 if position.y < 1.0 else 0.15, null, well if down else Rect2(), 8)
-	_slab(HIGH + 0.06, 0.12, above, well if up else Rect2())
-	_slab(HIGH + 0.075, 0.15, null, well if up else Rect2(), 8)      # not for people: their heads come past its edge on the stairs
+	_slab(tall + 0.06, 0.12, above, well if up else Rect2())
+	_slab(tall + 0.075, 0.15, null, well if up else Rect2(), 8)      # not for people: their heads come past its edge on the stairs
 	var y := position.y - Town.CURB
 	for area in _around(well):
 		var a := transform * p(area.position.x, area.position.y - (0.3 if position.y < 1.0 else 0.0))
@@ -283,8 +284,8 @@ func shell(door: int, ground: Material, walls: Material, above: Material, well :
 	if door >= 0:
 		_front(door)
 	_probe = ReflectionProbe.new()
-	_probe.size = Vector3(wide, HIGH + 0.1, deep)
-	_probe.position = mid + Vector3(0, HIGH / 2, 0)
+	_probe.size = Vector3(wide, tall + 0.1, deep)
+	_probe.position = mid + Vector3(0, tall / 2, 0)
 	_probe.origin_offset = Vector3(0, 0.1, 0)
 	_probe.box_projection = true
 	_probe.interior = true
@@ -486,10 +487,11 @@ func _process(delta: float) -> void:
 	if look:
 		_tick = 0.25 if far else 0.1
 		_people.clear()
-		if game.player.global_position.distance_squared_to(middle) < 225.0:
+		var reach := pow(maxf(15.0, Vector2(wide, deep).length() / 2.0 + 2.0), 2.0)
+		if game.player.global_position.distance_squared_to(middle) < reach:
 			_people.append(game.player)
 		for who: Npc in game.everyone():
-			if who.body.doll == null and who.global_position.distance_squared_to(middle) < 225.0:
+			if who.body.doll == null and who.global_position.distance_squared_to(middle) < reach:
 				_people.append(who)
 	for door: Dictionary in doors:
 		if look:
@@ -539,28 +541,28 @@ func _mind(door: Dictionary) -> void:
 ## `kind`: "hang" a lamp on a cord, "ball", or "tube" on the ceiling.
 func lamp(kind: String, x: float, d: float, group := 0, power := 1.0, color := Color(1.0, 0.84, 0.64), shadow := false) -> void:
 	var light := OmniLight3D.new()
-	var y := 2.75
+	var y := tall - 0.3
 	var shine := glow(color, 2.6)
 	var face := MeshInstance3D.new()
 	if kind == "tube":
-		box(p(x, d, HIGH - 0.03), Vector3(0.30, 0.06, 1.26), plain(Color(0.82, 0.83, 0.82), 0.4))
+		box(p(x, d, tall - 0.03), Vector3(0.30, 0.06, 1.26), plain(Color(0.82, 0.83, 0.82), 0.4))
 		var strip := BoxMesh.new()
 		strip.size = Vector3(0.22, 0.03, 1.18)
 		face.mesh = strip
-		face.position = p(x, d, HIGH - 0.07)
+		face.position = p(x, d, tall - 0.07)
 	else:
 		var ball := SphereMesh.new()
 		ball.radius = 0.045 if kind == "hang" else 0.15
 		ball.height = ball.radius * 2.0
 		face.mesh = ball
 		if kind == "hang":
-			put("hanging_industrial_lamp", x, d, 0.0, HIGH, 0.72)
-			face.position = p(x, d, HIGH - 0.90)
-			y = HIGH - 1.02
+			put("hanging_industrial_lamp", x, d, 0.0, tall, 0.72)
+			face.position = p(x, d, tall - 0.90)
+			y = tall - 1.02
 		else:
-			box(p(x, d, HIGH - 0.09), Vector3(0.02, 0.18, 0.02), plain(Color(0.6, 0.5, 0.3), 0.3, 1.0))
-			face.position = p(x, d, HIGH - 0.32)
-			y = HIGH - 0.55
+			box(p(x, d, tall - 0.09), Vector3(0.02, 0.18, 0.02), plain(Color(0.6, 0.5, 0.3), 0.3, 1.0))
+			face.position = p(x, d, tall - 0.32)
+			y = tall - 0.55
 	face.material_override = shine
 	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(face)
@@ -607,7 +609,7 @@ func _show_lamp(one: Dictionary) -> void:
 
 func _shot(from: Vector3, to: Vector3) -> void:
 	var inv := global_transform.affine_inverse()
-	if not AABB(p(0, deep), Vector3(wide, 3.4, deep + 2.0)).intersects_segment(inv * from, inv * to):
+	if not AABB(p(0, deep), Vector3(wide, maxf(3.4, tall + 0.4), deep + 2.0)).intersects_segment(inv * from, inv * to):
 		return
 	for pane in panes:
 		if pane.crossed(from, to):

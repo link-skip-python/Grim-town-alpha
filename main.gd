@@ -25,7 +25,6 @@ var _dot: ColorRect
 var _red: ColorRect
 var _state: Label
 var _helping := 0.0
-const PEOPLE := 40               # with those at home
 const RESIDENTS := 11            # on the ground floors; the pool lives upstairs
 const BODIES := 20               # so many stay where they lie
 
@@ -34,9 +33,9 @@ var _looked: Thing
 
 
 func _ready() -> void:
+	town = Town.make(Net.rules.get("map", "town") if Net.online else Settings.map)
 	look = Look.new()
 	add_child(look)
-	town = Town.new()
 	add_child(town)
 	Room.game = null
 	set_process(false)
@@ -47,7 +46,7 @@ func _ready() -> void:
 
 	var infos := Person.infos()
 	player = Player.new()
-	player.position = start_place(Net.players[Net.me].seat) if Net.online else Vector3(0, Town.CURB, 12)
+	player.position = start_place(Net.players[Net.me].seat) if Net.online else town.start(0) + Vector3(2.4 if not town.inside else 0.0, 0, 0)
 	add_child(player)
 	player.setup(self, Person.info_of(PLAYER_MODEL))
 	if Net.online:
@@ -66,9 +65,10 @@ func _ready() -> void:
 		cast = []
 		infos.shuffle()
 		for info: Dictionary in infos:
-			if info.name != PLAYER_MODEL and cast.size() < PEOPLE - RESIDENTS - Npc.POOL:
+			if info.name != PLAYER_MODEL and cast.size() < (town.crowd if town.inside else town.crowd - RESIDENTS - Npc.POOL):
 				cast.append([info.name, names[info.sex].pop_back()])
-		cast.append_array(Npc.residents(RESIDENTS + Npc.POOL, names))
+		if not town.inside:
+			cast.append_array(Npc.residents(RESIDENTS + Npc.POOL, names))
 	for who: Array in cast:
 		var npc := Npc.new()
 		npc.net_id = people.size()
@@ -79,7 +79,7 @@ func _ready() -> void:
 		if who.size() > 2:
 			info.clothes = who[3]
 		npc.setup(self, info, who[1])
-		if who.size() > 2:
+		if who.size() > 2 and not town.inside:
 			if int(who[2]) < 0:
 				npc.rest()
 			else:
@@ -90,9 +90,11 @@ func _ready() -> void:
 			town.progress = lerpf(0.6, 0.95, float(people.size()) / cast.size())
 			await get_tree().process_frame
 	await Gore.here.warm_up(player.camera, people[0])
-	birds = Birds.new()
-	birds.game = self
-	add_child(birds)
+	town.stains()
+	if Town.kind == "town":
+		birds = Birds.new()
+		birds.game = self
+		add_child(birds)
 	ready_to_play = true
 	town.progress = 1.0
 	set_process(true)
@@ -120,7 +122,7 @@ func _bring_friends() -> void:
 
 
 func start_place(seat: int) -> Vector3:
-	return Vector3(seat * 1.6 - 2.4, Town.CURB, 12)
+	return town.start(seat)
 
 
 ## Of a few random places, the one farthest from the other players.
@@ -343,6 +345,13 @@ func explode(at: Vector3, normal: Vector3, by := 1) -> void:
 		p.blast(at, by)
 		if close:
 			await get_tree().process_frame
+
+
+## A train or a machine hits the player: thrown out of the way.
+func run_over() -> void:
+	player.shake(0.12)
+	Gore.here.splashed.emit(4)
+	player.global_position = town.free_near(town.start(0)) * Vector3(1, 0, 1) + Vector3(0, Town.CURB, 0)
 
 
 ## What it looks and sounds like.

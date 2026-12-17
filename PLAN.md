@@ -68,22 +68,22 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - One ring of streets with alleys, a parking lot and a gas station. Detailed places everywhere, like in Hitman (its look and feel only: no targets, disguises or suspicion meter).
 - Cafe, grocery store, pharmacy and apartments to enter, with people working, shopping and hiding. Light switches, TVs, radios, taps, cookers and small objects work.
 - Parked cars with alarms, glass, tires and doors that fly off. Windows, lamps, benches, bins and walls break; rockets leave holes you can walk through.
-- Night, picked in the menu: dark corners, flashlight, fewer people, neon.
+- (done, without the flashlight) Night, picked in the menu: dark corners, flashlight, fewer people, neon.
 
-## 8. More maps (asked for on 17 December 2026; after the new blood and the menu)
+## 8. More maps (asked for on 17 December 2026; after the new blood and the menu): done
 - A map picker in the menu, also for playing with friends.
 - First: an abandoned hospital with dark hallways, flickering lights, operating rooms and a morgue. It shares dirty tiles and bad light with the menu.
 - Then: subway station, shopping mall, old factory, night street with rain and neon.
 
 ## Along the way
 - The song "Bring Me To Life" from the Downloads folder: in the menu, and in the game from the first shot to its end, with a switch in the settings. **Never put it on GitHub.**
-- Dark horror menu, right after the new blood, with the feeling of Saw (own room, nothing copied): filthy tiled bathroom, one flickering tube light, sickly green and yellow, rust, blood running down the tiles, anatomy drawings, dripping water and a humming lamp, buttons scratched into the wall.
+- (done) Dark horror menu, right after the new blood, with the feeling of Saw (own room, nothing copied): filthy tiled bathroom, one flickering tube light, sickly green and yellow, rust, blood running down the tiles, anatomy drawings, dripping water and a humming lamp, buttons scratched into the wall.
 - Photo mode: free camera, stepping through time, filters and blur.
 - Settings: own keys, controller, voice volume, a switch per kind of gore. Statistics are saved.
 - Later: an .exe.
 - Not wanted: game modes other than free play, cars to drive, more people in town.
 
-## 8. Optimising and details (answers of 17 December 2026)
+## 9. Optimising and details (answers of 17 December 2026)
 - 1 looks and fps first. 2 RAM: whatever it needs (only fix the waste). 3 loading 10 s is fine. 4 loading screen: dripping blood bar.
 - 5 steady 60 fps. 6 no automatic lowering. 7 presets Potato to Ultra. 8 slow with lots of blood. 9 about 40 people. 10 newest 20 bodies stay.
 - 11 blood stays until rain or cleaners. 12 keep blood detail. 13 small things half-size textures. 14 full people up to about 50 m.

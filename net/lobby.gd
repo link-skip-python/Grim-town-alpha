@@ -171,6 +171,15 @@ func _rules() -> void:
 	var box: VBoxContainer = ui._new_page(Color(0, 0, 0, 0.72), 760, true)
 	ui._label(box, "Host a game", 52, Color.WHITE)
 	ui._space(box, 8)
+	var place := OptionButton.new()
+	for key: String in Town.MAPS:
+		place.add_item(Town.MAPS[key][0])
+	place.select(maxi(0, Town.MAPS.keys().find(Net.rules.get("map", "town"))))
+	ui._style(place, 20)
+	place.item_selected.connect(func(i: int) -> void:
+		Net.rules.map = Town.MAPS.keys()[i]
+		ui._read_ahead(Net.rules.map))
+	ui._row(box, "Map", place)
 	var password := _field("", "None", 24)
 	password.secret = true
 	ui._row(box, "Password", password)
@@ -213,7 +222,6 @@ func _rules() -> void:
 	ui._style(death, 20)
 	death.item_selected.connect(func(i: int) -> void: Net.rules.death = Net.DEATHS[i])
 	ui._row(box, "When a player dies", death)
-	ui._label(box, "Night and police will be added here when they are built.", 16, Color(0.7, 0.67, 0.65))
 	var wrong: Label = ui._label(box, "", 18, ui.RED.lightened(0.35))
 	ui._button(box, "Open the lobby", func() -> void:
 		if Net.host(looks(), password.text):
@@ -303,7 +311,7 @@ func _lobby() -> void:
 	for i in Weapon.COUNT:
 		if Net.rules.weapons[i]:
 			weapons.append(Weapon.NAMES[i])
-	ui._label(box, "%d people in town.   %s.\nPlayers %s hurt each other.   When a player dies: %s." % [Net.rules.people, ", ".join(weapons),
+	ui._label(box, "%s.   %d people.   %s.\nPlayers %s hurt each other.   When a player dies: %s." % [Town.MAPS.get(Net.rules.get("map", "town"), ["Town square"])[0], Net.rules.people, ", ".join(weapons),
 		"can" if Net.rules.friendly_fire else "can not", DEATH_NAMES[Net.rules.death].to_lower()], 20, Color(0.8, 0.77, 0.75))
 	if Net.is_host:
 		var mine := Array(IP.get_local_addresses()).filter(func(a: String) -> bool: return a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.get_slice(".", 1)) in range(16, 32)))
@@ -321,7 +329,7 @@ func _lobby() -> void:
 func _begin() -> void:
 	_open("game")
 	_last_players = Net.players.duplicate(true)
-	await ui.load_town("Loading the town...")
+	await ui.load_town(Town.MAPS.get(Net.rules.get("map", "town"), ["Town square"])[0] + "...")
 	if not Net.playing or _page != "game":            # it ended meanwhile
 		return
 	ui._hold_player(true)
@@ -348,9 +356,7 @@ func _scores(message: String) -> void:
 	var stats := _last_stats
 	var players := _last_players
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	await ui.load_town("Back to the menu...")
-	ui._hold_player(true)
-	ui._circle()
+	await ui.main_menu()
 	var box: VBoxContainer = ui._new_page(Color(0, 0, 0, 0.72), 860, true)
 	ui._label(box, "Scores", 60, Color.WHITE)
 	if message:

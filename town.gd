@@ -14,6 +14,21 @@ const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2)
 const SHOPS := ["BAKERY", "ELM HOUSE", "CAFÉ LUNA", "ROSE COURT", "GROCERY", "KING'S HOUSE", "RECORDS", "MAPLE HOUSE", "MILL FLATS", "PHARMACY", "TOYS", "APARTMENTS", "HILL HOUSE", "PARK FLATS", "LION HOUSE", "ASH COURT"]
 const AWNINGS := [Color(0.55, 0.12, 0.12), Color(0.1, 0.3, 0.22), Color(0.13, 0.2, 0.38), Color(0.7, 0.5, 0.16)]
 
+## What the map picker shows: name -> [title, what it is].
+const MAPS := {
+	"town": ["Town square", "Shops, a park and houses full of people"],
+	"night": ["Night street", "The same town after dark, with rain and neon"],
+	"hospital": ["Abandoned hospital", "Dark hallways, operating rooms and a morgue"],
+	"subway": ["Subway station", "Two tracks, one platform, and a train to hide in"],
+	"mall": ["Shopping mall", "Glass fronts, a fountain and a lot of shoppers"],
+	"factory": ["Old factory", "Presses, conveyor belts and barrels that blow up"],
+}
+static var place: Town           # the map that is played on
+static var kind := "town"        # which one that is
+
+var inside := false              # a map without a sky
+var crowd := 40                  # how many people are there
+
 var _rooms := {2: Cafe, 4: Grocery, 9: Pharmacy}     # the buildings you can walk into; most others are houses
 var _closed := [0, 6, 10]
 var flats: Array[Flat] = []
@@ -31,13 +46,40 @@ var _tuft: ArrayMesh
 var _batches := {}           # [mesh, tint] -> transforms: the fronts are drawn as multimeshes
 
 
-func build() -> void:
+static func make(which: String) -> Town:
+	kind = which if MAPS.has(which) else "town"
+	place = Town.new() if kind == "town" else load("res://maps/%s.gd" % kind).new()
+	return place
+
+
+## Things of the last map are forgotten.
+func _begin() -> void:
+	place = self
 	_rng.seed = 7
 	lawns.clear()
 	wet.clear()
 	Room.all.clear()
 	Apartments.houses.clear()
 	Thing.all.clear()
+
+
+## How high the floor is inside, for maps that are one building.
+func floor_at(_p: Vector3) -> float:
+	return 0.0
+
+
+## Where player number `seat` starts.
+func start(seat: int) -> Vector3:
+	return Vector3(seat * 1.6 - 2.4, CURB, 12)
+
+
+## Once everything is there: the blood that was there before you.
+func stains() -> void:
+	pass
+
+
+func build() -> void:
+	_begin()
 	_ground()
 	await _buildings()
 	_furniture()
@@ -52,6 +94,8 @@ static func storey(y: float) -> int:
 
 ## Height of the ground under a point: the road is a curb lower than the pavement, and houses have floors and stairs.
 static func height_at(p: Vector3) -> float:
+	if place and place.inside:
+		return CURB + place.floor_at(p)
 	var r := maxf(absf(p.x), absf(p.z))
 	if r > WALL:
 		for house in Apartments.houses:
@@ -64,6 +108,8 @@ static func height_at(p: Vector3) -> float:
 
 ## What somebody there stands on: "road", "grass" or "stone".
 static func ground_at(p: Vector3) -> String:
+	if place and place.inside:
+		return "stone"
 	if height_at(p) == 0.0:
 		return "road"
 	for area: Rect2 in lawns:
@@ -74,6 +120,8 @@ static func ground_at(p: Vector3) -> String:
 
 ## The navigation server takes a few frames to pick up the new mesh.
 func ready_to_walk() -> bool:
+	if inside:
+		return NavigationServer3D.region_get_random_point(_region.get_rid(), 1, true) != Vector3.ZERO
 	var corner := Vector3(WALL - 4, 0, WALL - 1.5)
 	var found := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, corner)
 	return found.distance_to(corner) < 2.0
@@ -84,7 +132,7 @@ func random_place() -> Vector3:
 		var p := NavigationServer3D.region_get_random_point(_region.get_rid(), 1, true)
 		if p.y < 1.0 and height_at(p) > 0 and not flats.any(func(f: Flat) -> bool: return f.has(p)):
 			return p
-	return Vector3(0, 0, 5)
+	return Vector3(start(0).x, 0, start(0).z) if inside else Vector3(0, 0, 5)
 
 
 static var _models := {}           # file -> PackedScene: reading one from the disk again and again takes long

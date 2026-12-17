@@ -31,7 +31,7 @@ func _ready() -> void:
 	Net.ended.connect(func(m: String) -> void: print("ended: ", m))
 	start = load("res://start.tscn").instantiate()
 	add_child(start)
-	await start._load_game()
+	await start.main_menu()
 	var lobby: Lobby = start._lobby
 	lobby.open()
 	await wait(0.7)
@@ -39,6 +39,7 @@ func _ready() -> void:
 	if role == "host":
 		lobby._rules()
 		Net.rules.people = 20
+		Net.rules.map = OS.get_environment("TOWN_MAP") if OS.has_environment("TOWN_MAP") else "town"
 		Net.rules.death = "respawn" if args[3] == "guns" else args[3]
 		await wait(0.2)
 		await snap("02_rules")

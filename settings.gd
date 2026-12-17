@@ -21,8 +21,9 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
 
+var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
 var wounds := true        # bullet holes that you can see through
 var brains := true        # headshots

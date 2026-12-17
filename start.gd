@@ -1,5 +1,5 @@
 extends Node
-## What you see first: the 18+ warning, then the main menu in front of the living town, and the same
+## What you see first: the 18+ warning, then the main menu in an old bathroom, the choice of maps, and the
 ## menu again when the game is paused.
 
 const RED := Color(0.78, 0.07, 0.06)
@@ -18,8 +18,7 @@ var game: Node3D
 
 var _layer := CanvasLayer.new()
 var _page: Control
-var _orbit := Camera3D.new()
-var _angle := 0.0
+var room: MenuRoom
 var _playing := false
 var _menu_open := false
 var _loads := 0
@@ -28,6 +27,7 @@ var _count := 1
 var _asked := false
 var _ahead: Array[String] = []    # on their way from the disk
 var _kept: Array[Resource] = []
+var _have := {}
 
 
 func _ready() -> void:
@@ -36,15 +36,12 @@ func _ready() -> void:
 	add_child(_layer)
 	_lobby = Lobby.new(self)
 	add_child(_lobby)
-	_read_ahead()
+	_read_ahead(Settings.map)
 	_warning()
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	_read_on()
-	if _orbit.is_inside_tree() and not _playing and not get_tree().paused:
-		_angle += delta * 0.045
-		_orbit.look_at_from_position(Vector3(sin(_angle) * 17.0, 5.0, cos(_angle) * 17.0), Vector3(0, 1.6, 0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -54,14 +51,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Models and pictures come from the disk on other threads while somebody reads the warning.
-func _read_ahead() -> void:
+func _read_ahead(map: String) -> void:
 	var files: Array[String] = []
-	for folder: String in ["res://people/", "res://props/", "res://textures/", "res://weapon/"]:
+	for folder: String in ["res://weapon/", "res://people/"]:
 		for file in ResourceLoader.list_directory(folder):
 			if file.ends_with(".glb"):
 				files.append(folder + file)
-	_ahead = files
-	_count = files.size()
+	var needs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://maps/needs.json"))
+	for file: String in needs.get(map, []):
+		files.append("res://" + file)
+	if _asked:                          # that one is on its way already
+		files.erase(_ahead[0])
+		files.push_front(_ahead[0])
+	_ahead = files.filter(func(f: String) -> bool: return not _have.has(f))
+	_count = maxi(_ahead.size(), 1)
 
 
 ## One after the other: all at once they wait for each other.
@@ -74,6 +77,7 @@ func _read_on() -> void:
 			return
 		if how == ResourceLoader.THREAD_LOAD_LOADED:
 			_kept.append(ResourceLoader.load_threaded_get(_ahead[0]))
+			_have[_ahead[0]] = true
 		_ahead.pop_front()
 		_asked = false
 	if _ahead:
@@ -106,22 +110,71 @@ func _warning() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24)
 	box.add_child(row)
-	_button(row, "I am 18 or older and I agree", _load_game, 430)
+	_button(row, "I am 18 or older and I agree", main_menu, 430)
 	_button(row, "Leave", get_tree().quit, 200)
 
 
-func _load_game() -> void:
-	await load_town("Loading the town...")
-	_hold_player(true)
-	_circle()
+## Back to the room: whatever was played is over.
+func main_menu() -> void:
+	_playing = false
+	_menu_open = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_loads += 1                    # a map that is still on its way is not wanted any more
+	if is_instance_valid(game):
+		_new_page(Color(0.02, 0.015, 0.015), 900)
+		game.queue_free()
+		game = null
+		for i in 3:
+			await get_tree().process_frame
+	if not is_instance_valid(room):
+		room = MenuRoom.new()
+		add_child(room)
 	_main_menu()
 
 
-func _circle() -> void:
-	if not _orbit.is_inside_tree():
-		add_child(_orbit)
-	_orbit.fov = 55
-	_orbit.make_current()
+## Which map: pictures to choose from.
+func _maps() -> void:
+	var box := _new_page(Color(0, 0, 0, 0.55), 1240)
+	_scratched(_label(box, "Where?", 64, Color(0.92, 0.88, 0.80)), 0.42).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_space(box, 4)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 22)
+	grid.add_theme_constant_override("v_separation", 18)
+	box.add_child(grid)
+	for key: String in Town.MAPS:
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 3)
+		grid.add_child(card)
+		var b := TextureButton.new()
+		b.texture_normal = load("res://look/maps/%s.jpg" % key)
+		b.ignore_texture_size = true
+		b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_COVERED
+		b.custom_minimum_size = Vector2(398, 214)
+		b.modulate = Color(0.62, 0.60, 0.56)
+		b.mouse_entered.connect(func() -> void:
+			b.modulate = Color(1.12, 1.06, 1.0)
+			_read_ahead(key))
+		b.mouse_exited.connect(func() -> void: b.modulate = Color(0.62, 0.60, 0.56))
+		b.set_meta("map", key)
+		b.pressed.connect(func() -> void:
+			Settings.map = key
+			Settings.save()
+			_read_ahead(key)
+			_play_alone())
+		card.add_child(b)
+		_label(card, Town.MAPS[key][0], 24, Color(0.95, 0.92, 0.86))
+		_label(card, Town.MAPS[key][1], 15, Color(0.66, 0.62, 0.57))
+	_space(box, 2)
+	_button(box, "Back", _main_menu, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+func _play_alone() -> void:
+	var which := _loads + 1
+	await load_town(Town.MAPS[Settings.map][0] + "...")
+	if which == _loads:
+		_play()
 
 
 ## A new town, for playing alone or with others.
@@ -143,6 +196,10 @@ func load_town(text: String) -> void:
 	if is_instance_valid(game):
 		game.queue_free()
 		game = null
+	if is_instance_valid(room):
+		room.queue_free()
+		room = null
+	_read_ahead(Net.rules.get("map", "town") if Net.online else Settings.map)
 	for i in 3:
 		await get_tree().process_frame
 	if which != _loads:            # another town is on its way already
@@ -161,6 +218,7 @@ func load_town(text: String) -> void:
 			bar.value = 0.4 + 0.6 * game.town.progress
 		await get_tree().process_frame
 	_kept.clear()
+	_have.clear()
 	print("town ready in ", Time.get_ticks_msec() - began, " ms")
 
 
@@ -171,14 +229,15 @@ func _hold_player(held: bool) -> void:
 
 
 func _main_menu() -> void:
-	var box := _new_page(Color(0, 0, 0, 0.45), 460, true)
-	_label(box, "TOWN SQUARE", 76, Color.WHITE)
-	_label(box, "18+   Extreme gore", 22, RED.lightened(0.25))
-	_space(box, 36)
-	_button(box, "Play", _play)
-	_button(box, "Play with friends", _lobby.open)
-	_button(box, "Settings", _settings.bind(_main_menu))
-	_button(box, "Quit", get_tree().quit)
+	var box := _new_page(Color(0, 0, 0, 0.0), 560, true)
+	var title := _scratched(_label(box, "TOWN SQUARE", 92, Color(0.62, 0.02, 0.02)), 0.45)
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.add_theme_constant_override("outline_size", 10)
+	title.add_theme_color_override("font_outline_color", Color(0.10, 0.0, 0.0, 0.8))
+	_scratched(_label(box, "18+   EXTREME GORE", 22, Color(0.80, 0.76, 0.62)), 0.30)
+	_space(box, 44)
+	for item: Array in [["Play", _maps], ["Play with friends", _lobby.open], ["Settings", _settings.bind(_main_menu)], ["Quit", get_tree().quit]]:
+		_carved(_button(box, item[0], item[1]))
 
 
 func _play() -> void:
@@ -220,6 +279,7 @@ func _pause_menu() -> void:
 			if p.state == Npc.State.DEAD:
 				p.renew()
 		_resume())
+	_button(box, "Main menu", main_menu)
 	_button(box, "Quit", get_tree().quit)
 
 
@@ -299,6 +359,32 @@ func _graphics(back: Callable) -> void:
 	_button(box, "Back", func() -> void:
 		Settings.save()
 		back.call())
+
+
+## Worn letters.
+func _scratched(what: Control, worn: float) -> Label:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://look/scratch.gdshader")
+	mat.set_shader_parameter("worn", worn)
+	what.material = mat
+	return what as Label
+
+
+## A button that is only writing on the wall; it bleeds when you look at it.
+func _carved(b: Button) -> void:
+	_scratched(b, 0.44)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 40)
+	b.add_theme_constant_override("outline_size", 8)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.01, 0.75))
+	b.add_theme_color_override("font_color", Color(0.84, 0.81, 0.68))
+	b.add_theme_color_override("font_hover_color", Color(0.86, 0.05, 0.04))
+	b.add_theme_color_override("font_pressed_color", Color(0.5, 0.02, 0.02))
+	for state: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var drips := Drips.new()
+	b.add_child(drips)
+	drips.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 # -- building blocks ---------------------------------------------------------------------------------------

@@ -37,7 +37,7 @@ var joined: bool:
 
 var anims: Array = []                 # every movement has a number
 var players := {}                     # number -> {name, head, clothes, seat}
-var rules := {"people": 25, "weapons": [true, true, true, true, true, true], "friendly_fire": true, "death": "respawn"}
+var rules := {"map": "town", "people": 25, "weapons": [true, true, true, true, true, true], "friendly_fire": true, "death": "respawn"}
 var stats := {}                       # number -> {kills, headshots, limbs}
 var cast: Array = []                  # [model, name] of every townsperson
 var games := {}                       # what find_games() has found: key -> details
@@ -326,7 +326,8 @@ func start() -> void:
 	cast = []
 	for model: String in models.slice(0, int(rules.people)):
 		cast.append([model, names[Person.info_of(model).sex].pop_back()])
-	cast.append_array(Npc.residents(roundi(rules.people * 0.5) + Npc.POOL, names))
+	if rules.get("map", "town") in ["town", "night"]:          # only there are houses to live in
+		cast.append_array(Npc.residents(roundi(rules.people * 0.5) + Npc.POOL, names))
 	_start.rpc(players, rules, cast)
 	_start(players, rules, cast)
 

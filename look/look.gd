@@ -4,6 +4,17 @@ extends Node3D
 
 const SUN := Vector3(-0.374, 0.745, 0.552)    # where the sun is in textures/sky.hdr (tools/sun.gd prints it)
 
+## Maps without this sky: how bright the eye is, the light that is everywhere, the haze, and what you hear.
+const MOODS := {
+	"night": {"exposure": 1.35, "light": Color(0.30, 0.38, 0.62), "power": 0.34, "haze": 0.010, "sounds": [["crickets", -20.0], ["rain", -17.0]]},
+	"hospital": {"exposure": 1.2, "light": Color(0.55, 0.72, 0.62), "power": 0.07, "haze": 0.016, "sounds": [["drone", -11.0]]},
+	"subway": {"exposure": 1.15, "light": Color(0.70, 0.78, 0.85), "power": 0.10, "haze": 0.010, "sounds": [["drone", -15.0]]},
+	"mall": {"exposure": 1.1, "light": Color(1.0, 0.93, 0.86), "power": 0.22, "haze": 0.002, "sounds": [["mall_music", -21.0], ["fountain", -30.0]]},
+	"bathroom": {"exposure": 1.25, "light": Color(0.62, 0.75, 0.45), "power": 0.05, "haze": 0.018, "sounds": []},
+	"factory": {"exposure": 1.2, "light": Color(0.85, 0.84, 0.80), "power": 0.16, "haze": 0.009, "sounds": [["drone", -17.0]]},
+}
+
+var mood: Dictionary = MOODS.get(Town.kind, {})
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
 var _flare := ColorRect.new()
@@ -17,11 +28,18 @@ func _ready() -> void:
 	material.panorama = load("res://textures/sky.hdr")
 	var sky := Sky.new()
 	sky.sky_material = material
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	if mood:
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.004, 0.006, 0.014) if Town.kind == "night" else Color.BLACK
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = mood.light
+		env.ambient_light_energy = mood.power
+	else:
+		env.background_mode = Environment.BG_SKY
+		env.sky = sky
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = mood.get("exposure", 1.15)
 	env.ssao_enabled = true
 	env.ssao_intensity = 1.6
 	env.ssr_enabled = true             # wet blood mirrors people and buildings
@@ -34,9 +52,9 @@ func _ready() -> void:
 	env.sdfgi_cascades = 3
 	env.sdfgi_min_cell_size = 0.25
 	env.sdfgi_energy = 0.9
-	env.volumetric_fog_density = 0.0024
+	env.volumetric_fog_density = mood.get("haze", 0.0024)
 	env.volumetric_fog_albedo = Color(1.0, 0.97, 0.92)
-	env.volumetric_fog_anisotropy = 0.72
+	env.volumetric_fog_anisotropy = 0.3 if mood else 0.72
 	env.volumetric_fog_length = 48.0
 	env.volumetric_fog_ambient_inject = 0.0
 	env.volumetric_fog_gi_inject = 0.0
@@ -46,11 +64,34 @@ func _ready() -> void:
 	add_child(world)
 
 	# what the screen does not show: one for the square, and one for each street along the shop windows
+	if Town.kind in ["town", "night"]:
+		_probes()
+	if not mood:
+		_daylight()
+	_lens()
+	for s: Array in mood.get("sounds", [["city", -19.0]]):
+		var file := "res://sounds/%s.%s" % [s[0], "mp3" if s[0] == "city" else "wav"]
+		if not ResourceLoader.exists(file):
+			continue
+		var all_around := AudioStreamPlayer.new()
+		all_around.stream = load(file)
+		all_around.volume_db = s[1]
+		all_around.finished.connect(all_around.play)
+		add_child(all_around)
+		all_around.play()
+
+	Settings.changed.connect(adjust)
+	adjust.call_deferred()
+
+
+func _probes() -> void:
 	_probe(Vector3(0, 18, 0), Vector3(90, 40, 90), Vector3(0, -15, 8))
 	for s: float in [-1.0, 1.0]:
 		_probe(Vector3(0, 8, s * 28.5), Vector3(66, 17, 9), Vector3(0, -6, 0))
 		_probe(Vector3(s * 28.5, 8, 0), Vector3(9, 17, 48), Vector3(0, -6, 0))
 
+
+func _daylight() -> void:
 	add_child(sun)
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO)
 	sun.light_color = Color(1.0, 0.95, 0.87)
@@ -61,6 +102,8 @@ func _ready() -> void:
 	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = 70.0
 
+
+func _lens() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = -1                    # under the counters and the menu
 	add_child(layer)
@@ -71,16 +114,6 @@ func _ready() -> void:
 	_flare.visible = false
 	layer.add_child(_flare)
 	_flare.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var street := AudioStreamPlayer.new()
-	street.stream = load("res://sounds/city.mp3")
-	street.stream.loop = true
-	street.volume_db = -19.0
-	add_child(street)
-	street.play()
-
-	Settings.changed.connect(adjust)
-	adjust.call_deferred()
 
 
 func _probe(at: Vector3, size: Vector3, origin: Vector3) -> void:
@@ -97,8 +130,8 @@ func _probe(at: Vector3, size: Vector3, origin: Vector3) -> void:
 
 
 func adjust() -> void:
-	env.sdfgi_enabled = Settings.bounce == 1
-	env.ssil_enabled = Settings.bounce == 0 and Settings.mirrors
+	env.sdfgi_enabled = Settings.bounce == 1 and not mood       # from inside it is all walls to it
+	env.ssil_enabled = (Settings.bounce == 0 or not mood.is_empty() and Settings.bounce > 0) and Settings.mirrors
 	env.ssao_enabled = Settings.mirrors
 	env.ssr_enabled = Settings.mirrors
 	sun.shadow_enabled = Settings.shadows > 0
@@ -125,7 +158,7 @@ func adjust() -> void:
 ## Is the sun in the picture, and does anything stand in front of it?
 func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if not camera or not Settings.lens:
+	if not camera or not Settings.lens or mood:
 		_flare.visible = false
 		_glare = 0.0
 		return
