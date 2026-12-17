@@ -39,8 +39,10 @@ func build() -> void:
 	Apartments.houses.clear()
 	Thing.all.clear()
 	_ground()
-	_buildings()
+	await _buildings()
 	_furniture()
+	await get_tree().process_frame
+	progress = 0.5
 	_bake()
 
 
@@ -87,6 +89,7 @@ func random_place() -> Vector3:
 
 static var _models := {}           # file -> PackedScene: reading one from the disk again and again takes long
 var _floors := {}
+var progress := 0.0             # how much of everything is there, from 0 to 1
 
 
 static func model(file: String) -> Node3D:
@@ -485,6 +488,8 @@ func _buildings() -> void:
 				SHOPS[number % SHOPS.size()], AWNINGS[number % AWNINGS.size()], dark, _rooms.get(number, null if number in _closed else Apartments), number)
 			column += width
 			number += 1
+			progress = 0.5 * number / 16.0
+			await get_tree().process_frame
 	_draw_batches()
 
 

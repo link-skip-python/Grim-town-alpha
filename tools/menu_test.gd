@@ -12,8 +12,12 @@ func _ready() -> void:
 	await snap("1_warning")
 	await press(start, "I am 18 or older and I agree")
 	print("agreed, game: ", start.game)
+	var shots := 0
 	while start.game == null or not start.game.ready_to_play:
 		await get_tree().process_frame
+		if start.game and start.game.town and start.game.town.progress > 0.3 + shots * 0.35 and shots < 2:
+			shots += 1
+			await snap("1_loading_%d" % shots)
 	await wait(0.5)
 	await snap("2_menu")
 	await press(start, "Settings")

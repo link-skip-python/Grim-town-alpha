@@ -46,5 +46,5 @@ grass_far={
 [importer_defaults]
 
 scene={
-"gltf/embedded_image_handling": 3
+"gltf/embedded_image_handling": 1
 }

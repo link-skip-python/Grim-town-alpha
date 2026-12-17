@@ -505,7 +505,7 @@ func _process(delta: float) -> void:
 
 ## An open door holds nobody up.
 func _in_the_way(door: Dictionary, yes: bool) -> void:
-	for body: PhysicsBody3D in door.stops:
+	for body in door.stops:                    # shot glass is gone
 		if is_instance_valid(body):
 			body.set_deferred("collision_layer", (body.collision_layer | Pane.LAYER) if yes else (body.collision_layer & ~Pane.LAYER))
 

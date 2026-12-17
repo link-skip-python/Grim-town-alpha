@@ -76,6 +76,7 @@ func raise() -> void:
 		up.build()
 		up.merge()
 		up.visible = false
+		up.set_process(false)
 		upstairs.append(up)
 		flats.append_array(up.flats)
 	var top := (floors + 1) * Town.STOREY
@@ -126,6 +127,7 @@ func _process(delta: float) -> void:
 	if upstairs and upstairs[0].visible != near:
 		for up in upstairs:
 			up.visible = near
+			up.set_process(near)
 		for node in _hull:
 			node.visible = not near
 

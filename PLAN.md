@@ -82,3 +82,15 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Settings: own keys, controller, voice volume, a switch per kind of gore. Statistics are saved.
 - Later: an .exe.
 - Not wanted: game modes other than free play, cars to drive, more people in town.
+
+## 8. Optimising and details (answers of 17 December 2026)
+- 1 looks and fps first. 2 RAM: whatever it needs (only fix the waste). 3 loading 10 s is fine. 4 loading screen: dripping blood bar.
+- 5 steady 60 fps. 6 no automatic lowering. 7 presets Potato to Ultra. 8 slow with lots of blood. 9 about 40 people. 10 newest 20 bodies stay.
+- 11 blood stays until rain or cleaners. 12 keep blood detail. 13 small things half-size textures. 14 full people up to about 50 m.
+- 15 upstairs flats load when entering, lit windows faked. 16 up to 6 GB on disk.
+- 17 bloody steps: wetter sounds, longer prints. 18 blood soaks and spreads in clothes. 19 blood on hands/gun only from up close. 20 wash at taps, red water.
+- 21 bleeding slows and clots. 22 dead: pale, stiff, flies. 23 more work on arms/legs, chest/belly, face/jaw. 24 leg hit: limp, then fall.
+- 25 hands press on the actual wound. 26 wounded call names of friends, who come running. 27 walls: long drips and splash shapes. 28 blood on everything (furniture, food, glass).
+- 29 drag bodies, with a trail. 30 hide bodies in bins and cupboards. 31 glass cracks first, bloody shards. 32 slow motion for special kills: always.
+- 33 birds fly better (flocks). 34 rain thins and washes blood away. 35 workers with mops. 36 more varied gore sounds.
+- The user left at question 36 and said: make all this, do all stages until the full game is finished.

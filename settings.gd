@@ -12,7 +12,16 @@ const PRESETS := {        # blood, wounds, brains, limbs
 	Level.FULL: [true, true, true, true],
 }
 
-const KEYS := ["blood", "wounds", "brains", "limbs", "screen_blood", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
+const LOOK := ["upscaling", "bounce", "detail", "shadows", "mirrors", "beams", "lens", "depth_blur"]
+const LOOKS := [          # Potato, Low, Medium, High, Ultra
+	[3, 0, 0.4, 0, false, false, false, false],
+	[3, 0, 0.6, 1, false, false, true, false],
+	[2, 0, 0.8, 2, true, false, true, true],
+	[1, 0, 1.0, 3, true, true, true, true],
+	[1, 1, 2.0, 3, true, true, true, true],
+]
+
+const KEYS := ["shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "show_fps", "volume", "screams", "mouse", "fullscreen", "player_name", "head", "clothes"]
 
 var blood := true         # sprays, stains and puddles
 var wounds := true        # bullet holes that you can see through
@@ -22,6 +31,8 @@ var screen_blood := true  # drops on the screen
 var upscaling := 1        # 0 sharp edges without it, 1 to 3 FSR 2 from fewer and fewer pixels
 var bounce := 0           # light that bounces: 0 from what is on the screen, 1 everywhere (SDFGI)
 var detail := 1.0         # how far away things keep their detail
+var shadows := 3          # 0 none, 1 to 3 sharper
+var mirrors := true       # wet ground and blood reflect, corners are darker
 var beams := true         # sunbeams in the air
 var lens := true          # glare and dirt on the lens
 var depth_blur := true    # the background blurs when you aim
@@ -60,6 +71,20 @@ func use_preset(preset: Level) -> void:
 		wounds = PRESETS[preset][1]
 		brains = PRESETS[preset][2]
 		limbs = PRESETS[preset][3]
+
+
+## 0 Potato to 4 Ultra, 5: mixed by hand.
+func look_level() -> int:
+	for i in LOOKS.size():
+		if LOOKS[i] == LOOK.map(func(key: String) -> Variant: return get(key)):
+			return i
+	return LOOKS.size()
+
+
+func use_look(which: int) -> void:
+	if which < LOOKS.size():
+		for i in LOOK.size():
+			set(LOOK[i], LOOKS[which][i])
 
 
 func apply() -> void:

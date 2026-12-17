@@ -102,6 +102,9 @@ var _safe := Vector3.ZERO
 var _wave_cooldown := 0.0
 var _stuck_time := 0.0
 var _held_up := 0.0
+var _died_at := 0
+var _stride := 1                # out of sight and far away: one step in four, four times as long
+var _hidden_far := false
 var _pushing := 0.0
 var _map_check := 0.0
 var _pull := Vector3.ZERO       # back to where people walk
@@ -201,6 +204,7 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var far := camera.global_position.distance_to(global_position) if camera else 0.0
 	var every := 0.0
+	_hidden_far = far > 22.0 and not _in_view.is_on_screen()
 	if not _in_view.is_on_screen():
 		every = 0.06 if far < 12.0 else 0.25          # close by you may still see their shadow
 	elif far > 28.0 * Settings.detail:
@@ -211,6 +215,12 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_stride = 1
+	if not self is Friend and not Net.online and not alight and _hidden_far and state in [State.WALK, State.IDLE, State.CHAT, State.HOME, State.COWER, State.MEET]:
+		_stride = 4
+		if (Engine.get_physics_frames() + get_index()) % 4 != 0:
+			return
+		delta *= 4.0
 	_low.want = body.doll == null and _anim.assigned_animation == "moves/crawl"
 	_low.holding = body.doll == null and _anim.assigned_animation == "moves/hold_belly"
 	_mess.tick(delta)
@@ -282,21 +292,36 @@ func _physics_process(delta: float) -> void:
 	_move(wish, delta)
 
 
+static var _lying := []              # [who, height, places of head, pelvis, shins and forearms] of everybody on the ground
+static var _lying_at := -100
+
+## Worked out once for everybody, eight times a second.
+func _on_the_ground() -> Array:
+	var now := Engine.get_physics_frames()
+	if now - _lying_at >= 8 or now < _lying_at:
+		_lying_at = now
+		_lying = []
+		for other: Npc in game.everyone():
+			if other.body.doll == null:
+				continue
+			var line := PackedVector2Array()
+			for part: String in ["head", "pelvis", "shin_L", "shin_R", "forearm_L", "forearm_R"]:
+				var at: Vector3 = (other.body.doll.get_node(part) as Node3D).global_position
+				line.append(Vector2(at.x, at.z))
+			_lying.append([other, (other.body.doll.get_node("pelvis") as Node3D).global_position.y, line])
+	return _lying
+
+
 ## Walk around people who lie on the ground, not through them.
 func _around(wish: Vector3) -> Vector3:
 	if wish == Vector3.ZERO:
 		return wish
 	const ROOM := 0.95
 	var speed := wish.length()
-	for other: Npc in game.everyone():
-		if other == self or other.body.doll == null or other.global_position.distance_squared_to(global_position) > 400.0:
-			continue
-		var here := Vector2(global_position.x, global_position.z)
-		var line: Array[Vector2] = []
-		for part: String in ["head", "pelvis", "shin_L", "shin_R", "forearm_L", "forearm_R"]:
-			var at: Vector3 = (other.body.doll.get_node(part) as Node3D).global_position
-			line.append(Vector2(at.x, at.z))
-		if (other.body.doll.get_node("pelvis") as Node3D).global_position.y > global_position.y + 1.2 or here.distance_to(line[1]) > 2.5:
+	var here := Vector2(global_position.x, global_position.z)
+	for lies: Array in _on_the_ground():
+		var line: PackedVector2Array = lies[2]
+		if here.distance_squared_to(line[1]) > 6.25 or lies[0] == self or lies[1] > global_position.y + 1.2:
 			continue
 		var near := line[1]
 		for i: int in [0, 2, 3, 4, 5]:
@@ -325,7 +350,9 @@ func _move(wish: Vector3, delta: float) -> void:
 	velocity = velocity.lerp(Vector3(target.x, 0, target.z), 1.0 - exp(-8.0 * hurry * delta))
 	if _leave == Vector3.ZERO and velocity.length_squared() > 0.0004:
 		velocity.y = 0.0
+		velocity *= _stride
 		move_and_slide()
+		velocity /= _stride
 	var pos := global_position
 	_map_check -= delta
 	if _map_check < 0.0:                     # asking the map is slow, and the walls are solid anyway
@@ -427,7 +454,7 @@ func _arrived() -> void:
 
 func _check_stuck(delta: float) -> void:
 	_stuck_time += delta
-	_held_up = _held_up + delta if get_real_velocity().length() < 0.25 * _speed else 0.0
+	_held_up = _held_up + delta if get_real_velocity().length() < 0.25 * _speed * _stride else 0.0
 	if _held_up > 0.5:                       # something is in the way: look again from here
 		_held_up = 0.0
 		_agent.target_position = _agent.target_position
@@ -516,6 +543,15 @@ func rest() -> void:
 	_agent.avoidance_enabled = false
 	global_position = Vector3(0, -30, 0)
 	process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## On the PC of somebody who joined: do they live upstairs somewhere now?
+func shown(yes: bool) -> void:
+	if visible == yes:
+		return
+	visible = yes
+	process_mode = Node.PROCESS_MODE_INHERIT if yes else Node.PROCESS_MODE_DISABLED
+	_track.clear()
 
 
 ## Into one of the flats upstairs.
@@ -660,6 +696,8 @@ func _react(after: float, what: Callable, travel := 0.0) -> void:
 
 ## A bang at `from`: the sound has to get here first.
 func hear(from: Vector3) -> void:
+	if not visible:
+		return                         # nobody at the moment
 	if inside() and not home.open and from.distance_to(global_position) > 12.0:
 		return                         # behind their own walls
 	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED)
@@ -863,6 +901,7 @@ func die(at: Vector3, impulse: Vector3) -> void:
 
 func _dead() -> void:
 	state = State.DEAD
+	_died_at = Time.get_ticks_msec()
 	if body.cut.has(0):
 		_quiet_now()
 	_puddle(_life)
@@ -1370,11 +1409,16 @@ func _rise(clip: String, place: Vector3, yaw: float) -> void:
 	_timer = 0.8 if clip == "moves/crawl" else _anim.get_animation(clip).length / 1.15 - 0.15
 
 
+## How many dead lie here longer.
+func _older_ones() -> int:
+	return game.people.filter(func(p: Npc) -> bool: return p.state == State.DEAD and p._died_at < _died_at).size()
+
+
 ## After a while a newcomer takes their place, somewhere out of the way, when nobody is looking.
 func _come_back(life: int) -> void:
 	await get_tree().create_timer(40.0).timeout
 	while life == _life and state == State.DEAD:
-		if not game.seen(middle_of()):
+		if not game.seen(middle_of()) and game.people.filter(func(p: Npc) -> bool: return p.state == State.DEAD).size() - _older_ones() > game.BODIES:
 			break
 		await get_tree().create_timer(1.0).timeout
 	if life == _life and state == State.DEAD:

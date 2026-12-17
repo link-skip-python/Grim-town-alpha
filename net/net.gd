@@ -848,6 +848,7 @@ func _snapshot(bytes: PackedByteArray) -> void:
 				var place := get_place(b)
 				var yaw := b.get_16() / 10000.0
 				if npc:
+					npc.shown(place.y > -20.0)
 					npc._track.add(time, place, yaw, data)
 			3:
 				var id := b.get_u16()

@@ -98,7 +98,12 @@ func _probe(at: Vector3, size: Vector3, origin: Vector3) -> void:
 
 func adjust() -> void:
 	env.sdfgi_enabled = Settings.bounce == 1
-	env.ssil_enabled = Settings.bounce == 0
+	env.ssil_enabled = Settings.bounce == 0 and Settings.mirrors
+	env.ssao_enabled = Settings.mirrors
+	env.ssr_enabled = Settings.mirrors
+	sun.shadow_enabled = Settings.shadows > 0
+	RenderingServer.directional_shadow_atlas_set_size([256, 1024, 2048, 4096][Settings.shadows], true)
+	sun.directional_shadow_max_distance = [20.0, 35.0, 55.0, 70.0][Settings.shadows]
 	env.volumetric_fog_enabled = Settings.beams
 	var view := get_viewport()
 	view.use_taa = false

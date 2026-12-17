@@ -25,7 +25,12 @@ var _dot: ColorRect
 var _red: ColorRect
 var _state: Label
 var _helping := 0.0
+const PEOPLE := 40               # with those at home
+const RESIDENTS := 11            # on the ground floors; the pool lives upstairs
+const BODIES := 20               # so many stay where they lie
+
 var _tick := 2.0
+var _looked: Thing
 
 
 func _ready() -> void:
@@ -33,7 +38,9 @@ func _ready() -> void:
 	add_child(look)
 	town = Town.new()
 	add_child(town)
-	town.build()
+	Room.game = null
+	set_process(false)
+	await town.build()
 	add_child(Gore.new())
 	Room.game = self
 	_hud()
@@ -52,14 +59,16 @@ func _ready() -> void:
 	var map := get_world_3d().navigation_map
 	while NavigationServer3D.map_get_iteration_id(map) == 0 or not town.ready_to_walk():
 		await get_tree().physics_frame
+	town.progress = 0.6
 	var cast := Net.cast
 	if not Net.online:
 		var names := {"female": Npc.NAMES.female.duplicate(), "male": Npc.NAMES.male.duplicate()}
 		cast = []
+		infos.shuffle()
 		for info: Dictionary in infos:
-			if info.name != PLAYER_MODEL:
+			if info.name != PLAYER_MODEL and cast.size() < PEOPLE - RESIDENTS - Npc.POOL:
 				cast.append([info.name, names[info.sex].pop_back()])
-		cast.append_array(Npc.residents(18 + Npc.POOL, names))
+		cast.append_array(Npc.residents(RESIDENTS + Npc.POOL, names))
 	for who: Array in cast:
 		var npc := Npc.new()
 		npc.net_id = people.size()
@@ -77,11 +86,16 @@ func _ready() -> void:
 				var ground := town.flats.filter(func(f: Flat) -> bool: return (f.room as Apartments).storey == 0)
 				npc.move_in(ground[int(who[2]) % ground.size()])
 		people.append(npc)
+		if people.size() % 3 == 0:
+			town.progress = lerpf(0.6, 0.95, float(people.size()) / cast.size())
+			await get_tree().process_frame
 	await Gore.here.warm_up(player.camera, people[0])
 	birds = Birds.new()
 	birds.game = self
 	add_child(birds)
 	ready_to_play = true
+	town.progress = 1.0
+	set_process(true)
 	for p in people:
 		p.body.get_ready()
 	if capture_mouse:
@@ -288,7 +302,9 @@ func use() -> void:
 func _thing() -> Thing:
 	if player.is_down() or _fallen():
 		return null
-	return Thing.looked_at(player.camera.global_position, -player.camera.global_basis.z)
+	if Engine.get_process_frames() % 4 == 0:
+		_looked = Thing.looked_at(player.camera.global_position, -player.camera.global_basis.z)
+	return _looked if is_instance_valid(_looked) else null
 
 
 func greet_nearest() -> void:

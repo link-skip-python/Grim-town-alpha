@@ -8,14 +8,21 @@ const ONLY_OWN := ["Male_Adult_19"]
 static var _dressed := {}         # "head+clothes" -> ArrayMesh
 
 
+static var _infos := []
+
+
 static func infos() -> Array:
-	return JSON.parse_string(FileAccess.get_file_as_string("res://people/people.json"))
+	if _infos.is_empty():
+		_infos = JSON.parse_string(FileAccess.get_file_as_string("res://people/people.json"))
+	return _infos.duplicate(true)
 
 
 static func info_of(name: String) -> Dictionary:
-	for info: Dictionary in infos():
+	if _infos.is_empty():
+		infos()
+	for info: Dictionary in _infos:
 		if info.name == name:
-			return info
+			return info.duplicate(true)
 	return {}
 
 

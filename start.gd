@@ -11,6 +11,9 @@ const TERMS := """By choosing "I am 18 or older and I agree" you confirm that:
 •  It is fiction. It does not encourage or approve of hurting anybody in real life.
 •  You will stop playing if it upsets you. Gore can be turned down or off in Settings."""
 
+const TIPS := ["Press E twice on a locked door to kick it in.", "X screws the silencer on the pistol: fewer people hear it.", "People who beg may run when you let them.", "E also works on lights, taps, televisions and cookers.",
+	"Shots are heard across the whole square.", "Rolling on the ground puts a fire out."]
+
 var game: Node3D
 
 var _layer := CanvasLayer.new()
@@ -21,6 +24,10 @@ var _playing := false
 var _menu_open := false
 var _loads := 0
 var _lobby: Lobby
+var _count := 1
+var _asked := false
+var _ahead: Array[String] = []    # on their way from the disk
+var _kept: Array[Resource] = []
 
 
 func _ready() -> void:
@@ -29,10 +36,12 @@ func _ready() -> void:
 	add_child(_layer)
 	_lobby = Lobby.new(self)
 	add_child(_lobby)
+	_read_ahead()
 	_warning()
 
 
 func _process(delta: float) -> void:
+	_read_on()
 	if _orbit.is_inside_tree() and not _playing and not get_tree().paused:
 		_angle += delta * 0.045
 		_orbit.look_at_from_position(Vector3(sin(_angle) * 17.0, 5.0, cos(_angle) * 17.0), Vector3(0, 1.6, 0))
@@ -42,6 +51,40 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE and _menu_open:
 		get_viewport().set_input_as_handled()
 		_resume()
+
+
+## Models and pictures come from the disk on other threads while somebody reads the warning.
+func _read_ahead() -> void:
+	var files: Array[String] = []
+	for folder: String in ["res://people/", "res://props/", "res://textures/", "res://weapon/"]:
+		for file in ResourceLoader.list_directory(folder):
+			if file.ends_with(".glb"):
+				files.append(folder + file)
+	_ahead = files
+	_count = files.size()
+
+
+## One after the other: all at once they wait for each other.
+func _read_on() -> void:
+	if _ahead.is_empty():
+		return
+	if _asked:
+		var how := ResourceLoader.load_threaded_get_status(_ahead[0])
+		if how == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		if how == ResourceLoader.THREAD_LOAD_LOADED:
+			_kept.append(ResourceLoader.load_threaded_get(_ahead[0]))
+		_ahead.pop_front()
+		_asked = false
+	if _ahead:
+		ResourceLoader.load_threaded_request(_ahead[0])
+		_asked = true
+
+
+func _collect(bar: BloodBar) -> void:
+	while _ahead:
+		bar.value = 0.4 * (1.0 - float(_ahead.size()) / _count)
+		await get_tree().process_frame
 
 
 # -- pages ----------------------------------------------------------------------------------------------
@@ -89,6 +132,12 @@ func load_town(text: String) -> void:
 	var box := _new_page(Color(0.02, 0.015, 0.015), 900)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_label(box, text, 30, Color(0.8, 0.76, 0.74)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_space(box, 24)
+	var bar := BloodBar.new()
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(bar)
+	var tip := _label(box, TIPS.pick_random(), 19, Color(0.55, 0.50, 0.48))
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loads += 1
 	var which := _loads
 	if is_instance_valid(game):
@@ -98,13 +147,21 @@ func load_town(text: String) -> void:
 		await get_tree().process_frame
 	if which != _loads:            # another town is on its way already
 		return
+	await _collect(bar)
+	if which != _loads:
+		return
+	var began := Time.get_ticks_msec()
 	game = load("res://main.tscn").instantiate()
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	game.capture_mouse = false
 	add_child(game)
 	game.paused.connect(_pause)
 	while which == _loads and not game.ready_to_play:
+		if game.town:
+			bar.value = 0.4 + 0.6 * game.town.progress
 		await get_tree().process_frame
+	_kept.clear()
+	print("town ready in ", Time.get_ticks_msec() - began, " ms")
 
 
 func _hold_player(held: bool) -> void:
@@ -216,9 +273,22 @@ func _graphics(back: Callable) -> void:
 	var box := _new_page(Color(0, 0, 0, 0.45), 700, true)
 	_label(box, "Graphics", 52, Color.WHITE)
 	_space(box, 8)
+	var look := OptionButton.new()
+	for item: String in ["Potato", "Low", "Medium", "High", "Ultra", "Custom"]:
+		look.add_item(item)
+	look.set_item_disabled(5, true)
+	look.select(Settings.look_level())
+	_style(look, 22)
+	_row(box, "Everything", look)
+	look.item_selected.connect(func(i: int) -> void:
+		Settings.use_look(i)
+		Settings.apply()
+		_graphics(back))
 	_choice(box, "upscaling", "Upscaling", ["Off (MSAA)", "FSR 2 sharp", "FSR 2 balanced", "FSR 2 fast"])
 	_choice(box, "bounce", "Bounce light", ["What is on the screen", "Everywhere (SDFGI, slow)"])
 	_slider(box, "detail", "Detail far away", 0.4, 2.5)
+	_choice(box, "shadows", "Sun shadows", ["Off", "Simple", "Good", "Sharp"])
+	_switch(box, "mirrors", "Reflections and dark corners")
 	_switch(box, "beams", "Sunbeams")
 	_switch(box, "lens", "Glare and dirt on the lens")
 	_switch(box, "depth_blur", "Blur behind the target when aiming")
