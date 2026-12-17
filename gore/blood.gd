@@ -4,7 +4,7 @@ extends Node3D
 ## (blood_flow.glsl). The world is covered with patches, made where blood lands. Patches of the
 ## ground are drawn by the ground itself (look/ground.gdshader), all others by a film in front.
 
-enum Kind { DROP, SOURCE, SMEAR, SHOE, HAND, MIST }
+enum Kind { DROP, SOURCE, SMEAR, SHOE, HAND, MIST, WASH }
 
 const N := 512                  # cells along one side of a patch
 const LAYERS := 64
@@ -33,6 +33,8 @@ class Patch:
 	var node: MeshInstance3D
 	var mask: PackedFloat32Array
 	var fresh := true
+	var dirt := PackedFloat32Array()   # roughly how bloody, in 8 by 8 squares
+	var open := -1                     # can rain get there? -1: nobody looked yet
 
 var now := 10.0
 var _rd: RenderingDevice
@@ -41,6 +43,9 @@ var _small: Array[Patch] = []
 var _free: Array[int] = []
 var _marks: Array = []                 # waiting for the graphics card
 var _sources: Array = []               # puddles that still grow: [at, mm per second, until, size]
+var raining := 0.0                     # 0 to 1
+var _rained := 0.0
+var _rain_next := 0
 var _time := 0.0
 var _read_at := 0.0
 var _reading := false
@@ -169,6 +174,64 @@ func mist(at: Vector3, normal: Vector3, dir: Vector3, size: float, amount: float
 	_mark(Kind.MIST, at, normal, along, size, size / steep, amount, randf() * 9.0)
 
 
+## Takes blood away: what is here already, never a new patch. `amount` 1: all of it.
+func wash(at: Vector3, normal: Vector3, size: float, amount: float) -> void:
+	_mark(Kind.WASH, at, normal, Vector3.ZERO, size, size, amount, randf() * 9.0)
+
+
+## The nearest place on the ground that is still bloody, or INF. `height`: of the floor.
+func dirtiest(from: Vector3, height: float, reach := 90.0) -> Vector3:
+	var best := Vector3.INF
+	var least := reach
+	for patch: Patch in _patches.values():
+		if not patch.ground or absf(patch.place.origin.y - Town.storey(height) * Town.STOREY) > 0.5:
+			continue
+		for i in patch.dirt.size():
+			if patch.dirt[i] < 0.12:
+				continue
+			var at := patch.place.origin + Vector3((i % 8 + 0.5) * GROUND / 8.0, 0, (i / 8 + 0.5) * GROUND / 8.0)
+			var far := Vector2(at.x - from.x, at.z - from.z).length()
+			if far < least:
+				least = far
+				best = Vector3(at.x, Town.height_at(Vector3(at.x, height, at.z)), at.z)
+	return best
+
+
+func _soil(patch: Patch, local: Vector3, kind: Kind, size: float, amount: float) -> void:
+	if not patch.ground:
+		return
+	if patch.dirt.is_empty():
+		patch.dirt.resize(64)
+	var wide := patch.size / 8.0
+	for i in 64:
+		var off := Vector2((i % 8 + 0.5) * wide - local.x, (i / 8 + 0.5) * wide - local.z).length()
+		if kind == Kind.WASH:
+			if off < size:
+				patch.dirt[i] *= 1.0 - amount
+		elif off < maxf(size, wide * 0.71):
+			patch.dirt[i] = minf(1.0, patch.dirt[i] + minf(size * size * 260.0, 0.3) + 0.02)
+
+
+## Rain thins it, one patch after the other.
+func _rain(delta: float) -> void:
+	_rained += delta
+	if _rained < 0.1:
+		return
+	_rained = 0.0
+	var all: Array = _patches.values() + _small
+	if all.is_empty():
+		return
+	for i in mini(3, all.size()):
+		_rain_next = (_rain_next + 1) % all.size()
+		var patch: Patch = all[_rain_next]
+		var middle := patch.place * Vector3(patch.size * 0.5, 0, patch.size * 0.5)
+		if patch.open < 0:
+			var from := middle + patch.place.basis.y * 0.25 + Vector3.UP * 0.1
+			patch.open = 0 if Town.place.inside or get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 40.0, 1)) else 1
+		if patch.open == 1:
+			wash(middle, patch.place.basis.y, patch.size * 1.4, (0.035 if patch.ground else 0.02) * raining * maxf(1.0, all.size() / 12.0))
+
+
 ## How deep the blood is here, in mm (a moment ago).
 func depth_at(at: Vector3) -> float:
 	var patch: Patch = _patches.get(["g", floori(at.x / GROUND), floori(at.z / GROUND), Town.storey(at.y)])
@@ -233,6 +296,18 @@ func _under(at: Vector3, normal: Vector3, reach: float) -> Array[Patch]:
 	if made:
 		_small.append(made)
 		out.append(made)
+	return out
+
+
+## The patches that are there already.
+func _there(at: Vector3, normal: Vector3, reach: float) -> Array[Patch]:
+	var out: Array[Patch] = []
+	for patch: Patch in _patches.values() + _small:
+		if patch.place.basis.y.dot(normal) < 0.9:
+			continue
+		var local := patch.place.affine_inverse() * at
+		if absf(local.y) < (0.6 if patch.ground else 0.05) and local.x > -reach and local.z > -reach and local.x < patch.size + reach and local.z < patch.size + reach:
+			out.append(patch)
 	return out
 
 
@@ -392,6 +467,8 @@ func _process(delta: float) -> void:
 			var off: Vector3 = Vector3(randfn(0, 1), 0, randfn(0, 1)) * s[6] * 0.13 * grown
 			pour(s[0] + off, s[1], s[2] * (now - s[4]), 0.05 + s[6] * 0.14 * grown)
 			s[4] = now
+	if raining > 0.0:
+		_rain(delta)
 	_send_marks()
 	_time = minf(_time + delta, STEP * 2)
 	if _time >= STEP:
@@ -416,12 +493,13 @@ func _send_marks() -> void:
 		var kind: Kind = mark[0]
 		var size: float = mark[4] * 1000.0
 		var length: float = mark[5] * 1000.0
-		var reach: float = [maxf(size * 2.8, length * 2.2), size, size * 1.4, 150.0, 120.0, length * 1.5][kind]
+		var reach: float = [maxf(size * 2.8, length * 2.2), size, size * 1.4, 150.0, 120.0, length * 1.5, size][kind]
 		if kind == Kind.SMEAR:
 			at += mark[3] * mark[5] * 0.5
 			reach = size * 1.4 + length * 0.6
-		for patch in _under(at, mark[2], reach / 1000.0):
+		for patch in (_there(at, mark[2], reach / 1000.0) if kind == Kind.WASH else _under(at, mark[2], reach / 1000.0)):
 			var local: Vector3 = patch.place.affine_inverse() * (mark[1] as Vector3) * 1000.0
+			_soil(patch, local / 1000.0, kind, reach / 1000.0 if kind == Kind.SMEAR else mark[4], mark[6])
 			var way := Vector2((mark[3] as Vector3).dot(patch.place.basis.x), (mark[3] as Vector3).dot(patch.place.basis.z))
 			way = way.normalized() if way.length() > 0.01 else Vector2.RIGHT.rotated(mark[7])
 			var texel := patch.size * 1000.0 / N
@@ -449,8 +527,9 @@ func _send_marks() -> void:
 			order.encode_s32(56, kind)
 			order.encode_s32(60, patch.layer)
 			orders.append([order, last - first + Vector2i.ONE])
-			patch.used = now
-			patch.awake = maxf(patch.awake, now + (2.0 if kind >= Kind.SMEAR else 25.0))
+			if kind != Kind.WASH:
+				patch.used = now
+				patch.awake = maxf(patch.awake, now + (2.0 if kind >= Kind.SMEAR else 25.0))
 		made += maxi(0, before - _free.size())
 	_marks = _marks.slice(taken)
 	_bake()

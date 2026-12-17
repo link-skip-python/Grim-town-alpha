@@ -83,7 +83,7 @@ Push to the private GitHub repo after each finished part. 60 fps comes before lo
 - Later: an .exe.
 - Not wanted: game modes other than free play, cars to drive, more people in town.
 
-## 9. Optimising and details (answers of 17 December 2026)
+## 9. Optimising and details (answers of 17 December 2026): done
 - 1 looks and fps first. 2 RAM: whatever it needs (only fix the waste). 3 loading 10 s is fine. 4 loading screen: dripping blood bar.
 - 5 steady 60 fps. 6 no automatic lowering. 7 presets Potato to Ultra. 8 slow with lots of blood. 9 about 40 people. 10 newest 20 bodies stay.
 - 11 blood stays until rain or cleaners. 12 keep blood detail. 13 small things half-size textures. 14 full people up to about 50 m.

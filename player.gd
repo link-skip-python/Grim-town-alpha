@@ -2,7 +2,7 @@ class_name Player
 extends CharacterBody3D
 ## First-person player: WASD to walk, Shift to run, mouse to look, left click to shoot,
 ## right click to aim, 1 to 6 or the wheel to change weapon, R to reload, X for the silencer,
-## E to say hi or to use what you look at.
+## E to say hi or to use what you look at, F to drag a body.
 
 const EYE := 1.68
 const SENSITIVITY := 0.0024
@@ -17,6 +17,10 @@ var aiming := false
 var friend: Friend             # my body in a game with others
 var gesture := 0
 var busy := false              # typing, or in a menu
+var dragging: Npc              # a body
+var _by := ""                  # what I hold it by
+var _down := 0.0
+var _drag_sound: AudioStreamPlayer
 
 var _watching: Friend
 
@@ -69,6 +73,10 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	weapon = Weapon.new()
 	camera.add_child(weapon)
 	weapon.setup(self)
+	_drag_sound = AudioStreamPlayer.new()
+	_drag_sound.stream = load("res://sounds/drag.wav")
+	add_child(_drag_sound)
+	Gore.here.bloody_hands.connect(weapon.bloody)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -105,6 +113,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_5, KEY_KP_5: weapon.select(Weapon.RIFLE)
 			KEY_6, KEY_KP_6: weapon.select(Weapon.FLAMER)
 			KEY_X: weapon.silencer()
+			KEY_F: drag()
 			KEY_E: game.use()
 			KEY_R: weapon.reload()
 			KEY_H when friend: gesture = Friend.NOTHING if gesture == Friend.HANDS_UP else Friend.HANDS_UP
@@ -122,6 +131,58 @@ func _next_weapon(step: int) -> void:
 		if weapon.allowed(which):
 			weapon.select(which)
 			return
+
+
+## Take hold of the nearest body by a wrist or an ankle, or let go of it.
+func drag() -> void:
+	if dragging:
+		dragging = null
+		return
+	if is_down():
+		return
+	var found := corpse()
+	if found.is_empty():
+		return
+	dragging = found[0]
+	_by = found[1]
+	if not dragging.body._wound_a.is_empty() or dragging.body.cut:
+		weapon.bloody(0.22)
+
+
+## [who, part] of a body within reach, or nothing.
+func corpse() -> Array:
+	var best := []
+	var least := 1.7
+	for p: Npc in game.people:
+		if p.state != Npc.State.DEAD or p.body.doll == null or p.alight or p.middle_of().distance_to(global_position) > 3.0:
+			continue
+		for part: String in ["forearm_L", "forearm_R", "shin_L", "shin_R", "chest"]:
+			var node := p.body.doll.get_node_or_null(part) as PhysicalBone3D
+			if node == null or node.collision_layer == 0:
+				continue
+			var to := node.global_position - global_position
+			var far := (to * Vector3(1, 0.5, 1)).length() + (0.5 if part == "chest" else 0.0)
+			var ahead := (to * Vector3(1, 0, 1)).normalized().dot(Vector3(-sin(_yaw), 0, -cos(_yaw)))
+			if far < least and ahead > 0.3:
+				least = far
+				best = [p, part]
+	return best
+
+
+func _pull(delta: float) -> void:
+	if not is_instance_valid(dragging) or dragging.body.doll == null or dragging.state != Npc.State.DEAD or is_down() or dragging.middle_of().distance_to(global_position) > 3.2:
+		dragging = null
+		return
+	var hand := global_position + Vector3(-sin(_yaw), 0, -cos(_yaw)) * 0.75 + Vector3(0, 0.62, 0)
+	Net.drag(dragging, _by, hand)
+	if Vector2(velocity.x, velocity.z).length() > 0.4:
+		_drag_sound.volume_db = -14.0
+		if not _drag_sound.playing:
+			_drag_sound.play(randf() * 2.0)
+	elif _drag_sound.playing:
+		_drag_sound.volume_db -= delta * 60.0
+		if _drag_sound.volume_db < -50.0:
+			_drag_sound.stop()
 
 
 func is_down() -> bool:
@@ -173,6 +234,7 @@ func recoil(amount: float, stay := 0.0) -> void:
 func _process(delta: float) -> void:
 	if friend:
 		weapon.visible = not friend.down() and gesture == Friend.NOTHING
+	_down = move_toward(_down, 1.0 if dragging else 0.0, delta * 4.0)
 	if is_down():
 		_look_from_outside()
 		return
@@ -216,8 +278,12 @@ func _physics_process(delta: float) -> void:
 		input = Vector2.ZERO
 	if input != Vector2.ZERO and gesture == Friend.DANCE:
 		gesture = Friend.NOTHING
-	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming
-	var speed := 5.2 if running else 1.6 if aiming else 2.6
+	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming and not dragging
+	var speed := 5.2 if running else 1.6 if aiming else 1.25 if dragging else 2.6
+	if dragging:
+		_pull(delta)
+		if not dragging:
+			_drag_sound.stop()
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, _yaw)
 	velocity = velocity.lerp(dir * speed, 1.0 - exp(-12.0 * delta))
 	velocity.y = 0

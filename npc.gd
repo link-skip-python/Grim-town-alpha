@@ -30,6 +30,7 @@ const LINES := {
 	"Sports": ["Ten laps around the square, every day!", "Race you to the big tree?"],
 	"": ["Lovely day, isn't it?", "Oh, hi there!", "I just love this square.", "Nice to see a friendly face.", "Just stretching my legs."],
 }
+const CLEANERS := ["Gardener_Male_01", "Construction_Male_04"]
 const POOL := 10                # of them live upstairs, where somebody goes
 const RAIDED := ["Who the hell are you?!", "Get out of my house!", "Oh my god!", "What do you want?!", "What are you doing?!", "My door!"]
 const BEGGING := ["Please! Take whatever you want!", "Okay, okay! My hands are up!", "Don't hurt me, please!", "I've got nothing, I swear!", "Please, just go!"]
@@ -80,6 +81,23 @@ var _mess := Mess.new(self)
 var _gaits := {}               # "walk" ... -> [animation, its speed over the ground]
 var _track := NetTrack.new()   # where the host says they are
 var _life := 0                 # counts newcomers, so that old timers leave them alone
+var mate: Npc                  # a friend: whom they call for, and who comes running
+var _called := false
+var _tending: Npc              # whose wound they press their hands on
+var _tended := 0.0             # somebody is doing that for them
+var _mourning := false
+var _clutch := false           # a hand on the wound, whatever else they do
+var _ebb := 1.0                # how strongly it still bleeds
+var _clot := INF               # seconds until it stops by itself
+var _gives_way := INF          # seconds until the wounded leg does
+var _hurt_for := 0.0
+var _drag_bone := ""           # somebody drags the body by this
+var _drag_to := Vector3.ZERO
+var _drag_until := 0.0
+var stashed := false           # hidden in a bin or a cupboard
+var cleaner := false           # comes with a mop when it is quiet again
+var _mopping := 0.0
+var _mop: Node3D
 
 var alight := false            # on fire
 var _fire: Flames
@@ -207,7 +225,7 @@ func _process(delta: float) -> void:
 	_hidden_far = far > 22.0 and not _in_view.is_on_screen()
 	if not _in_view.is_on_screen():
 		every = 0.06 if far < 12.0 else 0.25          # close by you may still see their shadow
-	elif far > 28.0 * Settings.detail:
+	elif far > 50.0 * Settings.detail:
 		every = 0.045
 	if _saved >= every:
 		_anim.advance(_saved)
@@ -222,8 +240,10 @@ func _physics_process(delta: float) -> void:
 			return
 		delta *= 4.0
 	_low.want = body.doll == null and _anim.assigned_animation == "moves/crawl"
-	_low.holding = body.doll == null and _anim.assigned_animation == "moves/hold_belly"
+	_low.holding = body.doll == null and (_anim.assigned_animation == "moves/hold_belly" or _clutch and not _anim.assigned_animation in ["moves/crawl", "moves/hands_up", "cower", "moves/kneel"])
 	_mess.tick(delta)
+	if _drag_bone and body.doll:
+		_dragged()
 	if Net.joined:
 		_follow(delta)
 		return
@@ -232,8 +252,8 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 	_timer -= delta
-	if bleeding > 0.0:
-		_lose_blood(delta)
+	if wounded or bleeding > 0.0:
+		_suffer(delta)
 		if state == State.DEAD:
 			return
 	if state == State.STUNNED:
@@ -256,6 +276,10 @@ func _physics_process(delta: float) -> void:
 	_wave_cooldown -= delta
 	if _helping:
 		_help(delta)
+	elif _tending:
+		_tend(delta)
+	if _mopping > 0.0:
+		_scrub_on(delta)
 	var wish := Vector3.ZERO
 	match state:
 		State.WALK, State.MEET, State.FLEE:
@@ -287,6 +311,9 @@ func _physics_process(delta: float) -> void:
 			_face = game.nearest_player(global_position)
 			if _timer < 0:
 				_stroll()
+	if _tended > 0.0:
+		_tended -= delta
+		wish = Vector3.ZERO
 	wish = _around(wish)
 	_agent.velocity = wish
 	_move(wish, delta)
@@ -394,8 +421,15 @@ func _move(wish: Vector3, delta: float) -> void:
 		_play("wave")
 	elif _helping and _patting > 0.0:
 		_play("moves/kneel" if _helping.body.doll else "moves/window", 1.5)
+	elif _tending and _patting > 0.0:
+		_play("moves/kneel")
+	elif _mopping > 0.0 and state == State.IDLE:
+		_play("moves/mop")
 	elif state == State.COWER:
-		_play("moves/hands_up" if _begging else "cower")
+		_play("moves/kneel" if _mourning else "moves/hands_up" if _begging else "cower")
+	elif _tended > 0.0 and wounded == "crawl":
+		_play("moves/crawl")
+		_anim.speed_scale = 0.0
 	elif speed > (0.2 if _anim.assigned_animation == _gaits[_gait][0] else 0.4) or wounded == "crawl":
 		_play(_gaits[_gait][0], speed / float(_gaits[_gait][1]))
 	elif _talking:
@@ -417,7 +451,11 @@ func _stroll() -> void:
 	_pick_gait("walk")
 	_hiding = false
 	_begging = false
-	if home:
+	_mourning = false
+	_mopping = 0.0
+	if cleaner:
+		_next_stain()
+	elif home:
 		_spot = home.free_spot(self, _spot)
 		_agent.target_position = _stand()
 	else:
@@ -427,6 +465,8 @@ func _stroll() -> void:
 
 
 func _arrived() -> void:
+	if _tending:
+		return
 	if state == State.MEET:
 		_face = partner.global_position
 		if partner.state == State.MEET and partner._agent.is_navigation_finished():
@@ -437,12 +477,14 @@ func _arrived() -> void:
 		state = State.COWER
 		_timer = randf_range(14.0, 30.0)
 	elif state == State.FLEE:
-		if _timer > 0 or wounded:
+		if _timer > 0 or wounded or bleeding > 0.0:
 			_run_away()
 		else:
 			_stroll()
-	elif wounded:
+	elif wounded or bleeding > 0.0:
 		_run_away()
+	elif cleaner:
+		_start_mopping()
 	elif home:
 		_settle()
 	elif randf() < 0.55:
@@ -620,7 +662,7 @@ func _hide() -> void:
 # -- chatting with each other ------------------------------------------------------------------
 
 func can_chat() -> bool:
-	return chat_cooldown < 0 and visible and not wounded and state in [State.WALK, State.IDLE]
+	return chat_cooldown < 0 and visible and not wounded and not cleaner and bleeding <= 0.0 and state in [State.WALK, State.IDLE]
 
 
 func meet(other: Npc, place: Vector3) -> void:
@@ -712,7 +754,7 @@ func witness() -> void:
 
 ## Somebody fired a gun near here.
 func panic() -> void:
-	if state >= State.STUNNED:
+	if state >= State.STUNNED or _tending and randf() < 0.7:
 		return
 	if state != State.FLEE and state != State.COWER:
 		scream(0.35)
@@ -739,6 +781,8 @@ func _run_away() -> void:
 	state = State.FLEE
 	_hiding = false
 	_begging = false
+	_mourning = false
+	_mopping = 0.0
 	_pick_gait("run")
 	var away: Vector3 = game.nearest_player(global_position)
 	var best := global_position
@@ -821,6 +865,11 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 			gore.chunks("brain", randi_range(2, 4) if small else randi_range(9, 13), hit.to, dir, 4.2)
 			gore.chunks("skull", randi_range(1, 3) if small else randi_range(4, 6), hit.to, dir, 4.8)
 			gore.sound("sounds/gore_0.mp3", hit.to, 2.0, randf_range(0.9, 1.1))
+			if not small:
+				game.special()
+		elif Settings.brains and hit.to.y - hit.from.y < 1.0 and body.skeleton.get_bone_name(hit.bone_in) == "head":       # through the jaw
+			gore.chunks("skull", randi_range(2, 4), hit.to, dir, 3.2, 0.5, 0.5)
+			_leaks("mouth", 0.1)
 	else:
 		var pellets: int = hit.get("pellets", 0)
 		if pellets:
@@ -839,7 +888,14 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 			body.splash(0.04)
 		if hit.group == -1 and hit.a.y > body.rest_of("chest").y:       # through a lung
 			_leaks("mouth", randf_range(1.0, 2.5))
-	gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
+	if hit.group > 0 and hit.get("power", 1.0) > 1.2 and Settings.wounds and randf() < 0.45:       # a rifle breaks the bone
+		_snap(body.skeleton.get_bone_name(hit.bone_in), hit.b)
+	if randf() < 0.3:
+		gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
+	else:
+		gore.sound("sounds/flesh_%d.wav" % (randi() % 5), hit.from, 2.0, randf_range(0.85, 1.15))
+	if hit.group == 0 or hit.get("pellets", 0) > 3:
+		gore.sound("sounds/gore_hit_%d.wav" % (randi() % 3), hit.to, 0.0, randf_range(0.9, 1.1))
 
 
 func _leaks(where: String, after: float) -> void:
@@ -861,6 +917,9 @@ func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
 				_shred(hit, dir, by)
 		return
 	if close and _shred(hit, dir, by):
+		return
+	if head and not pellets and not self is Friend and health > 0 and hit.get("burst", 0) == 0 and not body.through_brain(hit) and not _through_neck_bone(hit):
+		_choke(hit, dir, by)
 		return
 	if pellets:
 		health -= 100 if head and pellets > 1 else (18 if hit.group == -1 else 11) * pellets
@@ -904,7 +963,11 @@ func _dead() -> void:
 	_died_at = Time.get_ticks_msec()
 	if body.cut.has(0):
 		_quiet_now()
+	_clutch = false
+	_tending = null
+	_mopping = 0.0
 	_puddle(_life)
+	_ageing(_life)
 	if body._wound_a:
 		_leaks("mouth", randf_range(0.8, 2.0))
 
@@ -926,7 +989,7 @@ func _fall(at: Vector3, impulse: Vector3) -> void:
 
 
 func _limp(speed: Vector3, at: Vector3, impulse: Vector3) -> void:
-	if body.doll:
+	if body.doll or stashed:
 		return
 	velocity = Vector3.ZERO
 	_label.visible = false
@@ -1206,7 +1269,7 @@ func tase(at: Vector3, dir: Vector3) -> void:
 func blast(center: Vector3, by := Net.me) -> void:
 	var middle := middle_of()
 	var distance := maxf(0.0, middle.distance_to(center) - 0.25)
-	if distance > 9.0:
+	if distance > 9.0 or stashed:
 		return
 	if body.doll == null:
 		_fall(center, Vector3.ZERO)
@@ -1281,6 +1344,8 @@ func _torn(damage: Dictionary) -> void:
 	var now := _whole()
 	for limb: Array in damage.limbs:
 		_lose_limb(limb, damage.center, now)
+	if damage.has("waist") or damage.has("torso") or damage.get("head") or damage.limbs.size() > 2:
+		game.special()
 	if damage.has("waist"):
 		var half := body.halve(damage.waist, damage.half[0], now)
 		if half:
@@ -1337,37 +1402,313 @@ func _cripple(hit: Dictionary, dir: Vector3) -> void:
 	elif hit.group >= 3:
 		wounded = "drag_leg" if wounded == "limp" or randf() < 0.4 else "limp"
 		bleeding = randf_range(20.0, 35.0) if bleeding <= 0.0 else bleeding * 0.7
+		_gives_way = randf_range(5.0, 14.0) if wounded == "limp" else randf_range(3.0, 8.0)
+		if randf() < 0.45:
+			_clot = bleeding * randf_range(0.4, 0.8)
+		if bone.begins_with("thigh"):
+			_show("_hold_at", [at, bone])
+	elif hit.group > 0:
+		bleeding = randf_range(28.0, 50.0) if bleeding <= 0.0 else bleeding * 0.7
+		if randf() < 0.75:
+			_clot = bleeding * randf_range(0.3, 0.7)
+		if not wounded:
+			_show("_hold_at", [at, bone])
 	elif hit.group == -1 and wounded != "crawl":
 		wounded = "hold_belly"
 		bleeding = randf_range(11.0, 19.0)
 		_show("_hold_at", [(at if at.z > hit.b.z else hit.b as Vector3)])
 
 
-func _hold_at(place: Vector3) -> void:
+func _hold_at(place: Vector3, bone := "spine") -> void:
+	_low.bone = bone
+	_low.hands = 0
+	_clutch = bone != "spine"
+	if _clutch:
+		var left := bone.ends_with("_L")
+		if bone.contains("arm") or bone.begins_with("hand"):         # the other hand
+			_low.hands = -1 if left else 1
+		elif bone.begins_with("thigh"):
+			_low.hands = 1 if left else -1
+		_low.wound = place
+		var along := body.rest_of(bone)
+		_low.out = ((place - along) * Vector3(1, 0, 1)).normalized() if (place - along).length() > 0.01 else Vector3.BACK
+		if bone in ["neck", "head"]:
+			_low.out = Vector3(_low.out.x * 0.5, 0, 1).normalized()
+			_low.wound = Vector3(clampf(place.x, -0.05, 0.05), place.y, maxf(place.z, along.z + (0.05 if bone == "neck" else 0.07)))
+		return
 	_low.wound = Vector3(clampf(place.x, -0.1, 0.1), clampf(place.y, 0.98, 1.3), maxf(place.z, 0.08))
 
 
 func _snap(bone: String, at: Vector3) -> void:
-	Gore.here.sound("sounds/bone.wav", middle_of(), 0.0, randf_range(0.85, 1.15))
+	Gore.here.sound(["sounds/bone.wav", "sounds/crack_0.wav", "sounds/crack_1.wav", "sounds/crack_2.wav"].pick_random(), middle_of(), 0.0, randf_range(0.85, 1.15))
 	if Settings.wounds and not bone in ["spine", "chest", "pelvis"]:
 		body.bone_end(bone, at, Vector3(0, -0.4, 1))
 
 
-func _lose_blood(delta: float) -> void:
+## What a wound does while they still live: it bleeds, less and less; the leg gives way; they call for somebody.
+func _suffer(delta: float) -> void:
+	_hurt_for += delta
+	_gives_way -= delta
+	if _gives_way < 0.0 and state < State.STUNNED and wounded in ["limp", "drag_leg"]:
+		_gives_way = INF
+		_fall(global_position, -global_basis.z * 20.0)
+		wounded = "crawl"
+		state = State.STUNNED
+		_twitch = 0.0
+		_timer = randf_range(1.2, 2.4)
+		scream(0.5)
+	if not _called and _hurt_for > 1.6 and state < State.STUNNED and bleeding > 0.0 and not alight:
+		_called = true
+		_cry_for_help()
+	if bleeding <= 0.0:
+		return
 	bleeding -= delta
+	_ebb = move_toward(_ebb, 0.3, delta * 0.03)
 	_next_ooze -= delta
 	if _next_ooze < 0.0 and _worst:
-		_next_ooze = 3.0
-		_show("_ooze", _worst)
-	if bleeding <= 0.0:
+		_next_ooze = 3.0 + 3.0 * (1.0 - _ebb)
+		_show("_ooze", _worst + [_ebb])
+	_clot -= delta
+	if _clot < 0.0:                          # it has stopped: they will live
+		_stop_bleeding()
+	elif bleeding <= 0.0:
 		health = 0
 		die(middle_of(), Vector3.ZERO)
 
 
-func _ooze(bone: String, at: Vector3, out: Vector3) -> void:
-	body._pour(body.skeleton.find_bone(bone), at, out, 0.6, 3.5)
+func _stop_bleeding() -> void:
+	bleeding = 0.0
+	_clot = INF
+
+
+func _ooze(bone: String, at: Vector3, out: Vector3, strength := 1.0) -> void:
+	body._pour(body.skeleton.find_bone(bone), at, out, 0.6 * strength, 3.5)
 	if Settings.blood and body.doll == null:
-		Blood.here.pour(global_position + Vector3(randfn(0, 0.06), 0.0, randfn(0, 0.06)), Vector3.UP, randf_range(2.0, 5.0))
+		Blood.here.pour(global_position + Vector3(randfn(0, 0.06), 0.0, randfn(0, 0.06)), Vector3.UP, randf_range(2.0, 5.0) * strength)
+
+
+func _through_neck_bone(hit: Dictionary) -> bool:
+	if body.skeleton.get_bone_name(hit.bone_in) != "neck" and body.skeleton.get_bone_name(hit.bone_out) != "neck":
+		return false
+	var middle := body.rest_of("neck") + Vector3(0, 0.04, -0.02)
+	return Geometry3D.get_closest_point_to_segment(middle, hit.a, hit.b).distance_to(middle) < 0.022
+
+
+## Shot through the throat or the jaw, but not the brain: both hands on it, and not long to live.
+func _choke(hit: Dictionary, dir: Vector3, by: int) -> void:
+	_shot_by = by
+	health = maxi(health - 70, 1)
+	var bone: String = body.skeleton.get_bone_name(hit.bone_in)
+	_worst = [bone, hit.a, (hit.a - hit.b).normalized() if hit.a.distance_to(hit.b) > 0.01 else Vector3.BACK]
+	bleeding = randf_range(8.0, 13.0) if bone == "neck" else randf_range(14.0, 24.0)
+	_clot = INF
+	if state >= State.STUNNED:
+		return
+	wounded = "hold_belly"
+	_show("_hold_at", [hit.a if hit.a.z > hit.b.z else hit.b, bone])
+	_react(FEELS, func() -> void:
+		if state == State.DEAD:
+			return
+		_show("_shout", ["gurgle_" + info.sex.left(1), _pitch])
+		if state < State.STUNNED:
+			_run_away())
+	_gives_way = INF
+	var life := _life
+	await get_tree().create_timer(bleeding * 0.55).timeout
+	if life == _life and state < State.STUNNED and wounded == "hold_belly":        # down on the ground for the last bit
+		_fall(hit.from, dir * 8.0)
+		wounded = "crawl"
+		state = State.STUNNED
+		_twitch = 0.0
+		_timer = randf_range(1.0, 2.0)
+
+
+# -- friends ------------------------------------------------------------------------------------------
+
+const HELP_ALONE := ["Help! Somebody help me!", "Help me... please...", "Call an ambulance!", "I don't want to die!"]
+const HELP := ["%s! Help me!", "%s! %s, please!", "%s! I'm hit!", "Where are you, %s?!"]
+const PATCHING := ["I'm here, I'm here!", "Stay with me, %s!", "Keep pressure on it!", "You'll be okay, %s."]
+const MOURNING := ["No... no, no, no!", "%s! Wake up! Please!", "%s... no...", "Somebody help! %s isn't breathing!"]
+
+static func _named(line: String, name_: String) -> String:
+	return line.replace("%s", name_)
+
+
+func _cry_for_help() -> void:
+	if mate == null or mate.state >= State.STUNNED or mate.stashed:
+		_show("_say", [HELP_ALONE.pick_random()])
+		return
+	_show("_say", [_named(HELP.pick_random(), mate.person_name)])
+	if mate.global_position.distance_to(global_position) < 42.0:
+		mate._react(HEARS + randf_range(0.3, 1.2), mate._come_to.bind(self), global_position.distance_to(mate.global_position) / SOUND_SPEED)
+
+
+func _come_to(who: Npc) -> void:
+	if state >= State.STUNNED or alight or wounded or bleeding > 0.0 or who.state == State.DEAD or randf() < 0.15:
+		return
+	if partner:
+		end_chat()
+	_begging = false
+	_hiding = false
+	_tending = who
+	_patting = 0.0
+	_help_time = 0.0
+
+
+## Run to a wounded friend and press on the wound. Sometimes that is enough.
+func _tend(delta: float) -> void:
+	_help_time += delta
+	var who := _tending
+	if who.state == State.DEAD or who.stashed:
+		_tending = null
+		_patting = 0.0
+		if who.middle_of().distance_to(global_position) < 6.0 and state < State.STUNNED:
+			_mourn(who)
+		elif state < State.STUNNED:
+			_run_away()
+			_timer = randf_range(8.0, 14.0)
+		return
+	if state >= State.STUNNED or alight or wounded or who.bleeding <= 0.0 or who.alight or _help_time > 30.0:
+		_tending = null
+		_patting = 0.0
+		if state < State.STUNNED:
+			_run_away()
+			_timer = randf_range(8.0, 14.0)
+		return
+	var to := who.middle_of() - global_position
+	to.y = 0.0
+	if to.length() < 1.2 and who.state != State.GETUP:
+		if _patting == 0.0:
+			_show("_say", [_named(PATCHING.pick_random(), who.person_name)])
+		state = State.IDLE
+		_timer = 5.0
+		_face = who.middle_of()
+		_patting += delta
+		who._tended = 0.4
+		if _patting > 4.5:
+			_patting = 0.0
+			_tending = null
+			if randf() < 0.65:
+				who._stop_bleeding()
+			_run_away()
+			_timer = randf_range(8.0, 14.0)
+	else:
+		_patting = 0.0
+		_face = Vector3.ZERO
+		if state != State.FLEE:
+			_pick_gait("run")
+		state = State.FLEE
+		_timer = 5.0
+		_agent.target_position = who.middle_of() * Vector3(1, 0, 1) + Vector3(0, global_position.y, 0)
+
+
+## On their knees next to somebody who did not make it.
+func _mourn(who: Npc) -> void:
+	state = State.COWER
+	_mourning = true
+	_begging = false
+	_face = who.middle_of()
+	_timer = randf_range(9.0, 20.0)
+	_show("_say", [_named(MOURNING.pick_random(), who.person_name)])
+	scream(0.7)
+
+
+# -- dead for a while --------------------------------------------------------------------------------
+
+func _ageing(life: int) -> void:
+	var time := 0.0
+	while true:
+		await get_tree().create_timer(2.0).timeout
+		if life != _life or body.doll == null:
+			return
+		time += 2.0
+		body.pale(clampf(time / 75.0, 0.0, 1.0))
+		if time > 50.0:
+			body.doll.stiffen(clampf((time - 50.0) / 110.0, 0.0, 1.0))
+		if time > 40.0 and int(time) % 10 == 0 and not alight and Settings.blood:
+			Flies.on(self)
+
+
+## Pull the body by this bone to that place, for a moment. Only on the host's PC.
+func drag(bone: String, to: Vector3) -> void:
+	_drag_bone = bone
+	_drag_to = to
+	_drag_until = Time.get_ticks_msec() / 1000.0 + 0.25
+
+
+func _dragged() -> void:
+	var part := body.doll.get_node_or_null(_drag_bone) as PhysicalBone3D
+	if part == null or Time.get_ticks_msec() / 1000.0 > _drag_until:
+		_drag_bone = ""
+		return
+	var pull := (_drag_to - part.global_position) * 9.0
+	part.linear_velocity = part.linear_velocity.lerp(pull.limit_length(4.0), 0.5)
+	for other: String in ["pelvis", "chest"]:              # heavy, but it comes along
+		var heavy := body.doll.get_node(other) as PhysicalBone3D
+		var off := part.global_position - heavy.global_position
+		if off.length() > 0.5:
+			heavy.linear_velocity = heavy.linear_velocity.lerp(off.normalized() * minf(pull.length(), 2.4) + Vector3(0, heavy.linear_velocity.y, 0), 0.25)
+
+
+## Into a bin or a cupboard: nobody will find them there.
+func _hide_away() -> void:
+	stashed = true
+	_drop_doll()
+	visible = false
+	global_position = Vector3(0, -30, 0)
+	reset_physics_interpolation()
+
+
+# -- with a mop -----------------------------------------------------------------------------------------
+
+func _next_stain() -> void:
+	var at := Blood.here.dirtiest(global_position, global_position.y)
+	if at == Vector3.INF or game.quiet_for() < 20.0:
+		_agent.target_position = game.random_place()
+		if at == Vector3.INF and not game.seen(global_position):
+			rest()
+		return
+	var off := (global_position - at) * Vector3(1, 0, 1)
+	_agent.target_position = at + off.normalized() * 0.75
+
+
+func _start_mopping() -> void:
+	var at := Blood.here.dirtiest(global_position, global_position.y, 2.2)
+	state = State.IDLE
+	_timer = randf_range(2.0, 5.0)
+	if at == Vector3.INF:
+		return
+	_face = at
+	_mopping = randf_range(4.5, 6.5)
+	_timer = _mopping
+	Gore.here.sound("sounds/mop.wav", at, -6.0, randf_range(0.9, 1.1))
+
+
+func _scrub_on(delta: float) -> void:
+	var before := _mopping
+	_mopping -= delta
+	if state != State.IDLE:
+		_mopping = 0.0
+	elif floorf(before / 0.6) != floorf(_mopping / 0.6):
+		_show("_scrub", [_face + Vector3(randfn(0, 0.16), 0, randfn(0, 0.16))])
+
+
+func _scrub(at: Vector3) -> void:
+	Blood.here.wash(at, Vector3.UP, 0.55, 0.42)
+
+
+## The mop comes along in their right hand.
+func _take_mop(yes: bool) -> void:
+	if _mop:
+		_mop.queue_free()
+		_mop = null
+	if not yes:
+		return
+	var mop := Mop.new()
+	mop.body = body
+	mop.of = self
+	_mop = mop
+	add_child(mop)
 
 
 func _get_up() -> void:
@@ -1418,7 +1759,7 @@ func _older_ones() -> int:
 func _come_back(life: int) -> void:
 	await get_tree().create_timer(40.0).timeout
 	while life == _life and state == State.DEAD:
-		if not game.seen(middle_of()) and game.people.filter(func(p: Npc) -> bool: return p.state == State.DEAD).size() - _older_ones() > game.BODIES:
+		if stashed or not game.seen(middle_of()) and game.people.filter(func(p: Npc) -> bool: return p.state == State.DEAD).size() - _older_ones() > game.BODIES:
 			break
 		await get_tree().create_timer(1.0).timeout
 	if life == _life and state == State.DEAD:
@@ -1427,6 +1768,14 @@ func _come_back(life: int) -> void:
 
 func renew() -> void:
 	health = 100
+	_called = false
+	_ebb = 1.0
+	_clot = INF
+	_gives_way = INF
+	_hurt_for = 0.0
+	_tended = 0.0
+	_tending = null
+	_mourning = false
 	wounded = ""
 	bleeding = 0.0
 	_helping = null
@@ -1437,6 +1786,12 @@ func renew() -> void:
 
 func _anew(place: Vector3) -> void:
 	_life += 1
+	stashed = false
+	visible = true
+	_clutch = false
+	_low.bone = "spine"
+	_low.hands = 0
+	_drag_bone = ""
 	_leave = Vector3.ZERO
 	_drop_doll()
 	_fire_out()

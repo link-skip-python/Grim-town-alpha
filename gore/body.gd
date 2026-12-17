@@ -37,6 +37,7 @@ var _wound_b := PackedVector4Array()
 var _flow := PackedVector4Array()       # down (at rest), seconds of bleeding
 var _wound_bone: Array[int] = []
 var _since := 0.0
+var _quickly := true
 var _planes := PackedVector4Array()
 var _blood := 0.0
 var _soot := 0.0
@@ -45,6 +46,7 @@ var _ember := 0.0
 var _pours: Array[Pour] = []
 var _shoes := 0.0
 var _hands := 0.0                 # bloody from holding a wound
+var _pale := 0.0
 var _lives := 0
 static var _rings := {}           # worked out once for everybody with the same body
 static var _ends := {}
@@ -86,6 +88,7 @@ func heal() -> void:
 	_pours.clear()
 	_shoes = 0.0
 	_hands = 0.0
+	_pale = 0.0
 	_lies = Vector4.ZERO
 	_organs.clear()
 	_head_inside = null
@@ -274,6 +277,7 @@ func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void
 	_wound_b.append(Vector4(b.x, b.y, b.z, rb))
 	_flow.append(Vector4(0, -1, 0, 0))
 	_wound_bone.append(bone)
+	_quickly = true
 
 
 ## Blood runs out at a place on the body at rest, towards `out`.
@@ -343,13 +347,16 @@ func cut_at(bone: String, now: Array[Transform3D]) -> Vector3:
 ## Fresh wounds keep bleeding: stains spread, and blood runs down whichever way is down now.
 func _process(delta: float) -> void:
 	_since += delta
-	if _since < 0.05:
+	if _since < (0.05 if _quickly else 0.5):
 		return
 	delta = _since
 	_since = 0.0
 	var fresh := false
+	var quick := false
 	for f in _flow:
-		fresh = fresh or f.w < 16.0
+		fresh = fresh or f.w < 110.0
+		quick = quick or f.w < 16.0
+	_quickly = quick
 	if not fresh or not mesh.get_surface_override_material(0):
 		return
 	var now := pose()
@@ -367,6 +374,17 @@ func _process(delta: float) -> void:
 func splash(amount: float) -> void:
 	_blood = minf(_blood + amount, 0.6)
 	_update()
+
+
+## The colour goes out of the skin.
+func pale(amount: float) -> void:
+	if absf(amount - _pale) < 0.02:
+		return
+	_pale = amount
+	if not mesh.get_surface_override_material(0):
+		_update()
+	for s in mesh.mesh.get_surface_count():
+		mesh.get_surface_override_material(s).set_shader_parameter("pale", _pale)
 
 
 ## Their own hands on the wound.

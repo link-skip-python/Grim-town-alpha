@@ -192,6 +192,12 @@ func snap(bone: String) -> void:
 		part.set("joint_constraints/swing_span", 120.0)
 
 
+## Hours go by quickly here: a body that has been dead for a while gets stiff.
+func stiffen(amount: float) -> void:
+	for part: PhysicalBone3D in get_children():
+		part.angular_damp = lerpf(2.5, 26.0, amount)
+
+
 ## Pushed away from an explosion.
 func blast(center: Vector3, strength: float) -> void:
 	for part: PhysicalBone3D in get_children():

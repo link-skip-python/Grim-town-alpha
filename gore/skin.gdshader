@@ -20,6 +20,7 @@ uniform float charred : hint_range(0, 1) = 0.0;   // burned: black skin with raw
 uniform float ember = 0.0;                 // still glowing
 uniform bool show_blood = true;
 uniform float shoes = 0.0;
+uniform float pale : hint_range(0, 1) = 0.0;     // no blood left, and cold
 uniform vec4 palm_l = vec4(0.0);           // where the hands are, and how bloody
 uniform vec4 palm_r = vec4(0.0);
 uniform vec4 lies = vec4(0.0);           // lying in blood: where in the world, and how much
@@ -121,6 +122,7 @@ void fragment() {
 		thick = max(thick, (1.0 - smoothstep(r + size * 0.3, r + min(size * 1.5, 0.03) + 0.005, d + (wide - 0.5) * 0.03)) * smoothstep(0.0, 1.5, age));
 		float soaked = 1.0 - exp(-age * 0.45);          // the stain creeps outwards
 		float edge = r + mix(size * 2.2 + 0.045, size * 0.9 + 0.006, bare) * soaked;
+		edge += (0.03 + size * 2.0) * (1.0 - exp(-age * 0.022)) * (1.0 - bare);      // and goes on creeping through the cloth
 		float creep = d + ((wide - 0.5) * 0.045 + (noise(p * 13.0) - 0.5) * 0.05 + (fine - 0.5) * 0.012) * soaked * mix(1.0, 0.22, bare);
 		wet = max(wet, (1.0 - smoothstep(edge * 0.80, edge, creep)) * smoothstep(0.0, 0.15, age));
 		}
@@ -170,6 +172,10 @@ void fragment() {
 		float near = smoothstep(0.75, 0.45, length(from.xz) + 0.2 * noise(p * 6.0));
 		float reach = lies.w * near * (0.035 + 0.05 * noise(p * 18.0) + 0.02 * wide) * mix(1.0, 0.3, bare) - 0.01 * (1.0 - near);
 		wet = max(wet, smoothstep(0.008, -0.004, from.y - reach) * near);
+	}
+	if (pale > 0.0 && !cutout) {
+		float grey = dot(tex.rgb, vec3(0.30, 0.55, 0.15));
+		tex.rgb = mix(tex.rgb, vec3(0.94, 0.97, 1.0) * (grey * 1.06 + 0.012), pale * bare * 0.62);
 	}
 	vec3 color = tex.rgb * (1.0 - soot * (0.55 + 0.4 * wide));
 	float rough = 0.75;

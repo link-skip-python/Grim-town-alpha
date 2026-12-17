@@ -174,6 +174,8 @@ func _begin(energy: float, reach: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if Gore.here._mute:              # only shown to the graphics card
+		return
 	_age += delta
 	if body:
 		if not is_instance_valid(body) or not body.is_inside_tree():

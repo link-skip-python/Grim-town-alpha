@@ -10,7 +10,7 @@ signal go                             # everybody has loaded it
 signal ended(message: String)
 signal said(who: String, text: String)
 
-const VERSION := 3
+const VERSION := 4
 const PORT := 47624
 const FIND_PORT := 47625
 const ASK := "town-square?"
@@ -21,7 +21,7 @@ const SPAN := 400.0                   # places are sent as 1/400 m
 const BASE_ANIMS := ["idle", "walk", "run", "talk", "wave", "cower", "moves/lie", "moves/hands_up"]
 const DEATHS := ["respawn", "revive", "watch"]
 ## What the host may have everybody do to a person (see Npc._show).
-const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at", "_catch_fire", "_fire_out"]
+const SHOWN := ["_say", "_shout", "_quiet_now", "_limp", "_dead", "_torn", "_rise", "_anew", "_patched", "_snap", "_ooze", "_hold_at", "_catch_fire", "_fire_out", "_hide_away", "_scrub", "_take_mop"]
 
 var me := 1                           # my number; the host is 1
 var connected := false                # in a lobby or a game
@@ -321,6 +321,7 @@ func _short(text: String, length: int) -> String:
 func start() -> void:
 	var worn := players.values().map(func(p: Dictionary) -> String: return p.head)
 	var models := Person.infos().map(func(i: Dictionary) -> String: return i.name).filter(func(n: String) -> bool: return not n in worn)
+	models = models.filter(func(n: String) -> bool: return not n in Npc.CLEANERS)
 	models.shuffle()
 	var names := {"female": Npc.NAMES.female.duplicate(), "male": Npc.NAMES.male.duplicate()}
 	cast = []
@@ -328,6 +329,8 @@ func start() -> void:
 		cast.append([model, names[Person.info_of(model).sex].pop_back()])
 	if rules.get("map", "town") in ["town", "night"]:          # only there are houses to live in
 		cast.append_array(Npc.residents(roundi(rules.people * 0.5) + Npc.POOL, names))
+	for model: String in Npc.CLEANERS:
+		cast.append([model, names[Person.info_of(model).sex].pop_back(), -2, model])
 	_start.rpc(players, rules, cast)
 	_start(players, rules, cast)
 
@@ -528,6 +531,63 @@ func _is_hit(hit: Dictionary, npc: Npc) -> bool:
 	elif hit.has("more") or hit.has("bones"):
 		return false
 	return hit.get("group") is int and hit.group >= -1 and hit.group <= 4
+
+
+## Pull somebody by this bone to there. The host moves the body.
+func drag(npc: Npc, bone: String, to: Vector3) -> void:
+	if joined:
+		_drag.rpc_id(1, npc.net_id, bone, to)
+	else:
+		npc.drag(bone, to)
+
+
+@rpc("any_peer", "unreliable")
+func _drag(id: int, bone: String, to: Vector3) -> void:
+	var npc := _who(id)
+	var friend := _shooter(-1)
+	if friend and npc and not npc is Friend and npc.state == Npc.State.DEAD and npc.body.doll and bone in ["forearm_L", "forearm_R", "shin_L", "shin_R", "chest"] and to.is_finite() and to.distance_to(friend.global_position) < 4.0:
+		_resting.erase(id)
+		npc.drag(bone, to)
+
+
+## Into the nearest bin or cupboard with them.
+func stash(npc: Npc) -> void:
+	if joined:
+		_stash.rpc_id(1, npc.net_id)
+		return
+	var place := Stash.near(npc.middle_of()) if npc.body.doll else null
+	if place and npc.state == Npc.State.DEAD:
+		place.full = true
+		_stashed(Stash.all.find(place))
+		if hosting:
+			_stashed.rpc(Stash.all.find(place))
+		npc._show("_hide_away")
+
+
+@rpc("any_peer", "reliable")
+func _stash(id: int) -> void:
+	var npc := _who(id)
+	var friend := _shooter(-1)
+	if friend and npc and not npc is Friend and friend.global_position.distance_to(npc.middle_of()) < 4.0:
+		stash(npc)
+
+
+@rpc("authority", "reliable")
+func _stashed(which: int) -> void:
+	if which >= 0 and which < Stash.all.size():
+		Stash.all[which].full = true
+		Gore.here.sound("sounds/door.wav", Stash.all[which].at, 0.0, 0.8)
+		Gore.here.sound("sounds/fall_road.wav", Stash.all[which].at, 2.0, 0.8)
+
+
+func tell_weather(rain: bool) -> void:
+	_weather_is.rpc(rain)
+
+
+@rpc("authority", "reliable")
+func _weather_is(rain: bool) -> void:
+	if game and game.weather:
+		game.weather.turn(rain)
 
 
 func ask_tase(npc: Npc, at: Vector3, dir: Vector3) -> void:

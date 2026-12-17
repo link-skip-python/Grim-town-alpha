@@ -98,6 +98,8 @@ func tap(x: float, d: float, yaw: float, y: float, down: float) -> void:
 	var run := sound_of("tap", p(x, d, y), -9.0, 2.0)
 	var t := Thing.new(["Turn the tap on", "Turn the tap off"], func(is_on: bool) -> void:
 		water.visible = is_on
+		if is_on and game:
+			game.wash(n.global_position, look)
 		_run(run, is_on))
 	t.position = Vector3(0, 0.12, 0.05)
 	n.add_child(t)

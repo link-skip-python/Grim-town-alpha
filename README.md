@@ -35,6 +35,7 @@ You can also open the folder in the Godot 4.8 editor and press F5.
 | R | Reload |
 | Right click | Aim down the sights |
 | E | Talk to somebody, or use what you look at: lights, TVs, radios, taps, cookers. Twice on the locked door of a flat kicks it in (or shoot the lock) |
+| F | Drag a body along. **E** at a bin or cupboard hides it |
 | Esc | Pause, clean up the blood, settings |
 | T / H / G | With friends: chat / hands up / dance |
 
@@ -49,6 +50,8 @@ Up to 4 players on the same Wi-Fi or network. Everybody needs the same version o
 
 It uses UDP ports 47624 and 47625.
 
-Gore, limbs, screams and volume can be changed or turned off in the settings.
+Showers pass over the town now and then and wash the blood away; when it has been quiet for a while, cleaners come with mops. Special kills run in slow motion (not with friends).
+
+Gore, slow motion, limbs, screams and volume can be changed or turned off in the settings.
 
 See [CREDITS.md](CREDITS.md) for the people, models and sounds used.

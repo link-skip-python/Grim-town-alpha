@@ -12,6 +12,7 @@ var birds: Birds
 var people: Array[Npc] = []
 var friends := {}              # in a game with others: number -> Friend, my own body too
 var chat: Chat
+var weather: Weather
 var ready_to_play := false
 var capture_mouse := true      # off while the main menu is in front
 
@@ -25,10 +26,14 @@ var _dot: ColorRect
 var _red: ColorRect
 var _state: Label
 var _helping := 0.0
+var _corpse := false
 const RESIDENTS := 11            # on the ground floors; the pool lives upstairs
 const BODIES := 20               # so many stay where they lie
 
 var _tick := 2.0
+var _loud_at := -1000.0          # when it was last dangerous, in seconds
+var _slow_until := 0
+var _slow_again := 0
 var _looked: Thing
 
 
@@ -65,10 +70,12 @@ func _ready() -> void:
 		cast = []
 		infos.shuffle()
 		for info: Dictionary in infos:
-			if info.name != PLAYER_MODEL and cast.size() < (town.crowd if town.inside else town.crowd - RESIDENTS - Npc.POOL):
+			if info.name != PLAYER_MODEL and not info.name in Npc.CLEANERS and cast.size() < (town.crowd if town.inside else town.crowd - RESIDENTS - Npc.POOL):
 				cast.append([info.name, names[info.sex].pop_back()])
 		if not town.inside:
 			cast.append_array(Npc.residents(RESIDENTS + Npc.POOL, names))
+		for model: String in Npc.CLEANERS:
+			cast.append([model, names[Person.info_of(model).sex].pop_back(), -2, model])
 	for who: Array in cast:
 		var npc := Npc.new()
 		npc.net_id = people.size()
@@ -79,7 +86,10 @@ func _ready() -> void:
 		if who.size() > 2:
 			info.clothes = who[3]
 		npc.setup(self, info, who[1])
-		if who.size() > 2 and not town.inside:
+		if who.size() > 2 and int(who[2]) == -2:
+			npc.cleaner = true
+			npc.rest()
+		elif who.size() > 2 and not town.inside:
 			if int(who[2]) < 0:
 				npc.rest()
 			else:
@@ -91,7 +101,11 @@ func _ready() -> void:
 			await get_tree().process_frame
 	await Gore.here.warm_up(player.camera, people[0])
 	town.stains()
+	_make_friends()
 	if Town.kind == "town":
+		weather = Weather.new()
+		weather.look = look
+		add_child(weather)
 		birds = Birds.new()
 		birds.game = self
 		add_child(birds)
@@ -102,6 +116,84 @@ func _ready() -> void:
 		p.body.get_ready()
 	if capture_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Everybody has somebody to call for.
+func _make_friends() -> void:
+	var left := people.filter(func(p: Npc) -> bool: return not p.cleaner)
+	while left.size() > 1:
+		var one: Npc = left.pop_back()
+		var same := left.filter(func(p: Npc) -> bool: return p.home == one.home and p.pooled == one.pooled)
+		if same.is_empty():
+			same = left.filter(func(p: Npc) -> bool: return not p.pooled)
+		if same.is_empty():
+			continue
+		var other: Npc = same.pick_random()
+		left.erase(other)
+		one.mate = other
+		other.mate = one
+
+
+## Seconds since the last shot or scream.
+func quiet_for() -> float:
+	return Time.get_ticks_msec() / 1000.0 - _loud_at
+
+
+## When it has been quiet for a while, two people with mops come round.
+func _call_cleaners() -> void:
+	if quiet_for() < 40.0 or Gore.here == null:
+		return
+	for p in people:
+		if not p.cleaner or p.visible and p.state != Npc.State.DEAD:
+			continue
+		if p.stashed or p.state == Npc.State.DEAD:
+			continue
+		for i in 12:
+			var place := random_place()
+			if seen(place) or Blood.here.dirtiest(place, place.y, 60.0) == Vector3.INF:
+				continue
+			p.process_mode = Node.PROCESS_MODE_INHERIT
+			p.pooled = false
+			p._show("_anew", [place])
+			p._show("_take_mop", [true])
+			p._stroll()
+			return
+
+
+## The worst moments go by slowly.
+func special() -> void:
+	var now := Time.get_ticks_msec()
+	if not Settings.slow_motion or Net.online or not ready_to_play or now < _slow_again:
+		return
+	_slow_until = now + 950
+	_slow_again = now + 3500
+
+
+func _keep_time() -> void:
+	var goal := 0.2 if Time.get_ticks_msec() < _slow_until else 1.0
+	if Engine.time_scale == goal:
+		return
+	var step := get_process_delta_time() / maxf(Engine.time_scale, 0.05)
+	Engine.time_scale = move_toward(Engine.time_scale, goal, step * (9.0 if goal < 1.0 else 1.7))
+	AudioServer.playback_speed_scale = lerpf(0.45, 1.0, inverse_lerp(0.2, 1.0, Engine.time_scale))
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	AudioServer.playback_speed_scale = 1.0
+
+
+## Water over my hands: what comes off them colours it.
+func wash(at: Vector3, water: StandardMaterial3D) -> void:
+	if player == null or player.global_position.distance_to(at) > 2.6 or player.weapon.blood < 0.02:
+		return
+	var red := minf(player.weapon.blood * 1.6, 1.0)
+	var clear := water.albedo_color
+	water.albedo_color = clear.lerp(Color(0.45, 0.02, 0.02, 0.85), red)
+	var flow := create_tween()
+	flow.tween_property(water, "albedo_color", clear, 4.5)
+	var gun := player.weapon
+	flow.parallel().tween_method(func(left: float) -> void: gun.bloody(left - gun.blood), gun.blood, 0.0, 3.6)
 
 
 ## The bodies of the players.
@@ -222,9 +314,19 @@ func _hud_together(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_keep_time()
+	if Blood.here.raining > 0.2 and player.weapon.blood > 0.0 and Engine.get_process_frames() % 30 == 0 and not town.inside and Town.height_at(player.global_position) < 0.2 and maxf(absf(player.global_position.x), absf(player.global_position.z)) < Town.WALL:
+		player.weapon.bloody(-0.012)
 	var near := _nearest()
 	var thing := _thing()
 	_hint.text = "E   " + thing.text() if thing else "E   Say hi to %s" % (near.person_name if near.met else "this person") if near else ""
+	if player.dragging:
+		var place := Stash.near(player.dragging.middle_of()) if is_instance_valid(player.dragging) and player.dragging.body.doll else null
+		_hint.text = ("E   Hide the body in the %s     " % place.says if place else "") + "F   Let go"
+	elif not thing and not near and Engine.get_process_frames() % 3 == 0:
+		_corpse = not player.corpse().is_empty()
+	if _corpse and not player.dragging and not thing and not near:
+		_hint.text = "F   Drag the body"
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.size()]
 	var gun := player.weapon
 	_ammo.text = Weapon.NAMES[gun.current] + (" (silenced)" if gun.current == Weapon.PISTOL and gun.silenced else "") + "   " + ("Reloading" if gun.reloading > 0 and gun.current != Weapon.SHOTGUN
@@ -241,6 +343,7 @@ func _process(delta: float) -> void:
 	if _tick < 0 and not Net.joined:
 		_tick = 1.5
 		_start_a_chat()
+		_call_cleaners()
 		for p in people:
 			if p.home and p.home.open and raiding(p.home):
 				p.raided()
@@ -266,7 +369,7 @@ func _fill_houses() -> void:
 			continue
 		house.lived_in = true
 		var idle := people.filter(func(q: Npc) -> bool:
-			return q.pooled and (q.home == null or not players_.any(func(r: Node3D) -> bool: return ((q.home.room as Apartments).house_of()).has_inside(r.global_position))))
+			return q.pooled and not q.cleaner and (q.home == null or not players_.any(func(r: Node3D) -> bool: return ((q.home.room as Apartments).house_of()).has_inside(r.global_position))))
 		var places := []
 		for up in house.upstairs:
 			places.append_array(up.flats)
@@ -294,6 +397,12 @@ func random_place() -> Vector3:
 
 ## E: the switch, tap or television I look at, or else the person.
 func use() -> void:
+	if player.dragging:
+		var who := player.dragging
+		if is_instance_valid(who) and who.body.doll and Stash.near(who.middle_of()):
+			player.dragging = null
+			Net.stash(who)
+		return
 	var thing := _thing()
 	if thing:
 		Net.use_thing(thing.number)
@@ -318,6 +427,7 @@ func greet_nearest() -> void:
 func _on_shot(from: Vector3, loudness: float) -> void:
 	if birds:
 		birds.scare(from, loudness)
+	_loud_at = Time.get_ticks_msec() / 1000.0
 	if Net.joined:
 		return
 	for p in people:
@@ -418,7 +528,7 @@ func _hud() -> void:
 	_hint.position.y -= 60
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
 	var together := "T chat   H hands up   G dance   " if Net.online else ""
-	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi / use   " + together + "Esc menu"
+	help.text = "WASD walk   Shift run   Left click shoot   Right click aim   1 pistol (X silencer)   2 taser   3 RPG   4 shotgun   5 rifle   6 flamethrower   R reload   E say hi / use   F drag a body   " + together + "Esc menu"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
 	_ammo.position.y -= 34

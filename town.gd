@@ -61,6 +61,7 @@ func _begin() -> void:
 	Room.all.clear()
 	Apartments.houses.clear()
 	Thing.all.clear()
+	Stash.all.clear()
 
 
 ## How high the floor is inside, for maps that are one building.
@@ -620,6 +621,7 @@ func _furniture() -> void:
 			_lamp(Vector3(x * 25.8, CURB, z * 15.0))
 			_planter(Vector3(x * 3.6, CURB, z * 32.2), 0.0)
 			_planter(Vector3(x * 32.2, CURB, z * 20.0), PI / 2)
+			_bin(Vector3(x * 31.4, CURB, z * 32.35), 0.0 if z < 0.0 else PI)
 			_single("wooden_picnic_table", Vector3(x * 29.2, CURB, z * 28.6), 0.0, Vector2(2.3, 3.0))
 		_lamp(Vector3(x * 25.8, CURB, 0))
 		_lamp(Vector3(0, CURB, x * 25.8))
@@ -642,6 +644,32 @@ func _bench(at: Vector3, yaw: float) -> void:
 	# the seating kit holds parts for several benches: keep the assembled one
 	_single("modular_street_seating", at, yaw, Vector2(2.4, 0.7),
 		func(b: AABB) -> bool: return b.end.x < 0.12, Vector3(1.15, 0, 0))
+
+
+## A steel container for rubbish, with room for more.
+func _bin(at: Vector3, yaw: float) -> void:
+	var n := Node3D.new()
+	n.position = at
+	n.rotation.y = yaw
+	add_child(n)
+	var steel := _plain(Color(0.055, 0.13, 0.085), 0.55)
+	steel.metallic = 0.3
+	var dark := _plain(Color(0.03, 0.032, 0.035), 0.6)
+	for s: float in [-1.0, 1.0]:
+		_box(Vector3(s * 0.83, 0.62, 0), Vector3(0.05, 1.0, 0.92), steel, n)
+		_box(Vector3(0, 0.62, s * 0.46), Vector3(1.66, 1.0, 0.05), steel, n)
+		_box(Vector3(0, 1.08, s * 0.49), Vector3(1.74, 0.08, 0.08), steel, n)
+		_box(Vector3(s * 0.88, 0.78, 0), Vector3(0.10, 0.14, 0.5), steel, n)
+		for k: float in [-1.0, 1.0]:
+			_box(Vector3(s * 0.7, 0.07, k * 0.34), Vector3(0.06, 0.14, 0.14), dark, n)
+		for k in 4:
+			_box(Vector3(-0.6 + k * 0.4, 0.60, s * 0.49), Vector3(0.05, 0.9, 0.03), steel, n)
+		var lid := _box(Vector3(s * 0.42, 1.16, -0.02), Vector3(0.82, 0.05, 1.0), dark, n)
+		lid.rotation.x = 0.07
+	_box(Vector3(0, 0.16, 0), Vector3(1.66, 0.06, 0.92), steel, n)
+	_solid(at + Vector3(0, 0.58, 0), Vector3(1.8, 1.16, 1.0), yaw)
+	_block(at, Vector2(1.9, 1.1), yaw)
+	Stash.put(at + Vector3(0, 0.9, 0), "bin")
 
 
 func _lamp(at: Vector3) -> void:

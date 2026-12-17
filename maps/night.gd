@@ -90,40 +90,11 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 
 
 func _weather() -> void:
-	_rain = GPUParticles3D.new()
-	var fall := ParticleProcessMaterial.new()
-	fall.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	fall.emission_box_extents = Vector3(13, 0.5, 13)
-	fall.direction = Vector3(0.06, -1, 0.03)
-	fall.spread = 1.5
-	fall.initial_velocity_min = 11.0
-	fall.initial_velocity_max = 13.0
-	fall.gravity = Vector3.ZERO
-	fall.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
-	_rain.process_material = fall
-	var streak := QuadMesh.new()
-	streak.size = Vector2(0.007, 0.36)
-	var mat := StandardMaterial3D.new()
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.75, 0.82, 1.0, 0.20)
-	mat.roughness = 0.2
-	mat.emission_enabled = true
-	mat.emission = Color(0.10, 0.12, 0.16)
-	streak.material = mat
-	_rain.draw_pass_1 = streak
-	_rain.amount = 3200
-	_rain.lifetime = 0.9
-	_rain.local_coords = false
-	_rain.visibility_aabb = AABB(Vector3(-16, -13, -16), Vector3(32, 15, 32))
-	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_rain)
-	var roofs := GPUParticlesCollisionHeightField3D.new()     # it does not rain inside
-	roofs.size = Vector3(96, 24, 96)
-	roofs.position = Vector3(0, 11.0, 0)
-	roofs.resolution = GPUParticlesCollisionHeightField3D.RESOLUTION_1024
-	roofs.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_WHEN_MOVED
-	add_child(roofs)
+	_rain = Weather.rain(self)
+
+
+func stains() -> void:
+	Blood.here.raining = 0.7
 
 
 func _process(_delta: float) -> void:

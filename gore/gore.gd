@@ -7,6 +7,7 @@ const MAX_DECALS := 220
 const MAX_PIECES := 150
 
 signal splashed(drops: int)        # blood hits the eyes of whoever is looking
+signal bloody_hands(amount: float)  # and what they hold
 
 static var here: Gore
 
@@ -92,6 +93,9 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	Flames.patch(at, Vector3.UP, 1)
 	var fire := Flames.on(person.body)
 	person.body.char_skin(1.0)
+	for i in 3:
+		for file: String in ["gore_hit_%d", "splat_%d", "crack_%d", "step_wet_%d", "glass_crack_%d", "flesh_%d"]:
+			load("res://sounds/%s.wav" % (file % i))
 	for file: String in ["gore_0.mp3", "gore_1.mp3", "sever.mp3", "crowd.mp3"]:
 		sound("sounds/" + file, at)
 	for file: String in ["head_m", "head_f"]:
@@ -190,16 +194,55 @@ func spray(at: Vector3, dir: Vector3, amount: float, reach := 3.5) -> void:
 		var to := eyes.global_position - at
 		if to.length() < 2.6 and to.normalized().dot(dir) > -0.35 and to.normalized().dot(eyes.global_basis.z) > 0.2:
 			splashed.emit(int((2.7 - to.length()) * 3.5 * amount))
+			if to.length() < 1.9:
+				bloody_hands.emit((2.0 - to.length()) * 0.16 * amount)
 	# the mist that reaches a wall, and what settles on the ground on the way
 	var ahead := _look_along(at, dir, reach)
 	if ahead:
 		var far: float = at.distance_to(ahead.position)
 		Blood.here.mist(ahead.position, ahead.normal, dir, 0.07 + far * 0.16, clampf(0.75 * amount / (1.0 + far * far * 0.35), 0.0, 0.8))
+		if absf(ahead.normal.y) < 0.4 and far < 2.4 and not _mute:         # enough of it to run down the wall
+			_against(ahead, dir, amount, far)
+	if not _mute:
+		_on_glass(at, dir, amount, reach)
+		Splat.around(at, dir, amount)
 	for i in int(amount) + 1:
 		var away := (dir + Vector3(randfn(0, 0.15), 0.0, randfn(0, 0.15))) * Vector3(1, 0, 1) * randf_range(0.5, 1.3)
 		var below := _look_along(at + away, Vector3.DOWN, 3.0)
 		if below:
 			Blood.here.mist(below.position, below.normal, away.normalized() * 0.8 + Vector3.DOWN, randf_range(0.12, 0.26), 0.28 * minf(amount, 1.6))
+
+
+## A wall right behind somebody: a star of long splashes, and streams that run down for a while.
+func _against(wall: Dictionary, dir: Vector3, amount: float, far: float) -> void:
+	var n: Vector3 = wall.normal
+	var right := n.cross(Vector3.UP).normalized()
+	var wide := 0.05 + 0.10 * far
+	for i in int(7 * minf(amount, 2.0)) + 3:
+		var a := randf() * TAU
+		var away := right * cos(a) + Vector3.UP * sin(a)
+		var out := wide * randf_range(0.6, 2.6)
+		Blood.here.drop(wall.position + away * out, n, away * randf_range(3.0, 7.0) + dir * 2.0, randf_range(0.002, 0.0065), 0.4)
+	if far < 1.8:
+		sound("sounds/splat_%d.wav" % (randi() % 3), wall.position, -7.0, randf_range(0.85, 1.15))
+	for i in int(5.0 * amount / (0.6 + far)) + 2:
+		var spot: Vector3 = wall.position + right * randfn(0, wide * 0.8) + Vector3.UP * randfn(0, wide * 0.7)
+		Blood.here.pour(spot, n, randf_range(0.22, 0.8) * minf(amount, 1.6), randf_range(0.006, 0.011))
+
+
+## Windows on the way: blood stays on them.
+func _on_glass(at: Vector3, dir: Vector3, amount: float, reach: float) -> void:
+	for room in Room.all:
+		if room.global_position.distance_to(at) > 60.0:
+			continue
+		for pane in room.panes:
+			if pane.whole and pane.global_position.distance_to(at) < 5.0 and pane.crossed(at, at + dir * minf(reach, 2.6)):
+				var inv := pane.global_transform.affine_inverse()
+				var a := inv * at
+				var b := inv * (at + dir * 2.6)
+				var t := a.z / (a.z - b.z)
+				pane.stain(at + dir * 2.6 * t, (0.10 + t * 0.35) * minf(sqrt(amount), 1.4))
+				return
 
 
 func _look_along(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
@@ -232,7 +275,7 @@ func scorch(at: Vector3, normal: Vector3, size: float) -> void:
 		_decals.pop_front().queue_free()
 
 
-## Somebody walks: blood that they step in leaves about ten footprints, each lighter than the last.
+## Somebody walks: blood that they step in leaves about two dozen footprints, each lighter than the last.
 func walk(who: Node3D, yaw: float) -> void:
 	var at := who.global_position
 	var steps: Dictionary = _walkers.get_or_add(who.get_instance_id(), {"last": at, "left": 0, "side": 1.0})
@@ -249,14 +292,16 @@ func walk(who: Node3D, yaw: float) -> void:
 	if Blood.here.depth_at(spot) > 0.07:
 		if steps.left < 9:
 			sound("sounds/step_wet.wav", at, -8.0, randf_range(0.9, 1.15))
-		steps.left = 11
+		steps.left = 24
 		if "body" in who and who.body:
 			who.body.red_shoes(0.35)
 	if steps.left <= 0:
 		return
+	if steps.left > 9:                        # it squelches for a few steps
+		sound("sounds/step_wet_%d.wav" % (randi() % 3), at, -24.0 + steps.left * 0.55, randf_range(0.9, 1.12)).unit_size = 4.0
 	var ground := _look_along(spot + Vector3.UP * 0.3, Vector3.DOWN, 0.6)
 	if ground and ground.normal.y > 0.9:
-		Blood.here.shoe(ground.position, forward, steps.side, steps.left / 11.0)
+		Blood.here.shoe(ground.position, forward, steps.side, pow(steps.left / 24.0, 0.8))
 	steps.left -= 1
 
 

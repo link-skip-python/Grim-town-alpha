@@ -155,10 +155,27 @@ func adjust() -> void:
 		near.visibility_range_end = 20.0 * Settings.detail
 
 
+## Clouds in front of the sun: 0 none, 1 it pours.
+func cloudy(amount: float) -> void:
+	sun.light_energy = lerpf(1.7, 0.22, amount)
+	sun.light_color = Color(1.0, 0.95, 0.87).lerp(Color(0.80, 0.87, 1.0), amount)
+	env.background_energy_multiplier = lerpf(1.0, 0.8, amount)
+	env.ambient_light_energy = lerpf(1.0, 1.7, amount)
+	env.volumetric_fog_density = lerpf(0.0024, 0.0085, amount)
+	env.fog_enabled = amount > 0.0             # the blue sky goes behind the clouds
+	env.fog_light_color = Color(0.46, 0.49, 0.53)
+	env.fog_density = 0.004 * amount
+	env.fog_sky_affect = 0.9 * amount
+	env.fog_sun_scatter = 0.0
+	env.adjustment_enabled = amount > 0.0
+	env.adjustment_saturation = lerpf(1.0, 0.68, amount)
+	env.tonemap_exposure = lerpf(1.15, 1.22, amount)
+
+
 ## Is the sun in the picture, and does anything stand in front of it?
 func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if not camera or not Settings.lens or mood:
+	if not camera or not Settings.lens or mood or sun.light_energy < 1.0:
 		_flare.visible = false
 		_glare = 0.0
 		return

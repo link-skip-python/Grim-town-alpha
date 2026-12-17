@@ -8,6 +8,9 @@ var amount := 0.0
 var want := false
 var holding := false            # the hands, at `wound` on the body at rest
 var wound := Vector3.ZERO
+var bone := "spine"            # the bone it belongs to
+var hands := 0                 # 0 both, -1 only the right one, 1 only the left
+var out := Vector3.BACK        # which way the skin faces there
 var _hands := 0.0
 
 
@@ -61,6 +64,9 @@ func _process_modification_with_delta(delta: float) -> void:
 
 
 func _press(s: Skeleton3D) -> void:
+	if bone != "spine":
+		_clutch(s)
+		return
 	var chest := s.find_bone("spine")
 	var at := s.get_bone_global_pose(chest) * (wound - s.get_bone_global_rest(chest).origin)
 	var pose := s.get_bone_global_pose(chest).basis
@@ -72,6 +78,43 @@ func _press(s: Skeleton3D) -> void:
 		h.basis = Basis(h.basis.get_rotation_quaternion().slerp((pose * Basis(Quaternion(Vector3.DOWN, Vector3(-side, -0.1, 0).normalized()))).get_rotation_quaternion(), _hands))
 		s.set_bone_global_pose(hand, h)
 	body.keep_pose()
+
+
+## On the neck, the face, an arm or a leg.
+func _clutch(s: Skeleton3D) -> void:
+	var pose := s.get_bone_global_pose(s.find_bone("chest")).basis.orthonormalized()
+	var eased := smoothstep(0.0, 1.0, _hands)
+	if hands != 0 and not bone.begins_with("thigh"):      # a hurt arm is held against the belly
+		var hurt := "_L" if hands < 0 else "_R"
+		var x := 1.0 if hurt == "_L" else -1.0
+		_reach(s, hurt, s.get_bone_global_pose(s.find_bone("spine")).origin + pose * Vector3(-x * 0.02, 0.06, 0.24), pose * Vector3(x, -0.6, -0.2), eased)
+	var b := s.find_bone(bone)
+	var frame := s.get_bone_global_pose(b)
+	var at := frame * (wound - s.get_bone_global_rest(b).origin)
+	var away := (frame.basis * out).normalized()
+	for side: float in [-1.0, 1.0]:
+		if hands != 0 and side != hands:
+			continue
+		var which := "_R" if side < 0.0 else "_L"
+		# the hand bone is the wrist: the palm is eight centimetres further on
+		var points := (pose * Vector3(-side * 0.7, 1.0, 0.0)).normalized()
+		if hands != 0:
+			var shoulder := s.get_bone_global_pose(s.find_bone("upper_arm" + which)).origin
+			points = (at - shoulder).slide(away).normalized()
+		var flat := Vector3(0.0, 0.02 * side, 0.0) if hands == 0 else Vector3.ZERO
+		_reach(s, which, at - points * 0.085 + away * (0.03 + 0.012 * maxf(side, 0.0)) + pose * flat, pose * Vector3(side, -0.7, 0.1), eased)
+		var hand := s.find_bone("hand" + which)
+		var h := s.get_bone_global_pose(hand)
+		h.basis = Basis(h.basis.get_rotation_quaternion().slerp(_palm(side, points, away), eased))
+		s.set_bone_global_pose(hand, h)
+	body.keep_pose()
+
+
+## A hand with the palm flat on something. `points`: where the fingers go, `away`: from the skin it lies on.
+static func _palm(side: float, points: Vector3, away: Vector3) -> Quaternion:
+	var y := -points
+	var x := (away - y * away.dot(y)).normalized() * side
+	return Basis(x, y, x.cross(y)).get_rotation_quaternion()
 
 
 static func _reach(s: Skeleton3D, side: String, to: Vector3, elbow: Vector3, how_much: float) -> void:

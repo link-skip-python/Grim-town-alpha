@@ -172,6 +172,8 @@ func put(file: String, x: float, d: float, yaw := 0.0, y := 0.0, scale_ := 1.0, 
 	holder.rotation.y = yaw
 	holder.scale = Vector3.ONE * scale_
 	add_child(holder)
+	if file == "drawer_cabinet" or file == "painted_wooden_cabinet" and scale_ > 0.9:
+		Stash.put(global_transform * p(x, d, y + 0.7), "cupboard")
 	if size == Vector3.ZERO and y < 0.05 and not keep.is_valid():       # nobody walks through anything
 		var all_ := AABB()
 		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
@@ -613,7 +615,7 @@ func _shot(from: Vector3, to: Vector3) -> void:
 		return
 	for pane in panes:
 		if pane.crossed(from, to):
-			pane.burst(to - from)
+			pane.hit(from, to)
 	for shelf in goods:
 		shelf.shot(from, to)
 	for piece in loose:

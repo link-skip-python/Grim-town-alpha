@@ -318,6 +318,7 @@ func _settings(back: Callable) -> void:
 		refresh.call())
 	refresh.call()
 	_space(box, 8)
+	_switch(box, "slow_motion", "Slow motion for special kills")
 	_slider(box, "volume", "Volume", 0.0, 1.0)
 	_slider(box, "screams", "Screams", 0.0, 1.0)
 	_slider(box, "mouse", "Mouse speed", 0.2, 3.0)

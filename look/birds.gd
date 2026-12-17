@@ -3,7 +3,7 @@ extends MultiMeshInstance3D
 ## Pigeons that walk about on the square and fly up when something scares them, and a flock over the roofs.
 
 const PIGEONS := 16
-const FLOCK := 14
+const FLOCK := 26
 
 class Bird:
 	var at := Vector3.ZERO
@@ -32,6 +32,7 @@ class Bird:
 var game: Node3D
 var birds: Array[Bird] = []
 var _wings: AudioStreamPlayer3D
+var _away_to := Vector3.INF
 static var _feather: ArrayMesh
 var _groups: Array[Vector3] = [Vector3(7.0, 0, 1.0), Vector3(-5.5, 0, -14.0)]
 
@@ -51,7 +52,10 @@ func _ready() -> void:
 		if b.flock:
 			b.open = 1.0
 			b.flap = 1.0
-			b.lane = Vector3(randfn(0, 2.5), randfn(0, 1.2), randfn(0, 2.5))
+			b.at = Vector3(randfn(0, 3), 22.0 + randfn(0, 1.5), 25.0 + randfn(0, 3))
+			b.speed = Vector3(8, 0, 0)
+			b.scare = 0.0
+			b.high = randf() * 2.6
 		else:
 			b.at = _spot(_groups[i % 2])
 			b.yaw = randf() * TAU
@@ -74,7 +78,16 @@ func _spot(around: Vector3) -> Vector3:
 
 ## A shot, an explosion or somebody running.
 func scare(from: Vector3, loudness: float) -> void:
+	var together := _spot(Vector3(randf_range(-13, 13), 0, randf_range(-13, 13)))       # they land next to each other again
+	for i in 6:
+		var other := _spot(Vector3(randf_range(-13, 13), 0, randf_range(-13, 13)))
+		if other.distance_to(from) > together.distance_to(from):
+			together = other
+	_away_to = together
 	for b in birds:
+		if b.flock and not b.dead and loudness > 30.0 and b.at.distance_to(from) < 45.0:       # the flock bursts apart
+			b.speed += (b.at - from).normalized() * 5.0 + Vector3(randfn(0, 3), randfn(1, 1), randfn(0, 3))
+			b.scare = 1.0
 		if not b.dead and not b.flock and not b.flying and b.scare < 0.0 and b.at.distance_to(from) < loudness:
 			b.scare = 0.06 + b.at.distance_to(from) / 343.0 + randf() * 0.25
 
@@ -110,15 +123,45 @@ func _process(delta: float) -> void:
 		_wings.play()
 
 
+## The flock: everybody keeps close, flies the way the others fly, and does not bump into anybody.
 func _circle(b: Bird, now: float, delta: float) -> void:
-	var a := now * 0.11
-	var middle := Vector3(sin(a) * 34.0 + sin(a * 2.3) * 8.0, 23.0 + sin(a * 1.7) * 3.0, cos(a * 0.9) * 30.0)
-	var goal := middle + b.lane.rotated(Vector3.UP, a) + Vector3(0, sin(now * 0.9 + b.lane.x) * 0.5, 0)
-	var go := goal - b.at
-	b.at = goal
-	if go.length() > 0.001 and go.length() < 5.0:
-		b.yaw = lerp_angle(b.yaw, atan2(go.x, go.z), 1.0 - exp(-5.0 * delta))
-	b.flap = lerpf(b.flap, 1.0 if sin(now * 0.7 + b.lane.z) > -0.2 else 0.05, 1.0 - exp(-4.0 * delta))
+	var a := now * 0.13
+	var goal := Vector3(sin(a) * 30.0 + sin(a * 2.3) * 10.0, 22.0 + sin(a * 1.7) * 5.0, cos(a * 0.9) * 27.0)
+	b.wait -= delta
+	if b.wait < 0.0:                      # look around a few times a second
+		b.wait = randf_range(0.10, 0.18)
+		var middle := Vector3.ZERO
+		var way := Vector3.ZERO
+		var apart := Vector3.ZERO
+		var near := 0
+		for other in birds:
+			if other == b or not other.flock or other.dead:
+				continue
+			var to := other.at - b.at
+			var far := to.length()
+			if far > 9.0:
+				continue
+			near += 1
+			middle += to
+			way += other.speed
+			if far < 1.5:
+				apart -= to / maxf(far * far, 0.05)
+		b.lane = (goal - b.at).limit_length(14.0) * 0.20
+		if near > 0:
+			b.lane += middle / near * 0.55 + (way / near - b.speed) * 0.9 + apart * 1.6
+		b.lane += Vector3(randfn(0, 1.2), randfn(0, 0.5), randfn(0, 1.2))
+	if b.at.y < 15.0:
+		b.lane.y += 6.0 * delta * 10.0
+	b.speed += b.lane.limit_length(9.0) * delta
+	var fast := b.speed.length()
+	b.speed = b.speed / maxf(fast, 0.01) * clampf(fast, 7.0, 12.0 + b.scare * 5.0)
+	b.scare = move_toward(b.scare, 0.0, delta * 0.4)
+	b.speed.y = clampf(b.speed.y, -4.0, 3.5)
+	b.at += b.speed * delta
+	b.yaw = lerp_angle(b.yaw, atan2(b.speed.x, b.speed.z), 1.0 - exp(-7.0 * delta))
+	b.pitch = lerpf(b.pitch, clampf(-b.speed.y * 0.07, -0.5, 0.4), 1.0 - exp(-5.0 * delta))
+	var climbs := b.speed.y > -0.6 or b.scare > 0.2
+	b.flap = lerpf(b.flap, 1.0 if climbs and fmod(now * 0.8 + b.high, 2.6) < 1.9 else 0.06, 1.0 - exp(-5.0 * delta))
 
 
 func _potter(b: Bird, delta: float) -> void:
@@ -166,7 +209,9 @@ func _take_off(b: Bird) -> void:
 	b.t = 0.0
 	b.high = randf_range(7.0, 13.0)
 	var best := b.at
-	for i in 5:            # somewhere else on the square, far from whoever is there
+	if _away_to != Vector3.INF and _away_to.distance_to(game.player.global_position) > 7.0:
+		best = _spot(_away_to)
+	for i in (0 if best != b.at else 5):            # somewhere else on the square, far from whoever is there
 		var to := _spot(Vector3(randf_range(-15, 15), 0, randf_range(-15, 15)))
 		if to.distance_to(game.player.global_position) > best.distance_to(game.player.global_position):
 			best = to
@@ -266,6 +311,9 @@ func _again(b: Bird) -> void:
 	b.dead = false
 	b.open = 1.0
 	if b.flock:
+		b.at = Vector3(randf_range(-60, 60), 24.0, -60.0)
+		b.speed = Vector3(0, 0, 9)
+		b.scare = 0.0
 		return
 	var from := randf() * TAU
 	b.at = Vector3(sin(from) * 40.0, 16.0, cos(from) * 40.0)

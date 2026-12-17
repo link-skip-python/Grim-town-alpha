@@ -51,6 +51,13 @@ void main() {
 	}
 	vec2 p = (vec2(cell) + 0.5) * texel - at;
 	vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x)));      // x: the way it went
+	if (kind == 6) {        // washed or wiped away: rain, a mop
+		float k = smoothstep(1.0, 0.55, length(p) / size) * amount * (0.55 + 0.45 * noise(p * 0.035 + seed * 7.0));
+		c.r *= 1.0 - k;
+		c.g = max(0.0, c.g * (1.0 - k) - 0.05 * k);
+		imageStore(field, ivec3(cell, layer), c);
+		return;
+	}
 	float wet = 0.0;        // liquid that comes
 	float film = 0.0;       // stain
 	if (kind == 0) {        // a drop: round when it fell straight down, a long tail when it came in flat

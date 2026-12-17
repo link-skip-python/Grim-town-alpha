@@ -44,6 +44,8 @@ var reloading := 0.0
 var silenced := false
 var trigger := false            # the mouse button is down
 
+var blood := 0.0               # on the hands and on what they hold
+var _red: ShaderMaterial
 var _rigs: Array[Node3D] = []   # what is in view for each weapon, in camera space
 var _guns: Array[Node3D] = []
 var _left: Array[Node3D] = []   # the left arms
@@ -221,6 +223,20 @@ func setup(p_player: Player) -> void:
 		_sounds[sound] = out
 
 
+## Blood from close by, or from what they touch. Below zero: washed off.
+func bloody(amount: float) -> void:
+	if amount > 0.0 and not Settings.blood:
+		return
+	blood = clampf(blood + amount, 0.0, 1.0)
+	if _red == null:
+		_red = ShaderMaterial.new()
+		_red.shader = preload("res://gore/held.gdshader")
+	_red.set_shader_parameter("amount", blood)
+	for rig in _rigs:
+		for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+			m.material_overlay = _red if blood > 0.01 else null
+
+
 func _vector(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
@@ -263,7 +279,7 @@ func silencer() -> void:
 func shoot() -> void:
 	if current == SHOTGUN and reloading > 0 and ammo[SHOTGUN] > 0:      # enough shells for now
 		reloading = 0.0
-	if _wait > 0 or reloading > 0 or _switch > 0 or _screwing > 0 or not allowed(current):
+	if _wait > 0 or reloading > 0 or _switch > 0 or _screwing > 0 or not allowed(current) or player.dragging:
 		return
 	if ammo[current] == 0:
 		reload()
@@ -710,6 +726,7 @@ func _process(delta: float) -> void:
 		dip = sin(clampf(reloading / RELOAD_TIME[current], 0, 1) * PI)
 	if _switch > 0:
 		dip = maxf(dip, 1.0 - absf(_switch / SWITCH_TIME * 2.0 - 1.0))
+	dip = maxf(dip, player._down)          # both hands on somebody
 	position += Vector3(0.02, -0.28, 0.05) * dip * (1.5 if current >= RPG else 1.0)
 	rotation.x -= 0.7 * dip
 	if current >= SHOTGUN:           # the elbow goes down, out of the line of sight
