@@ -372,6 +372,7 @@ func _settings(back: Callable) -> void:
 	_slider(box, "voices", "Voices", 0.0, 1.0)
 	_switch(box, "sound_sim", "Real sound: walls muffle, rooms echo (next map)")
 	_switch(box, "hrtf", "3D sound for headphones (next map)")
+	_switch(box, "ear_ringing", "Ears ring after loud bangs")
 	_switch(box, "subtitles", "Subtitles above heads")
 	_slider(box, "mouse", "Mouse speed", 0.2, 3.0)
 	_slider(box, "movement", "Camera moves with every step", 0.0, 1.5)

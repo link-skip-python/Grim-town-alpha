@@ -616,6 +616,7 @@ func boom(at: Vector3, normal: Vector3) -> void:
 	if player.global_position.distance_to(at) < 5.0:
 		Gore.here.splashed.emit(5)
 	player.shake(0.09 / (1.0 + player.global_position.distance_to(at) * 0.12))
+	player.weapon._ears.blast(player.global_position.distance_to(at))
 	await get_tree().create_timer(Npc.SEES, false, true).timeout
 	var now := Time.get_ticks_msec()
 	if now - _crowd_at > 6000:          # one crowd screaming, not one for every blast

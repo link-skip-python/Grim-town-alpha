@@ -491,6 +491,8 @@ func _shoot_bullet(from: Vector3, dir: Vector3) -> void:
 	var bang: AudioStreamPlayer = _sounds.silenced if quiet else _sounds[kind.sound]
 	bang.pitch_scale = randf_range(0.95, 1.05)
 	bang.play()
+	if not quiet:
+		_ears.tail(bang.stream, LOUDNESS[current], from)
 	if current == MG:
 		_hot = minf(_hot + 0.022, 1.0)
 	if not current in [REVOLVER, SNIPER]:
@@ -559,6 +561,7 @@ func _shoot_pellets(from: Vector3, dir: Vector3) -> void:
 	_ears.shot(LOUDNESS[SHOTGUN])
 	_sounds.shotgun.pitch_scale = randf_range(0.95, 1.05)
 	_sounds.shotgun.play()
+	_ears.tail(_sounds.shotgun.stream, LOUDNESS[SHOTGUN], from)
 	_pumped = false
 	var found := {}                # person -> {part of the body -> hits}
 	var holes := []
