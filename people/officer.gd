@@ -127,8 +127,15 @@ func _fires(end: Vector3, normal: Vector3) -> void:
 		game.player.weapon._impact(end, normal)
 	var ear: Vector3 = game.player.camera.global_position         # a bullet that only just missed
 	var near := Geometry3D.get_closest_point_to_segment(ear, from, end)
-	if near.distance_to(ear) < 1.4 and near.distance_to(from) > 2.0 and not game.player.is_down():
-		game.player.shake(0.012)
+	var miss := near.distance_to(ear)
+	if miss < 5.0 and near.distance_to(from) > 3.0 and near.distance_to(end) > 0.5 and not game.player.is_down():
+		# faster than sound: the crack where it passed you, then the whizz of the air it tore, when close enough
+		Gore.here.sound("weapon/crack_%d.wav" % randi_range(0, 2), near, 4.0 - miss * 2.0, randf_range(0.92, 1.08), &"Guns", 3.0)
+		if miss < 2.0:
+			var by := Gore.here.sound("weapon/whizz_%d.wav" % randi_range(0, 2), near, 2.0 - miss * 3.0, randf_range(0.9, 1.1), &"Guns", 2.0)
+			by.global_position = near + (end - from).normalized() * 0.6
+		if miss < 1.4:
+			game.player.shake(0.012)
 
 
 # -- thinking -----------------------------------------------------------------------------------------------
