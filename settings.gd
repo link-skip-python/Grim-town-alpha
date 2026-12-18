@@ -82,7 +82,11 @@ func _ready() -> void:
 	AudioServer.set_bus_name(bus + 1, "Voices")
 	AudioServer.add_bus(bus + 2)
 	AudioServer.set_bus_name(bus + 2, "Guns")
-	for b: int in [bus, bus + 1, bus + 2]:
+	AudioServer.add_bus(bus + 3)
+	AudioServer.set_bus_name(bus + 3, "Outside")             # the town around you, dull indoors (look/ambience.gd)
+	AudioServer.add_bus_effect(bus + 3, AudioEffectLowPassFilter.new())
+	(AudioServer.get_bus_effect(bus + 3, 0) as AudioEffectLowPassFilter).cutoff_hz = 20000.0
+	for b: int in [bus, bus + 1, bus + 2, bus + 3]:
 		AudioServer.set_bus_send(b, &"World")
 	var echo := AudioEffectReverb.new()
 	echo.wet = 0.0

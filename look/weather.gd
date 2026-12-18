@@ -26,6 +26,7 @@ func _ready() -> void:
 	_rain.emitting = false
 	_sound.stream = load("res://sounds/rain.wav")
 	_sound.volume_db = -60.0
+	_sound.bus = &"Outside"
 	_sound.finished.connect(_sound.play)
 	add_child(_sound)
 	for mat in Town.wet:

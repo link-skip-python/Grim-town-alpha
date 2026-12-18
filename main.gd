@@ -142,6 +142,9 @@ func _ready() -> void:
 		birds = Birds.new()
 		birds.game = self
 		add_child(birds)
+		var around := Ambience.new()
+		around.game = self
+		add_child(around)
 	if not OS.get_cmdline_user_args():
 		player.weapon.away = true        # a quiet day, so far
 		player.weapon._gone = 1.0

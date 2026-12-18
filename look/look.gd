@@ -87,6 +87,7 @@ func _ready() -> void:
 		var all_around := AudioStreamPlayer.new()
 		all_around.stream = load(file)
 		all_around.volume_db = s[1]
+		all_around.bus = &"Outside" if not mood or Town.kind == "night" else &"World"
 		all_around.finished.connect(all_around.play)
 		add_child(all_around)
 		all_around.play()
