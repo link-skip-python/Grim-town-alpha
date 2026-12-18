@@ -379,7 +379,7 @@ func _settings(back: Callable) -> void:
 	_switch(box, "big_magazines", "Bigger magazines")
 	_switch(box, "dot", "Dot in the middle of the screen")
 	_switch(box, "crosshair", "Keep the dot while aiming")
-	_switch(box, "song", "Play my song from the first kill (music folder)")
+	_choice(box, "music", "Song from the first kill", ["None"] + Song.choices().map(func(c: Array) -> String: return c[0]))
 	_label(box, "Changes to gore apply to what happens from now on.", 16, Color(0.7, 0.67, 0.65))
 	_space(box, 8)
 	_button(box, "Graphics", _graphics.bind(_settings.bind(back)))

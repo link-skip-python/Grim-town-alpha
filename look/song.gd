@@ -1,62 +1,77 @@
 class_name Song
 extends AudioStreamPlayer
-## Your own song, from music/ on this PC (never on GitHub, see .gitignore). At the first kill time slows for a
-## moment, then it drops at START and plays on and on, from START again each time.
+## The song from the first kill: time slows for a moment, then it drops, and it plays on and on.
+## Chosen in the settings: Grimtown's own (tools/make_soundtrack.py), or one of yours from music/ on this PC
+## (never on GitHub, see .gitignore).
 
-const START := 0.0
+const OWN := ["Grimtown (made for the game)", "res://sounds/soundtrack.wav", 0.0]
+const STARTS := {"jane": 11.0}          # where some of yours start, by the start of their file name
 static var here: Song
 var _started := false
+var _playing := ""
+var _from := 0.0
 
 
 func _ready() -> void:
 	here = self
 	bus = &"Song"
-	volume_db = 0.0
-	Settings.changed.connect(func() -> void:
-		if not Settings.song and playing:
-			stop()
-		elif Settings.song and _started and not playing and stream:
-			play(START))
+	finished.connect(func() -> void: play(_from))
+	Settings.changed.connect(_changed)
 
 
-## The first song in music/, next to the project or next to the game.
-static func file() -> String:
+## [name, path, start] of every song there is to choose from.
+static func choices() -> Array:
+	var out := [OWN]
 	for folder: String in [ProjectSettings.globalize_path("res://music"), OS.get_executable_path().get_base_dir().path_join("music")]:
-		var names := DirAccess.get_files_at(folder)
+		if not DirAccess.dir_exists_absolute(folder):
+			continue
+		var names := Array(DirAccess.get_files_at(folder))
+		names.sort()
 		for name: String in names:
-			if name.get_extension().to_lower() in ["mp3", "ogg"]:
-				return folder.path_join(name)
-	return ""
+			if name.get_extension().to_lower() in ["mp3", "ogg"] and not out.any(func(c: Array) -> bool: return c[0] == name.get_basename().capitalize()):
+				var start := 0.0
+				for key: String in STARTS:
+					if name.to_lower().begins_with(key):
+						start = STARTS[key]
+				out.append([name.get_basename().capitalize(), folder.path_join(name), start])
+	return out
 
 
 static func first_kill() -> void:
-	if here and not here._started and Settings.song:
+	if here and not here._started and Settings.music > 0:
 		here._drop()
 
 
 func _drop() -> void:
 	_started = true
-	var path := file()
-	if path == "":
-		return
-	var song: AudioStream
-	if path.get_extension().to_lower() == "mp3":
-		var mp3 := AudioStreamMP3.load_from_file(path)
-		mp3.loop = true
-		mp3.loop_offset = START
-		song = mp3
-	else:
-		var ogg := AudioStreamOggVorbis.load_from_file(path)
-		ogg.loop = true
-		ogg.loop_offset = START
-		song = ogg
-	stream = song
 	var game := get_parent()
 	if game.has_method("special"):
 		game.special()
 	await get_tree().create_timer(1.3, true, false, true).timeout     # once the slow motion is over
-	if is_inside_tree() and Settings.song:
-		play(START)
+	if is_inside_tree():
+		_changed()
+
+
+func _changed() -> void:
+	if not _started:
+		return
+	var all := choices()
+	if Settings.music <= 0 or Settings.music > all.size():
+		stop()
+		_playing = ""
+		return
+	var pick: Array = all[Settings.music - 1]
+	if pick[1] == _playing and playing:
+		return
+	_playing = pick[1]
+	_from = pick[2]
+	if pick[1].begins_with("res://"):
+		stream = load(pick[1])
+	elif pick[1].get_extension().to_lower() == "mp3":
+		stream = AudioStreamMP3.load_from_file(pick[1])
+	else:
+		stream = AudioStreamOggVorbis.load_from_file(pick[1])
+	play(_from)
 
 
 ## While it plays, the world is a little quieter.
