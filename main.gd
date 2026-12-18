@@ -188,6 +188,21 @@ func shoved(at: Vector3, dir: Vector3) -> void:
 		player.knock(dir)
 
 
+## Somebody hit you, or something thrown did. It hurts, it pushes, it never kills.
+func punched(from: Vector3, power: int) -> void:
+	if me == null or me.down():
+		return
+	var dir := player.global_position - from
+	dir.y = 0.0
+	if dir.length() > 0.01:
+		player.knock(dir)
+	player.flinch(1.5)
+	me.health = maxi(me.health - power, 10)
+	me._hurt_at = Time.get_ticks_msec() / 1000.0
+	ouch()
+	Gore.here.sound("sounds/kick.wav", player.global_position + Vector3(0, 1.4, 0), -4.0, randf_range(1.2, 1.5))
+
+
 ## Somebody got through to the police.
 func phoned(who: Npc) -> void:
 	police.phoned(who)

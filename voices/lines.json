@@ -309,5 +309,170 @@
   "Let me through, please.",
   "Can you hear me? Stay still.",
   "This one's gone. I'm sorry."
+ ],
+ "call": [
+  "Hi Mum, yeah, I'm in town.",
+  "No, I said Tuesday. Tuesday!",
+  "Are you coming or not?",
+  "Yeah, I'm outside. Where are you?",
+  "Can you pick up some milk?",
+  "I'll be ten minutes, tops."
+ ],
+ "call_angry": [
+  "Don't you hang up on me!",
+  "I paid you back last week!",
+  "No. No! You listen to me.",
+  "I'm done with this. Done!",
+  "You always do this!"
+ ],
+ "selfie": [
+  "Say cheese. Me, I mean.",
+  "One more. Ugh, my face.",
+  "That's going straight online."
+ ],
+ "cheer": [
+  "Go on! Go on! Yes!",
+  "Get in there!",
+  "Oh, come on, ref!",
+  "What a goal!"
+ ],
+ "joke": [
+  "So a man walks into a bar. Ouch.",
+  "Why did the chicken cross the road? Nobody knows.",
+  "I'd tell you a joke about the bus, but it never comes."
+ ],
+ "speech": [
+  "Ladies and gentlemen, thank you for coming.",
+  "And that is why I deserve a raise.",
+  "Friends. Neighbours. Lend me a fiver."
+ ],
+ "smoke": [
+  "Just the one.",
+  "I should really quit.",
+  "Ah. That's better."
+ ],
+ "drink": [
+  "Cheers, me.",
+  "Bit early for this. Who cares.",
+  "Down in one."
+ ],
+ "workout": [
+  "One. Two. Three. Four.",
+  "Feel the burn!",
+  "Come on. Ten more."
+ ],
+ "flex": [
+  "Looking good, mate.",
+  "Not bad. Not bad at all.",
+  "Gun show, today only."
+ ],
+ "tired": [
+  "I could sleep for a week.",
+  "Long day.",
+  "Oh, my back."
+ ],
+ "cold": [
+  "It's freezing out here.",
+  "Should have brought a coat.",
+  "Brr."
+ ],
+ "fly": [
+  "Get off! Get off me!",
+  "Bloody flies.",
+  "Shoo!"
+ ],
+ "heavy": [
+  "What's in this, bricks?",
+  "Oof. Heavy.",
+  "Mind your backs!"
+ ],
+ "work": [
+  "Just one more email.",
+  "Who sends a meeting for five pm?",
+  "Deadline. Tonight. Great."
+ ],
+ "traffic": [
+  "Come on, this way!",
+  "Stop! Stop, you idiot!",
+  "Left, left, left!"
+ ],
+ "directions": [
+  "Down there, second left.",
+  "Past the café, you can't miss it.",
+  "It's just round the corner."
+ ],
+ "litter": [
+  "People are animals.",
+  "Who leaves this here?",
+  "Bin's right there!"
+ ],
+ "lost": [
+  "Where did I put my keys?",
+  "I had it a minute ago.",
+  "My phone. Where's my phone?"
+ ],
+ "late": [
+  "Where is she?",
+  "Twenty minutes late. Again.",
+  "I'll give him five more minutes."
+ ],
+ "sad": [
+  "Why does it always happen to me?",
+  "I just want to go home.",
+  "It's fine. I'm fine."
+ ],
+ "upset": [
+  "Unbelievable!",
+  "I've had it with this town!",
+  "Every single day!"
+ ],
+ "happy": [
+  "What a lovely day!",
+  "Best day ever!",
+  "I got the job!"
+ ],
+ "warn": [
+  "Run! He's got a gun!",
+  "Everybody get down!",
+  "Gun! Run!",
+  "Get out of here, now!",
+  "Shooter! Go, go!"
+ ],
+ "pray": [
+  "Please, God, please.",
+  "Not today. Please, not today.",
+  "Our Father, who art in heaven."
+ ],
+ "fight": [
+  "Come on then!",
+  "You want some? Come on!",
+  "Drop it and fight me!",
+  "I'm not scared of you!",
+  "You picked the wrong street!"
+ ],
+ "throw": [
+  "Get out of here!",
+  "Have that!",
+  "Go on, get lost!",
+  "You animal!"
+ ],
+ "shout_at": [
+  "Put it down, you maniac!",
+  "What is wrong with you?",
+  "Police are coming, you hear me?",
+  "You're sick! Sick!",
+  "Stop it! Just stop!"
+ ],
+ "film": [
+  "I'm getting all of this.",
+  "This is going online.",
+  "Are you seeing this?",
+  "Everybody's going to see this."
+ ],
+ "gawk": [
+  "Oh my God.",
+  "What is happening?",
+  "Is that real?",
+  "Somebody do something!"
  ]
 }

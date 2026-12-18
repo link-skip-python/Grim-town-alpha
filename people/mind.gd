@@ -22,6 +22,8 @@ var _knows := {}                           # bodies they have seen
 var _blood_at := -100.0
 var _ticks := 0
 var _called := false
+var _throw_in := 0.0
+var reacted := ""                          # what they did last time it went wrong
 
 
 func _init(p_me: Npc) -> void:
@@ -57,6 +59,7 @@ func think(delta: float) -> void:
 	fear = maxf(0.0, fear - step * 0.02)
 	angry = maxf(0.0, angry - step * 0.05)
 	_talk_in -= step
+	me.nature.tick(step)
 	if me.state >= Npc.State.STUNNED or me.alight:
 		leader = null
 		return
@@ -64,6 +67,8 @@ func think(delta: float) -> void:
 		_walk_along()
 	for p: Dictionary in me.game.armed():
 		_watch(p, step)
+	if me.state == Npc.State.IDLE and me._act_then == "flee" and me._fighting <= 0.0:
+		_on_edge()
 	if me.state == Npc.State.COWER and not me._begging:
 		_in_hiding()
 	if me.state < Npc.State.FLEE and not me.cleaner and _ticks % 3 == 0:
@@ -143,8 +148,154 @@ func _frightened(far: float, at_me: bool) -> void:
 		beg()
 	else:
 		me._react(0.4, func() -> void:
-			if me.state < Npc.State.FLEE:
-				flee())
+			if me.state < Npc.State.FLEE and me._fighting <= 0.0:
+				react())
+
+
+## Something bad is happening: what this one does about it depends on who they are, how close it is and
+## who else is there. Not the same thing twice.
+func react() -> void:
+	var n := me.nature
+	var from: Vector3 = me.game.nearest_player(me.global_position)
+	var far := from.distance_to(me.global_position)
+	var alone := not Net.online
+	var w := {}
+	if me.wounded or me.bleeding > 0.0 or me.alight:
+		w = {"run": 1.0, "beg": 0.3 if far < 6.0 else 0.0}
+	else:
+		w.run = 1.0 + (1.0 - n.brave)
+		w.cower = 0.3 * (1.0 - n.brave)
+		w.freeze = 0.45 * (1.0 - n.calm) * (1.0 - n.brave)
+		w.faint = 0.08 * (1.0 - n.brave)
+		w.play_dead = 0.18 * (1.0 - n.brave) if far < 20.0 else 0.0
+		w.warn = 0.5 * n.social
+		w.sneak = 0.5 * n.calm if me._gaits.has("creep") else 0.0
+		w.pray = 0.2 * (1.0 - n.brave)
+		w.fight = 1.6 * n.brave * n.temper if far < 14.0 and _aimed < 0.2 and alone else 0.0
+		w.throw = 0.9 * n.temper * (0.5 + n.brave) if far > 4.0 and far < 16.0 and alone else 0.0
+		w.shout = 0.6 * n.temper if far > 5.0 and far < 22.0 else 0.0
+		w.beg = 0.4 * (1.0 - n.brave) if far < 6.0 else 0.0
+		if _hurt_near():
+			w.help = 2.0 * n.kind * (0.4 + n.brave)
+		if me.inside():
+			w.run *= 1.4                  # out of the flat and into the street
+			w.hide = 0.6 * (1.0 - n.brave)
+			w.call = 0.4 * n.calm if not _called else 0.0
+			w.fight *= 1.4                # it is their home
+			w.play_dead *= 0.5
+		else:
+			w.hide = 0.8 * (1.0 - n.brave) + 0.2
+			w.film = 1.1 * n.nosy if far > 9.0 else 0.0
+			w.gawk = 0.6 * n.nosy if far > 12.0 else 0.0
+			w.call = 0.5 * n.calm if far > 12.0 and not _called else 0.0
+			w.home = 0.6 * n.homebody if me.home and not me.pooled and not me.home.open else 0.0
+	var total := 0.0
+	for k: String in w:
+		total += w[k]
+	var roll := randf() * total
+	var pick := "run"
+	for k: String in w:
+		roll -= w[k]
+		if roll <= 0.0 and w[k] > 0.0:
+			pick = k
+			break
+	_do(pick, from)
+
+
+func _do(pick: String, from: Vector3) -> void:
+	reacted = pick
+	match pick:
+		"cower":
+			me.state = Npc.State.COWER
+			me._hiding = false
+			me._timer = randf_range(6.0, 12.0)
+		"freeze":
+			me.act_out("freeze" if randf() < 0.5 else "scared", randf_range(1.5, 4.0), "flee", true)
+		"faint":
+			me.faint(false)
+		"play_dead":
+			me.faint(true)
+		"warn":
+			me.speak("warn", 4.0, true)
+			for other: Npc in me.game.people:
+				if other != me and other.visible and not other.officer and other.state < Npc.State.FLEE and other.global_position.distance_to(me.global_position) < 18.0:
+					other._heard = from
+					other._react(Npc.HEARS + randf_range(0.3, 1.0), other.panic)
+			me._run_away()
+			me._timer = randf_range(10.0, 18.0)
+		"sneak":
+			me._run_away()
+			me._pick_gait("creep")
+			me._timer = randf_range(12.0, 20.0)
+		"pray":
+			me.act_out("kneel", randf_range(5.0, 12.0), "flee", false)
+			me.speak("pray", 0.0, true)
+		"fight":
+			me.fight()
+		"throw":
+			me.act_out("throw", randf_range(6.0, 14.0), "flee", true)
+			_throw_in = 0.4
+			me.speak("throw", 3.0, true)
+		"shout":
+			me.act_out(["point", "argue", "threaten", "quarrel"].pick_random(), randf_range(2.5, 5.0), "flee", true)
+			me.speak("shout_at", 4.0, true)
+		"beg":
+			beg()
+		"help":
+			var who := _hurt_near()
+			if who:
+				me._come_to(who)
+			else:
+				me._run_away()
+		"hide":
+			if me.inside():
+				me._hide()
+			elif not hide():
+				me._run_away()
+				me._timer = randf_range(10.0, 18.0)
+		"call":
+			call_police()
+		"film":
+			me.act_out("film", randf_range(8.0, 20.0), "flee", true)
+			me.speak("film", 2.0)
+		"gawk":
+			me.act_out(["look", "scared", "stand", "torch" if Town.kind == "night" else "look"].pick_random(), randf_range(6.0, 14.0), "flee", true)
+			me.speak("gawk")
+		"home":
+			me._out = 0
+			me._hide()
+		_:
+			me._run_away()
+			me._timer = randf_range(10.0, 18.0)
+
+
+## Somebody bleeding close by, who could use a hand.
+func _hurt_near() -> Npc:
+	for p: Npc in me.game.people:
+		if p != me and p.visible and p.bleeding > 0.0 and p.state != Npc.State.DEAD and not p.officer and p.global_position.distance_to(me.global_position) < 15.0:
+			return p
+	return null
+
+
+## Filming, staring, shouting, throwing: until it gets too close.
+func _on_edge() -> void:
+	var from: Vector3 = me.game.nearest_player(me.global_position)
+	var far := from.distance_to(me.global_position)
+	if me._act == "throw":
+		_throw_in -= PERIOD
+		if far < 3.0:
+			if me.nature.brave > 0.6 and not Net.online:
+				me.fight()
+			else:
+				me._timer = -1.0
+		elif _throw_in <= 0.0 and far < 20.0 and sees(from + Vector3(0, 1.5, 0), 99.0):
+			_throw_in = randf_range(1.3, 2.4)
+			me.throw_at(from + Vector3(randfn(0, 0.3), 1.5 + randfn(0, 0.2), randfn(0, 0.3)))
+		return
+	if far < (6.0 if me._act in ["film", "look", "stand", "scared", "torch"] else 3.5) or _aimed > 0.3:
+		me._timer = -1.0                 # too close now: off they go
+		if _aimed > 0.3 and far < 8.0 and randf() < 0.5:
+			beg()
 
 
 ## Away from it, or out of sight.

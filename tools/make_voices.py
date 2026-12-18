@@ -22,7 +22,7 @@ VOICES = [
 ]
 SCARED = {"gun": .5, "panic": 1, "hurt": 1, "hurt_leg": 1, "hurt_arm": 1, "hurt_fire": 1, "beg": .8, "spared": .5, "raided": .6, "help_alone": .9,
           "help_friend": .9, "patching": .5, "mourning": .9, "body": .6, "bloody_you": .4, "found": .9, "police_call": .7, "names": .8,
-          "bump_furious": .35, "cop_stop": .35, "cop_fight": .35}
+          "bump_furious": .35, "cop_stop": .35, "cop_fight": .35, "warn": .8, "pray": .7, "gawk": .45, "shout_at": .3, "throw": .3, "fight": .25}
 WEAK = {"dying": 1.0, "blood": 0.25}
 WHISPER = {"hiding"}
 rng = np.random.default_rng(3)

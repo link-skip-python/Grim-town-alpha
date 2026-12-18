@@ -133,6 +133,15 @@ var _in_view: VisibleOnScreenNotifier3D
 var _saved := 0.0
 var _turn_timer := 0.0
 var _job := ""
+var nature := Nature.new()     # who they are (people/nature.gd)
+var _act := ""                 # what they are doing, standing there (people/acts.gd): a move
+var _last_act: Array = []
+var _act_then := ""            # when it is over: "" walk on, "flee" run
+var _act_watch := false        # keeping an eye on whoever has the gun meanwhile
+var _out := 0                  # somebody from upstairs out in town: stops left before going home
+var _fighting := 0.0
+var _hit_in := 0.0
+var _playing_dead := 0.0       # how long they have been lying there on purpose
 
 
 func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
@@ -164,6 +173,8 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 		_gaits["scared"] = ["moves/walk_scared", speeds.walk_scared]
 	for hurt_: String in ["limp", "drag_leg", "hold_belly", "crawl"]:
 		_gaits[hurt_] = ["moves/" + hurt_, speeds[hurt_]]
+	if speeds.has("creep"):
+		_gaits["creep"] = ["moves/creep", speeds.creep]
 	_pitch = randf_range(0.9, 1.12)
 	_voice = AudioStreamPlayer3D.new()
 	_voice.unit_size = 9.0
@@ -318,7 +329,12 @@ func _physics_process(delta: float) -> void:
 			_twitch -= delta
 			body.doll.twitch(0.55 * minf(_twitch, 1.0))
 		elif _timer < 0.0:
-			_get_up()
+			if _playing_dead > 0.0 and _playing_dead < 60.0 and game.nearest_player(global_position).distance_to(global_position) < 14.0:
+				_playing_dead += 2.0         # not yet: they are still here
+				_timer = 2.0
+			else:
+				_playing_dead = 0.0
+				_get_up()
 		return
 	if state == State.GETUP:
 		if _timer < 0.0:
@@ -353,7 +369,7 @@ func _physics_process(delta: float) -> void:
 			_live(delta)
 			return
 		State.IDLE, State.COWER:
-			if _begging:
+			if _begging or _act_watch:
 				_face = game.nearest_player(global_position)
 			if _timer < 0:
 				if state == State.COWER and home and game.raiding(home):
@@ -362,6 +378,12 @@ func _physics_process(delta: float) -> void:
 						speak("beg")
 				elif state == State.COWER and _begging:
 					mind.let_go()
+				elif _act_then == "flee":
+					_act = ""
+					_act_then = ""
+					_act_watch = false
+					_run_away()
+					_timer = randf_range(8.0, 15.0)
 				else:
 					_stroll()
 		State.CHAT:
@@ -370,6 +392,8 @@ func _physics_process(delta: float) -> void:
 			_face = game.nearest_player(global_position)
 			if _timer < 0:
 				_stroll()
+	if _fighting > 0.0 and state == State.IDLE:
+		wish = _brawl(delta)
 	if _tended > 0.0:
 		_tended -= delta
 		wish = Vector3.ZERO
@@ -551,6 +575,8 @@ func _move(wish: Vector3, delta: float) -> void:
 		_play("moves/phone")
 	elif state == State.COWER:
 		_play("moves/kneel" if _mourning else "moves/hands_up" if _begging else "moves/look" if _peeking else "cower")
+	elif state == State.IDLE and _act != "" and speed < 0.4:
+		_play("moves/" + _act)
 	elif _tended > 0.0 and wounded == "crawl":
 		_play("moves/crawl")
 		_anim.speed_scale = 0.0
@@ -584,12 +610,21 @@ func _stroll() -> void:
 	_mourning = false
 	_peeking = false
 	_mopping = 0.0
+	_act = ""
+	_act_then = ""
+	_act_watch = false
+	_fighting = 0.0
 	if cleaner:
 		_next_stain()
-	elif home:
+	elif home and _out <= 0 and not pooled and game.ready_to_play and inside() and not home.open and randf() < 0.05 + 0.2 * (1.0 - nature.homebody):
+		_out = randi_range(2, 6)               # out into town for a while
+		_spot = {}
+		_agent.target_position = game.random_place()
+	elif home and _out <= 0:
 		_spot = home.free_spot(self, _spot)
-		_agent.target_position = _stand()
+		_agent.target_position = _stand() if _spot else home.hides[0]
 	else:
+		_out -= 1
 		_spot = game.town.free_spot(self, _spot) if mind and randf() < (0.8 if game.weather and game.weather.amount > 0.4 else 0.5) else {}
 		_agent.target_position = _stand() if _spot else game.random_place()
 		if mind:
@@ -621,13 +656,129 @@ func _arrived() -> void:
 		_run_away()
 	elif cleaner:
 		_start_mopping()
-	elif home or _spot:
+	elif home and _out <= 0 and inside() and randf() < 0.35 and _do_something(true):
+		pass
+	elif _spot:
 		_settle()
-	elif randf() < 0.55:
+	elif randf() < 0.7 and _do_something(false):
+		pass
+	elif randf() < 0.4:
 		state = State.IDLE
 		_timer = randf_range(2.5, 8.0)
 	else:
 		_stroll()
+
+
+## Something to do here that suits them (people/acts.gd).
+func _do_something(indoors: bool) -> bool:
+	var act := Acts.pick(self, indoors, Town.kind == "night", game.weather != null and game.weather.amount > 0.4)
+	if act.is_empty():
+		return false
+	_last_act = act
+	nature.did(act[4])
+	act_out(act[1], randf_range(act[2], act[3]))
+	if act[6] != "" and randf() < 0.45:
+		speak(act[6])
+	return true
+
+
+## Stand and do this for a while; then walk on, or run if `then` is "flee".
+func act_out(move: String, time: float, then := "", watch := false) -> void:
+	if partner:
+		end_chat()
+	state = State.IDLE
+	_act = move if _anim.has_animation("moves/" + move) else ""
+	_timer = time
+	_act_then = then
+	_act_watch = watch
+	_face = Vector3.ZERO
+	_hiding = false
+	_begging = false
+
+
+## Down as if dead: fainted, or pretending to be.
+func faint(pretend: bool) -> void:
+	if state >= State.STUNNED or body.doll or alight:
+		return
+	_playing_dead = 0.01 if pretend else 0.0
+	_fall(middle_of() + Vector3(0, 0.3, 0), Vector3(randf_range(-1.5, 1.5), -2.0, randf_range(-1.5, 1.5)))
+	state = State.STUNNED
+	_twitch = 0.0
+	_timer = randf_range(12.0, 20.0) if pretend else randf_range(5.0, 10.0)
+
+
+## Fists against a gun.
+func fight() -> void:
+	act_out(["punch", "kick", "punch"].pick_random(), randf_range(12.0, 22.0), "flee", true)
+	_fighting = _timer
+	_hit_in = 0.6
+	_pick_gait("run")
+	speak("fight", 4.0, true)
+
+
+func _brawl(delta: float) -> Vector3:
+	_fighting -= delta
+	var target: Vector3 = game.player.global_position
+	var to := target - global_position
+	to.y = 0.0
+	_face = target
+	if _fighting <= 0.0 or wounded or bleeding > 0.0 or game.player.is_down():
+		_fighting = 0.0
+		_timer = -1.0                    # and away
+		return Vector3.ZERO
+	if to.length() > 1.25:                # round whatever is in the way
+		if _agent.target_position.distance_to(target) > 0.8:
+			_agent.target_position = target
+		var next := _agent.get_next_path_position() - global_position
+		next.y = 0.0
+		return (next if next.length() > 0.05 else to).normalized() * _speed
+	_hit_in -= delta
+	if _hit_in <= 0.0:
+		_hit_in = randf_range(0.75, 1.25)
+		game.punched(global_position, 6 if _act == "punch" else 9)
+		if randf() < 0.3:
+			speak("fight", 3.0)
+	return Vector3.ZERO
+
+
+## A bottle, at your head.
+func throw_at(target: Vector3) -> void:
+	var from := global_position + Vector3(0, 1.7, 0)
+	var bottle := RigidBody3D.new()
+	var look := MeshInstance3D.new()
+	var glass := CylinderMesh.new()
+	glass.top_radius = 0.016
+	glass.bottom_radius = 0.034
+	glass.height = 0.25
+	glass.radial_segments = 10
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = [Color(0.08, 0.26, 0.1), Color(0.32, 0.17, 0.06), Color(0.5, 0.52, 0.5)].pick_random()
+	mat.roughness = 0.15
+	mat.metallic_specular = 0.8
+	glass.material = mat
+	look.mesh = glass
+	bottle.add_child(look)
+	var shape := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = 0.03
+	cylinder.height = 0.25
+	shape.shape = cylinder
+	bottle.add_child(shape)
+	bottle.collision_layer = 0
+	bottle.collision_mask = 1
+	game.add_child(bottle)
+	bottle.global_position = from
+	var time := clampf(from.distance_to(target) / 13.0, 0.3, 1.4)
+	bottle.linear_velocity = (target - from) / time + Vector3(0, 4.9 * time, 0)
+	bottle.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-4, 4), randf_range(-12, 12))
+	get_tree().create_timer(time, false).timeout.connect(func() -> void:
+		if not is_instance_valid(bottle):
+			return
+		if (game.player.global_position + Vector3(0, 1.5, 0)).distance_to(target) < 1.1 and not game.player.is_down():
+			game.punched(from, 7)
+			Gore.here.sound("sounds/glass_crack_%d.wav" % (randi() % 3), target, -2.0, randf_range(1.1, 1.3))
+			bottle.queue_free())
+	get_tree().create_timer(8.0, false).timeout.connect(bottle.queue_free)
 
 
 func _check_stuck(delta: float) -> void:
@@ -779,18 +930,10 @@ func raided() -> void:
 			end_chat()
 		_talking = false
 		speak("raided", 2.0)
-		var roll := randf()
-		if roll < 0.4:
-			state = State.COWER
-			_begging = true
-			_timer = randf_range(2.0, 4.0)
-		elif roll < 0.75:
+		if randf() < 0.6:
 			scream(0.6)
-			_hide()
-		else:
-			scream(0.6)
-			_run_away()
-			_timer = randf_range(12.0, 20.0))
+		mind.fear = 1.0
+		mind.react())
 
 
 func _hide() -> void:
@@ -807,7 +950,7 @@ func _hide() -> void:
 # -- chatting with each other ------------------------------------------------------------------
 
 func can_chat() -> bool:
-	return chat_cooldown < 0 and visible and not wounded and not cleaner and bleeding <= 0.0 and state in [State.WALK, State.IDLE]
+	return chat_cooldown < 0 and visible and not wounded and not cleaner and bleeding <= 0.0 and state in [State.WALK, State.IDLE] and _act_then == "" and _fighting <= 0.0
 
 
 func meet(other: Npc, place: Vector3) -> void:
@@ -964,16 +1107,12 @@ func panic() -> void:
 	_begging = false
 	if startled:
 		_startle = randf_range(0.5, 1.15)
-	if inside() and not wounded and not alight and state != State.FLEE and state != State.COWER and randf() < 0.65:
-		_hide()
+	if _fighting > 0.0:
+		return                         # no time for that now
+	if state == State.FLEE or state == State.COWER:
+		_timer = maxf(_timer, randf_range(8.0, 14.0))
 		return
-	if not wounded and (state == State.COWER or (state != State.FLEE and randf() < 0.25)):
-		state = State.COWER
-		_timer = randf_range(6.0, 12.0)
-	else:
-		if state != State.FLEE and not (not wounded and randf() < 0.4 and mind.hide()):
-			_run_away()
-		_timer = randf_range(10.0, 18.0)
+	mind.react()
 
 
 func _run_away() -> void:
