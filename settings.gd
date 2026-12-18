@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -33,6 +33,7 @@ var slow_motion := true   # time slows down for the worst hits
 var upscaling := 5        # 0 sharp edges without it, 1 to 3 FSR 2 from fewer and fewer pixels, 4 to 7 NVIDIA DLSS (DLAA, Quality, Balanced, Performance)
 var bounce := 0           # light that bounces: 0 from what is on the screen, 1 everywhere (SDFGI)
 var detail := 1.0         # how far away things keep their detail
+var brightness := 1.6     # how bright the picture is: 1 as it was, more is brighter
 var shadows := 3          # 0 none, 1 to 3 sharper
 var mirrors := true       # wet ground and blood reflect, corners are darker
 var beams := true         # sunbeams in the air

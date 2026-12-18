@@ -446,6 +446,9 @@ func _process(delta: float) -> void:
 	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken + step)
 	camera.fov = lerpf(FOV + (16.0 if Settings.body_cam == 2 else 0.0), 32.0 if weapon.current == Weapon.SNIPER else AIM_FOV, weapon.aim_amount())
 	_eye.auto_exposure_enabled = Settings.body_cam == 2 or Settings.gray       # dark inside, the windows burn white; the camera needs a moment
+	_eye.exposure_multiplier = Settings.brightness
+	_eye.auto_exposure_scale = 0.22 * Settings.brightness             # the camera that sets itself aims brighter too
+	_eye.auto_exposure_max_sensitivity = 420.0 * Settings.brightness
 	_sharpen(delta)
 
 
