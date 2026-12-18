@@ -231,3 +231,19 @@ Done after the sound system. **DLSS first.** Steady 60 fps comes first: effects 
 - Textures stay as they are (memory). Destruction: dust, rubble stays, wood splinters, sparks on metal.
 - Upscaling: add NVIDIA DLSS (RTX 5060). Look presets: Realistic (default), CCTV, Old film, Night vision.
 - Weapons: wear and scratches, blood on guns too, scope glint, hands that get bloody and dirty.
+
+### Where it stands (19 Dec 2026)
+
+Sound (§14), done: Steam Audio walls and echoes, rebuilt when glass or walls break; echoes off buildings and ear
+ringing; bullet crack and whizz; footsteps by floor and shoe; impacts by material; the town around you (birds, wind,
+horns, thunder, muffled indoors); police radios, megaphone, doppler; mixer; cheap body cam mic; under water; breathing
+and gear; shot radios; sound arrows; sounds inside buildings; people turn to screams, glass and alarms.
+Left: voices through the wall simulation (too many sources for little gain).
+
+Graphics (§15), done: DLSS (and Reflex); look presets; motion blur option; rain on the lens; rain rings in puddles;
+double vision; casings that stay; sparks and splinters; embers and heat shimmer. Already there before: SSR, SSAO/SSIL,
+SDFGI, volumetric fog and beams, lens flares, skin SSS, scorch marks, bloody hands and guns, shootable lamps.
+Left: parallax on walls, moving clouds, cloth sway, tyre and drag marks, boat wake and underwater fog, sweat and wet
+eyes, scope glint, more small lights with shadows.
+
+Next after that: real animals, then the optimising pass and an .exe.
