@@ -63,6 +63,7 @@ func _process(delta: float) -> void:
 		_sound.stop()
 	_sound.volume_db = linear_to_db(maxf(amount * 0.16, 0.0001))
 	Blood.here.raining = amount
+	RenderingServer.global_shader_parameter_set("rain_now", amount)
 	if look and absf(_told - amount) > 0.004:
 		_told = amount
 		look.cloudy(amount)

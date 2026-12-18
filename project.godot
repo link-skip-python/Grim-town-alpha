@@ -44,6 +44,10 @@ grass_far={
 "type": "float",
 "value": 18.0
 }
+rain_now={
+"type": "float",
+"value": 0.0
+}
 
 [importer_defaults]
 

@@ -10,6 +10,7 @@ uniform float size = 2.0;                 // metres per tile
 uniform vec3 tint = vec3(1.0);
 uniform float depth = 0.0;                // metres from the top of the stones to the joints
 uniform float puddles = 0.0;              // 0 none, 1 many
+global uniform float rain_now;            // how hard it rains (look/weather.gd): rings in the puddles
 uniform float bump = 1.0;
 uniform float specular = 0.5;
 uniform float road = 0.0;                 // a street that has seen a lot: patches, cracks, oil
@@ -103,7 +104,20 @@ void fragment() {
 		c *= mix(1.0, 0.62, wet);
 		rough = mix(rough, rough * 0.6, wet);
 		vec2 ripple = vec2(noise(p * 9.0 + TIME * 0.7), noise(p * 9.0 - TIME * 0.6 + 40.0)) - 0.5;
-		n = mix(n, vec3(0.5 + ripple * 0.012, 1.0), under);
+		vec2 rings = vec2(0.0);
+		if (rain_now > 0.02) {                  // drops landing: rings that spread and fade, a few per cell
+			for (int k = 0; k < 2; k++) {
+				vec2 g = p * 3.2 + float(k) * 0.5;
+				vec2 cell = floor(g);
+				float r = hash(cell + float(k) * 7.0);
+				float t = fract(TIME * (0.9 + 0.6 * r) + r * 13.0);
+				vec2 d = g - cell - vec2(0.25 + 0.5 * hash(cell + 1.7), 0.25 + 0.5 * hash(cell + 4.3));
+				float l = length(d);
+				float ring = smoothstep(0.05, 0.0, abs(l - t * 0.45)) * (1.0 - t) * step(r, rain_now);
+				rings += d / max(l, 0.001) * ring;
+			}
+		}
+		n = mix(n, vec3(0.5 + ripple * 0.012 + rings * 0.25, 1.0), under);
 		c = mix(c, c * 0.62, under);
 		rough = mix(rough, 0.03, under);
 		shine = mix(shine, 0.5, under);
