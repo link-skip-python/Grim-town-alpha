@@ -240,6 +240,7 @@ func _loop(file: String, size: float, volume: float) -> AudioStreamPlayer3D:
 	p.unit_size = size
 	p.volume_db = volume
 	p.max_distance = 200.0
+	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP     # a siren drops as it passes
 	p.position.y = 1.0
 	add_child(p)
 	return p

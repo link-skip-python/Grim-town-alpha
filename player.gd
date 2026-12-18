@@ -71,6 +71,7 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	add_child(obstacle)
 
 	camera = Camera3D.new()
+	camera.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
 	camera.fov = FOV
 	camera.near = 0.03
 	camera.top_level = true

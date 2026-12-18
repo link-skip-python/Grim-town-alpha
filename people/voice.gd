@@ -13,6 +13,7 @@ var _long := 0.0
 var _mouth := ""
 var _then := []                 # what comes after it
 var _counted := false
+var megaphone := false          # the next line goes through a police megaphone
 
 
 static func learn() -> void:
@@ -54,7 +55,10 @@ func say(kind: String, which: int, loud := 0.0, after := false) -> float:
 	_long = known[which][1]
 	_mouth = known[which][2]
 	_then = []
-	volume_db = loud
+	volume_db = loud + (4.0 if megaphone else 0.0)
+	bus = &"Megaphone" if megaphone else &"Voices"
+	unit_size = 14.0 if megaphone else 5.0
+	megaphone = false
 	play(_from)
 	if not _counted:
 		_counted = true

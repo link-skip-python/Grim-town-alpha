@@ -24,6 +24,7 @@ var _warned := 0.0
 var _busy := 0.0
 var _search := 0
 var _kneels := false
+var _radio := randf_range(6.0, 20.0)   # crackle from the radio on their shoulder
 
 
 func _init() -> void:
@@ -138,6 +139,12 @@ func _fires(end: Vector3, normal: Vector3) -> void:
 			game.player.shake(0.012)
 
 
+## Orders to you go through the megaphone now and then.
+func _speak(kind: String, which: int, loud: float, name_: int) -> void:
+	_words.megaphone = not medic and kind in ["cop_stop", "cop_lost"] and randf() < 0.5
+	super(kind, which, loud, name_)
+
+
 # -- thinking -----------------------------------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
@@ -150,6 +157,12 @@ func _physics_process(delta: float) -> void:
 		return
 	_shoot_in -= delta
 	_busy -= delta
+	_radio -= delta
+	if _radio < 0.0:
+		_radio = randf_range(9.0, 26.0)
+		if visible and global_position.distance_to(game.player.global_position) < 30.0:
+			var r := Gore.here.sound("sounds/radio_chatter_%d.wav" % randi_range(0, 3), global_position + Vector3(0, 1.45, 0), -9.0, randf_range(0.95, 1.05), &"Voices", 2.5)
+			r.reparent(self)
 	_next -= delta
 	if _next > 0.0:
 		return

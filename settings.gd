@@ -88,6 +88,18 @@ func _ready() -> void:
 	(AudioServer.get_bus_effect(bus + 3, 0) as AudioEffectLowPassFilter).cutoff_hz = 20000.0
 	for b: int in [bus, bus + 1, bus + 2, bus + 3]:
 		AudioServer.set_bus_send(b, &"World")
+	AudioServer.add_bus(bus + 4)                                # a voice through a police megaphone: thin and rough
+	AudioServer.set_bus_name(bus + 4, "Megaphone")
+	AudioServer.set_bus_send(bus + 4, &"Voices")
+	var thin := AudioEffectBandPassFilter.new()
+	thin.cutoff_hz = 1500.0
+	thin.resonance = 0.8
+	var rough := AudioEffectDistortion.new()
+	rough.mode = AudioEffectDistortion.MODE_OVERDRIVE
+	rough.drive = 0.55
+	rough.post_gain = -6.0
+	AudioServer.add_bus_effect(bus + 4, rough)
+	AudioServer.add_bus_effect(bus + 4, thin)
 	var echo := AudioEffectReverb.new()
 	echo.wet = 0.0
 	AudioServer.add_bus_effect(bus + 2, echo)
