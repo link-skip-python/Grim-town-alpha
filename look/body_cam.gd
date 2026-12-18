@@ -38,6 +38,7 @@ func _ready() -> void:
 func _adjust() -> void:
 	_view.visible = Settings.body_cam > 0
 	_mat.set_shader_parameter("strength", [0.0, 0.45, 1.0][Settings.body_cam])
+	_mat.set_shader_parameter("real", 1.0 if Settings.body_cam == 2 else 0.0)
 	_says.visible = Settings.cam_text
 	var mic: bool = Settings.body_cam == 2
 	if mic and _low == null:                      # a small microphone: hardly any bass, nothing very high

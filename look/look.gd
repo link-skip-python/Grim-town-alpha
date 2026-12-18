@@ -159,6 +159,9 @@ func adjust() -> void:
 		view.scaling_3d_scale = [1.0, 0.77, 0.67, 0.5][Settings.upscaling]
 		view.fsr_sharpness = 0.5
 	view.mesh_lod_threshold = 1.5 / Settings.detail
+	if mood:
+		env.adjustment_enabled = false
+		_real()
 	RenderingServer.global_shader_parameter_set("grass_far", 18.0 * Settings.detail)
 	for near: GeometryInstance3D in get_tree().get_nodes_in_group("near_only"):
 		near.visibility_range_end = 20.0 * Settings.detail
@@ -194,6 +197,24 @@ func cloudy(amount: float) -> void:
 	env.adjustment_saturation = lerpf(0.88 if gray else 1.0, 0.68, amount)
 	env.adjustment_contrast = 1.03 if gray else 1.0
 	env.tonemap_exposure = lerpf(1.42 if gray else 1.15, 1.42 if gray else 1.22, amount)
+	_real()
+
+
+## Through a real body camera: less light from all around, more glow, harder contrast, washed colours.
+func _real() -> void:
+	var real: bool = Settings.gray or not mood.is_empty()     # a grey, dark day, with or without the body camera
+	env.glow_intensity = 0.35 if real else 0.25
+	env.glow_bloom = 0.06 if real else 0.0
+	env.glow_hdr_threshold = 0.85 if real else 1.0
+	if real:
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.12
+		env.adjustment_saturation = minf(env.adjustment_saturation if env.adjustment_saturation > 0.0 else 1.0, 0.8)
+		if not mood:
+			env.ambient_light_energy *= 1.05
+			sun.light_energy *= 0.6                 # no sunshine: a low grey sky
+			env.background_energy_multiplier *= 0.5
+			env.tonemap_exposure *= 1.05
 
 
 ## Is the sun in the picture, and does anything stand in front of it?

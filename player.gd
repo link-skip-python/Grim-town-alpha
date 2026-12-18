@@ -75,6 +75,10 @@ func setup(p_game: Node3D, p_info: Dictionary) -> void:
 	camera.top_level = true
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.attributes = _eye
+	_eye.auto_exposure_scale = 0.22
+	_eye.auto_exposure_speed = 1.1
+	_eye.auto_exposure_min_sensitivity = 150.0
+	_eye.auto_exposure_max_sensitivity = 420.0
 	add_child(camera)
 	camera.make_current()
 	_lamp = SpotLight3D.new()
@@ -432,7 +436,8 @@ func _process(delta: float) -> void:
 	var shaken := Vector3(sin(time * 47.0), sin(time * 39.0 + 1.0), sin(time * 33.0 + 2.0)) * _shake
 	var step := _walk_along(delta)
 	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken + step)
-	camera.fov = lerpf(FOV, 32.0 if weapon.current == Weapon.SNIPER else AIM_FOV, weapon.aim_amount())
+	camera.fov = lerpf(FOV + (32.0 if Settings.body_cam == 2 else 0.0), 32.0 if weapon.current == Weapon.SNIPER else AIM_FOV, weapon.aim_amount())
+	_eye.auto_exposure_enabled = Settings.body_cam == 2 or Settings.gray       # dark inside, the windows burn white; the camera needs a moment
 	_sharpen(delta)
 
 
@@ -456,7 +461,8 @@ func _walk_along(delta: float) -> Vector3:
 	camera.global_position += Vector3(0, -absf(sin(_steps)) * 0.034 * size + 0.017 * size + _dip * much + breath, 0) + right * sin(_steps) * 0.016 * size
 	var side := flat.dot(right) / 5.2
 	_tilt = lerpf(_tilt, -side * 0.035 * much, 1.0 - exp(-5.0 * delta))
-	return Vector3(sin(_steps * 2.0) * 0.0035 * size, cos(_steps) * 0.0022 * size, _tilt + sin(_steps) * 0.0045 * size)
+	var chest := 2.2 if Settings.body_cam == 2 else 1.0               # a camera on the chest rolls with the shoulders
+	return Vector3(sin(_steps * 2.0) * 0.0035 * size, cos(_steps) * 0.0022 * size * chest, _tilt + sin(_steps) * 0.0045 * size * chest)
 
 
 ## Aiming: what is behind the target blurs.

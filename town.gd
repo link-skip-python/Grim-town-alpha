@@ -8,6 +8,7 @@ const ROAD := 25.0           # outer edge of the road
 const WALL := 33.0           # building fronts
 const CURB := 0.12           # pavement height above the road
 const STOREY := 3.2
+const ROWS := [[6, 6, 5, -3, 2], [6, 5, 6, 5], [6, 5, 6, -3, 2], [6, 6, 5, 5]]     # houses round the square, 3 m columns; < 0 a side street
 const CROSSINGS := [-9.0, 9.0]
 const CROSSING_HALF := 1.7
 const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2), Color(1.7, 2.7, 3.1), Color(1.2, 1.9, 2.4)]
@@ -91,6 +92,8 @@ func build() -> void:
 	_ground()
 	await _buildings()
 	_furniture()
+	if kind in ["town", "night"]:
+		Grime.dress(self)
 	await get_tree().process_frame
 	progress = 0.5
 	_bake()
@@ -450,7 +453,7 @@ func _ground() -> void:
 	var grass := _floor("grass", 2.0, Vector3(0.95, 0.62, 0.9), 0.0, 0.0)
 	grass.set_shader_parameter("specular", 0.1)
 	var curb := _bare(Vector3(0.32, 0.31, 0.27), 0.8)
-	var paint := _bare(Vector3(0.69, 0.69, 0.64), 0.7)
+	var paint := _bare(Vector3(0.28, 0.28, 0.27), 0.85)    # old paint, grey with dirt
 
 	_box(Vector3(0, -0.1, 0), Vector3(WALL * 2 + 4, 0.2, WALL * 2 + 4), asphalt)
 	_bullet_stop(Vector3(0, -0.5, 0), Vector3(WALL * 2, 1, WALL * 2))
@@ -506,7 +509,7 @@ func _ground() -> void:
 			_falling(c + Vector3(x * 0.2, 4.0, z * 0.2), Vector3(3.6, 1.0, 3.6), 6)
 			_solid(c + Vector3(x * 1.8, 1.2, z * 1.6), Vector3(0.5, 2.4, 0.5))
 			_solid(c + Vector3(-x * 2.2, 1.2, -z * 1.9), Vector3(0.4, 2.4, 0.4))
-	_ring(2.5, 0.55, curb)
+	_ring(2.5, 0.55, worn(_plain(Color(0.30, 0.29, 0.26), 0.9)))
 	_ring(2.2, 0.57, grass)
 	_solid(Vector3(0, 0.4, 0), Vector3(4.2, 0.8, 4.2))
 	_block(Vector3.ZERO, Vector2(4.6, 4.6))
@@ -589,7 +592,7 @@ func _buildings() -> void:
 		row.position = Vector3(0, 0, -WALL).rotated(Vector3.UP, row.rotation.y)
 		add_child(row)
 		var column := 0
-		for width: int in [[6, 6, 5, -3, 2], [6, 5, 6, 5], [6, 5, 6, -3, 2], [6, 6, 5, 5]][side]:
+		for width: int in ROWS[side]:
 			if width < 0:                    # a side street
 				column -= width
 				continue
@@ -717,7 +720,7 @@ func _side_streets(dark: Material) -> void:
 	asphalt.set_shader_parameter("road", 1.0)
 	var pavers := _floor("concrete_pavers", 2.2, Vector3(2.0, 1.9, 1.8), 0.020, 0.45)
 	var curb := _bare(Vector3(0.32, 0.31, 0.27), 0.8)
-	var paint := _bare(Vector3(0.69, 0.69, 0.64), 0.7)
+	var paint := _bare(Vector3(0.28, 0.28, 0.27), 0.85)    # old paint, grey with dirt
 	_north(dark, asphalt, pavers, curb, paint)
 	_south(dark, asphalt, pavers, curb)
 	# cars along the square

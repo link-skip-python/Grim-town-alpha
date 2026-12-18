@@ -109,8 +109,11 @@ var _patting := 0.0
 var _help_time := 0.0
 
 static var _voices := 0
+static var _screaming: Array[AudioStreamPlayer3D] = []      # who is screaming right now: three at most
 var _timer := 0.0
 var _speed := 1.3
+var _startle := 0.0                 # a bang: they duck and look, before they run
+var _heard := Vector3.ZERO
 var _gait := "walk"
 var _face := Vector3.ZERO       # point to look at while standing (ZERO: nowhere in particular)
 var _safe := Vector3.ZERO
@@ -156,6 +159,8 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	var walk: String = WALKS[info.sex].pick_random()
 	var run: String = RUNS.pick_random()
 	_gaits = {"walk": ["moves/" + walk, speeds[walk]], "run": ["moves/" + run, speeds[run]], "idle": ["idle", 1.0]}
+	if speeds.has("walk_scared"):
+		_gaits["scared"] = ["moves/walk_scared", speeds.walk_scared]
 	for hurt_: String in ["limp", "drag_leg", "hold_belly", "crawl"]:
 		_gaits[hurt_] = ["moves/" + hurt_, speeds[hurt_]]
 	_pitch = randf_range(0.9, 1.12)
@@ -367,6 +372,11 @@ func _physics_process(delta: float) -> void:
 	if _tended > 0.0:
 		_tended -= delta
 		wish = Vector3.ZERO
+	if _startle > 0.0:
+		_startle -= delta
+		wish = Vector3.ZERO
+		if _startle <= 0.0:
+			_face = Vector3.ZERO
 	wish = _around(wish)
 	_agent.velocity = wish
 	_move(wish, delta)
@@ -526,7 +536,9 @@ func _move(wish: Vector3, delta: float) -> void:
 	if dir.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-6.0 * hurry * delta))
 
-	if state == State.WAVE:
+	if _startle > 0.0 and _anim.has_animation("moves/flinch"):
+		_play("moves/flinch", 1.25)
+	elif state == State.WAVE:
 		_play("wave")
 	elif _helping and _patting > 0.0:
 		_play("moves/kneel" if _helping.body.doll else "moves/window", 1.5)
@@ -888,6 +900,7 @@ func hear(from: Vector3) -> void:
 		return                         # nobody at the moment
 	if inside() and not home.open and from.distance_to(global_position) > 12.0:
 		return                         # behind their own walls
+	_heard = from
 	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED)
 
 
@@ -906,13 +919,16 @@ func panic() -> void:
 		scream(0.35)
 	if partner:
 		end_chat()
+	var startled := not wounded and body.doll == null and state != State.FLEE and state != State.COWER and _heard != Vector3.ZERO
 	mind.fear = 1.0
 	mind.leader = null
 	if _words.is_processing() and not Voice.busy() or randf() < 0.3:
 		speak("panic", 4.0)
 	_talking = false
-	_face = Vector3.ZERO
+	_face = _heard if startled else Vector3.ZERO
 	_begging = false
+	if startled:
+		_startle = randf_range(0.5, 1.15)
 	if inside() and not wounded and not alight and state != State.FLEE and state != State.COWER and randf() < 0.65:
 		_hide()
 		return
@@ -952,7 +968,10 @@ func _show(what: StringName, args := []) -> void:
 
 ## Let out a scream, with this chance. A few people at a time: more is only noise.
 func scream(chance := 1.0, shocked := false) -> void:
-	if randf() > chance or _voice.playing or (_voices >= 5 and chance < 1.0) or body.cut.has(0):
+	if randf() > chance or _voice.playing or body.cut.has(0):
+		return
+	_screaming = _screaming.filter(func(v: AudioStreamPlayer3D) -> bool: return is_instance_valid(v) and v.playing)
+	if _screaming.size() >= (3 if chance >= 1.0 else 2):
 		return
 	_show("_shout", ["shock_" + info.sex.left(1) if shocked else "scream_%s%d" % [info.sex.left(1), randi() % 4], _pitch * randf_range(0.95, 1.05)])
 
@@ -964,6 +983,8 @@ func _shout(file: String, pitch: float) -> void:
 	_voice.pitch_scale = pitch
 	_voices += 1
 	_voice.play()
+	if file.begins_with("scream") or file.begins_with("shock"):
+		_screaming.append(_voice)
 
 
 func _quiet() -> void:
@@ -1757,8 +1778,12 @@ func middle_of() -> Vector3:
 
 func _pick_gait(which: String) -> void:
 	_gait = wounded if wounded else which
+	if _gait == "walk" and mind.fear > 0.25 and _gaits.has("scared"):
+		_gait = "scared"                    # still shaken: slow, looking about
 	_speed = _gaits[_gait][1] * randf_range(0.95, 1.1) * (1.25 if wounded else 1.0)
-	if _gait == "walk":
+	if _gait == "scared":
+		_speed = clampf(_speed, 0.45, 1.0)
+	elif _gait == "walk":
 		_speed = clampf(_speed, 0.75, 1.7)
 	elif _gait == "crawl":
 		_speed = randf_range(0.3, 0.42)

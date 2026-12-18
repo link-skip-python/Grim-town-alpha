@@ -315,7 +315,7 @@ func setup(p_player: Player) -> void:
 		out.volume_db = {"shot": 4.0, "rocket": 4.0, "shotgun": 6.0, "rifle": 3.0, "silenced": -4.0, "shell_drop": -10.0, "casing": -14.0, "flames": -2.0, "smg": 1.0, "revolver": 6.0, "sniper": 7.0, "mg": 4.0, "whoosh": -8.0, "flick": -6.0, "saw_idle": -12.0, "saw": -3.0, "saw_start": -4.0, "pin": -8.0, "cock": -10.0, "bolt": -3.0}.get(sound, 0.0)
 		if sound in ["shot", "shotgun", "rifle", "silenced", "rocket", "smg", "revolver", "sniper", "mg"]:
 			out.bus = &"Guns"
-		out.max_polyphony = 12 if sound in ["rifle", "smg", "mg"] else 4
+		out.max_polyphony = 3 if sound in ["rifle", "smg", "mg"] else 2      # the newest shot cuts off the oldest tail
 		add_child(out)
 		_sounds[sound] = out
 

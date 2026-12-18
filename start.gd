@@ -256,7 +256,7 @@ func _main_menu() -> void:
 	title.add_theme_color_override("font_outline_color", Color(0.10, 0.0, 0.0, 0.8))
 	_scratched(_label(box, "18+   EXTREME GORE", 22, Color(0.80, 0.76, 0.62)), 0.30)
 	_space(box, 44)
-	for item: Array in [["Play", _maps], ["Play with friends", _lobby.open], ["Settings", _settings.bind(_main_menu)], ["Quit", get_tree().quit]]:
+	for item: Array in [["Play", _maps], ["Play with friends", _lobby.open], ["Let a friend play on a phone", _phone.bind(_main_menu)], ["Settings", _settings.bind(_main_menu)], ["Quit", get_tree().quit]]:
 		_carved(_button(box, item[0], item[1]))
 
 
@@ -284,6 +284,7 @@ func _pause_menu() -> void:
 	_space(box, 24)
 	_button(box, "Keep playing", _resume)
 	_button(box, "Settings", _settings.bind(_pause_menu))
+	_button(box, "Let a friend play on a phone", _phone.bind(_pause_menu))
 	if Net.online:
 		if Net.hosting:
 			_button(box, "Clean town", func() -> void:
@@ -315,6 +316,12 @@ func _settings(back: Callable) -> void:
 	var box := _new_page(Color(0, 0, 0, 0.72), 700, true)
 	_label(box, "Settings", 52, Color.WHITE)
 	_space(box, 8)
+	var cam := CheckButton.new()
+	cam.button_pressed = Settings.body_cam > 0
+	cam.toggled.connect(func(on: bool) -> void:
+		Settings.body_cam = 2 if on else 0
+		Settings.apply())
+	_row(box, "Body camera look (fisheye)", cam)
 	var checks := {}
 	var level := OptionButton.new()
 	for item: String in ["Off", "Reduced", "Full", "Custom"]:
@@ -358,6 +365,55 @@ func _settings(back: Callable) -> void:
 		back.call())
 
 
+## The game, streamed to a web page on somebody's phone: they play with touch buttons, you watch.
+func _phone(back: Callable) -> void:
+	var box := _new_page(Color(0, 0, 0, 0.75), 900, true)
+	_label(box, "Play on a phone", 52, Color.WHITE)
+	_space(box, 8)
+	if not Stream.running:
+		_label(box, "Your friend opens a link in their phone's browser (Safari or Chrome), turns the phone sideways and plays with touch buttons. You see what they do here. Only people with the link can join. 18+ only.", 20, Color(0.85, 0.82, 0.78))
+		_space(box, 8)
+		_button(box, "Start", func() -> void:
+			Stream.start()
+			_phone(back))
+	else:
+		var far := Stream.link if Stream.link else "making a link for the internet..." if _tunnel_ready() else "(cloudflared is not installed, so only phones on your Wi-Fi can join)"
+		_label(box, "Far away (internet):", 22, Color.WHITE)
+		_label(box, far, 20, Color(1.0, 0.85, 0.5))
+		if Stream.link:
+			_button(box, "Copy the internet link", func() -> void: DisplayServer.clipboard_set(Stream.link))
+		_space(box, 6)
+		_label(box, "Same Wi-Fi:", 22, Color.WHITE)
+		_label(box, Stream.local_link, 20, Color(1.0, 0.85, 0.5))
+		_button(box, "Copy the Wi-Fi link", func() -> void: DisplayServer.clipboard_set(Stream.local_link))
+		_space(box, 6)
+		_label(box, "Phones playing: %d" % Stream.viewers, 20, Color(0.8, 0.8, 0.8))
+		_button(box, "Stop", func() -> void:
+			Stream.stop()
+			_phone(back))
+	_space(box, 8)
+	_button(box, "Back", back)
+	if not Stream.changed.is_connected(_phone_changed):
+		Stream.changed.connect(_phone_changed.bind(back))
+	_phone_back = back
+	_on_phone_page = box
+
+
+var _phone_back := Callable()
+var _on_phone_page: Control = null
+
+
+func _phone_changed(_back: Callable) -> void:
+	if is_instance_valid(_on_phone_page) and _on_phone_page.is_inside_tree():
+		_phone(_phone_back)
+
+
+func _tunnel_ready() -> bool:
+	return FileAccess.file_exists(OS.get_environment("LOCALAPPDATA") + "/Microsoft/WinGet/Links/cloudflared.exe") \
+		or FileAccess.file_exists(OS.get_environment("ProgramFiles") + "/cloudflared/cloudflared.exe") \
+		or FileAccess.file_exists(OS.get_environment("ProgramFiles(x86)") + "/cloudflared/cloudflared.exe")
+
+
 func _graphics(back: Callable) -> void:
 	var box := _new_page(Color(0, 0, 0, 0.45), 700, true)
 	_label(box, "Graphics", 52, Color.WHITE)
@@ -381,7 +437,7 @@ func _graphics(back: Callable) -> void:
 	_switch(box, "beams", "Sunbeams")
 	_switch(box, "lens", "Glare and dirt on the lens")
 	_switch(box, "gray", "Cloudy sky")
-	_choice(box, "body_cam", "Body camera", ["Off", "Light", "Strong"])
+	_choice(box, "body_cam", "Body camera look", ["Off", "Light", "Full"])
 	_switch(box, "cam_text", "Body camera: date and REC")
 	_switch(box, "depth_blur", "Blur behind the target when aiming")
 	_switch(box, "fullscreen", "Fullscreen")
@@ -439,12 +495,20 @@ func _new_page(shade: Color, width: float, left := false) -> VBoxContainer:
 		margin.add_theme_constant_override("margin_" + side, 110 if left and side == "left" else 30)
 	back.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll := ScrollContainer.new()             # a long page scrolls instead of running off the screen
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(scroll)
+	var holder := VBoxContainer.new()
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.alignment = BoxContainer.ALIGNMENT_CENTER
+	scroll.add_child(holder)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = width
 	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if left else Control.SIZE_SHRINK_CENTER
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 12)
-	margin.add_child(box)
+	holder.add_child(box)
 	return box
 
 

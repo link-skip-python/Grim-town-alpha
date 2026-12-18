@@ -7,6 +7,7 @@ signal died                    # alone: this town is over
 var town: Town
 var player: Player
 var look: Look
+var _crowd_at := -10000
 var birds: Birds
 var people: Array[Npc] = []
 var friends := {}              # in a game with others: number -> Friend, my own body too
@@ -424,6 +425,8 @@ func _process(delta: float) -> void:
 		_corpse = not player.corpse().is_empty()
 	if _corpse and not player.dragging and not thing and not near:
 		_hint.text = "F   Drag the body"
+	if Stream.viewers > 0:		# a friend on a phone has buttons, not keys
+		_hint.text = _hint.text.replace("Hold E", "Hold USE").replace("E   ", "USE   ").replace("F   ", "DRAG   ")
 	_counter.text = "People met: %d / %d" % [people.filter(func(p: Npc) -> bool: return p.met).size(), people.filter(func(p: Npc) -> bool: return not p.officer).size()]
 	var gun := player.weapon
 	_ammo.visible = not gun.away
@@ -589,7 +592,10 @@ func boom(at: Vector3, normal: Vector3) -> void:
 		Gore.here.splashed.emit(5)
 	player.shake(0.09 / (1.0 + player.global_position.distance_to(at) * 0.12))
 	await get_tree().create_timer(Npc.SEES, false, true).timeout
-	Gore.here.sound("sounds/crowd.mp3", at, -4.0, 1.0, &"Screams")
+	var now := Time.get_ticks_msec()
+	if now - _crowd_at > 6000:          # one crowd screaming, not one for every blast
+		_crowd_at = now
+		Gore.here.sound("sounds/crowd.mp3", at, -4.0, 1.0, &"Screams")
 
 
 func _nearest() -> Npc:

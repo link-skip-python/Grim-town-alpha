@@ -141,3 +141,35 @@ Asked for directly: a knife, the game should look better and run better.
 - Open from looks and speed: hitch at the first explosion (about 0.25 s), better hands, more kinds of houses, light inside, loading while in the menu.
 - Open sims: shells that stay, sparks, chipped walls, doors bit by bit, TVs and lamps, dust, leaves and paper.
 - Next: better people and voices, then cars to drive.
+
+## 11. The 100 answers (18 December 2026): what next, in this order
+Already in the work copy: grey dark day (no body camera needed), body camera off by default with a switch at the top of Settings, scrolling menus, graffiti/stains/cracks/leaves/rubbish, people duck and look before running, scared walk, screams and shots no longer pile up.
+
+1. **The Grimtown Butcher** (a calm, methodical killer of our own, inspired by the kind of show the player likes; first to build):
+   you play as them; a normal townsperson by day; sedative syringe from behind (they go limp in seconds); plastic-wrapped kill rooms;
+   heavy-duty bin bags; take a boat out at night and dump them in the bay; swimming. Stealth: noticed slowly when acting odd,
+   running and shooting are heard, darkness hides. A revenge story later (ex-soldier; who did it is a surprise).
+2. **People react**: freeze, back away, film you on phones, call the police; take cover, run into shops; some carry guns,
+   tackle you when you reload, throw things; fistfights; hurt people crawl away or go into shock; die in real time (minutes, some live);
+   witnesses describe you, wanted posters. Walk with a purpose, in groups, at different speeds, stop at windows. Hair that moves,
+   eyes that look around. Gangs hanging out on corners; shopkeepers, bin men; arguments, accidents; people go home to sleep.
+3. **Darkness and lights**: time of day picked in the menu; pitch-black nights and rooms; fog and storms (thunder, lightning);
+   shoot out lamps; flickering lights; car headlights; wind in trees and litter; gun light.
+4. **Sounds**: real screams, people talk back; shots echo in streets, louder inside, pops far away, ringing ears; traffic,
+   sirens, dogs and birds, TV and music from windows; steps on each surface, clothes, breathing, heartbeat.
+5. **Guns and you**: real recoil, no ammo counter (count yourself, key to check the magazine), a dropped magazine loses its
+   bullets, bullets go through things, bounce, drop over distance and hit people behind; sway, weight, shake when hurt; no crosshair;
+   ammo from a gun shop; screen fades when losing blood; bandages and slow healing; vaulting; hunting rifle.
+6. **World**: shoot locks open; furniture, walls, car parts and small things break; fire spreads, smoke fills rooms, houses burn,
+   firefighters come; blasts leave deafness, dust and craters. Police slow at first, roadblocks, warnings, cover, surround,
+   negotiate; full arrest; lose them by breaking sight. Steal (break in, hotwire) and drive; busy traffic with lights; drivers
+   react, pull people out; crumpling crashes, hurt people, fuel fires; bus, bicycle, truck, motorbike.
+7. **Bigger town**: a neighbourhood of ~10 streets, every building enterable, lived-in flats; a pub, train station, park, car park,
+   back alleys, a harbour for the boat. Normal town, cleaners still clean.
+8. **Modes and the rest**: free roam, horror (a masked killer hunts you; fight and escape), story; achievements (story, hard,
+   secret, funny); co-op online with a join code; phone in the game (map, news, camera, calls); money from tills and wallets,
+   buying; hostages; TV news, newspapers, the town changes; no saves; difficulty = police strength; controller support;
+   live menu, loading tips; nothing on screen; head bob; pick up, open drawers, read, sit and lie. First person only.
+   Smooth (60+ fps) matters more than looks; loading time does not matter.
+9. **Skye (adult, far away, iPhone)**: streams from this PC with Parsec, touch buttons; needs controller support in the game.
+   No phone version.

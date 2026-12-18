@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -38,7 +38,8 @@ var mirrors := true       # wet ground and blood reflect, corners are darker
 var beams := true         # sunbeams in the air
 var lens := true          # glare and dirt on the lens
 var depth_blur := true    # the background blurs when you aim
-var body_cam := 1         # 0 off, 1 light, 2 strong
+var body_cam := 0         # 0 off, 1 light, 2 real (like a police body camera): fisheye, dark round edges, grain
+var look_v := 0           # 2: the real look has been switched on once
 var cam_text := false     # REC, date and time
 var gray := true          # a cloudy sky instead of a sunny one
 var show_fps := false
@@ -71,10 +72,24 @@ func _ready() -> void:
 	var echo := AudioEffectReverb.new()
 	echo.wet = 0.0
 	AudioServer.add_bus_effect(bus + 2, echo)
+	# many shots or screams at once get no louder, only fuller
+	for b: int in [bus, bus + 2]:
+		var squeeze := AudioEffectCompressor.new()
+		squeeze.threshold = -16.0
+		squeeze.ratio = 6.0
+		squeeze.attack_us = 200.0
+		squeeze.release_ms = 180.0
+		AudioServer.add_bus_effect(b, squeeze)
+	var top := AudioEffectHardLimiter.new()
+	top.ceiling_db = -1.0
+	AudioServer.add_bus_effect(0, top)
 	var file := ConfigFile.new()
 	if file.load(FILE) == OK or file.load(OS.get_user_data_dir().get_base_dir() + "/Town Square/settings.cfg") == OK:       # its name until December 2026
 		for key: String in KEYS:
 			set(key, file.get_value("settings", key, get(key)))
+	if look_v < 3:            # December 2026: the body camera is off unless they switch it on
+		body_cam = 0
+		look_v = 3
 	apply()
 
 
