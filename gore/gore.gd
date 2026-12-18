@@ -110,7 +110,7 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	person.body.char_skin(1.0)
 	for i in 3:
 		load("res://sounds/glass_crack_%d.wav" % i)
-	for file: String in ["gore_0.mp3", "gore_1.mp3", "sever.mp3", "crowd.mp3"]:
+	for file: String in ["gore_0.mp3", "sever.mp3", "crowd.mp3"]:
 		sound("sounds/" + file, at)
 	for file: String in ["head_m", "head_f"]:
 		Body.parts(file)

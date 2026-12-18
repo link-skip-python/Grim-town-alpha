@@ -386,7 +386,6 @@ func _knocked_down(at: Vector3, impulse: Vector3) -> void:
 func _wound(hit: Dictionary, dir: Vector3) -> void:
 	if spared():
 		Gore.here.spray(hit.from, -dir, 0.35)
-		Gore.here.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
 		game.ouch()
 		return
 	super(hit, dir)

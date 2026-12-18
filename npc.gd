@@ -1310,7 +1310,6 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 			_leaks("mouth", randf_range(1.0, 2.5))
 	if hit.group > 0 and hit.get("power", 1.0) > 1.2 and Settings.wounds and randf() < 0.45:       # a rifle breaks the bone
 		_snap(body.skeleton.get_bone_name(hit.bone_in), hit.b)
-	gore.sound("sounds/gore_1.mp3", hit.from, 0.0, randf_range(0.9, 1.15))
 
 
 ## What a knife, a bat, an axe or a saw does to the body.
