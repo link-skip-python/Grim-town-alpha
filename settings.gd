@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -54,6 +54,7 @@ var cant_die := false     # still hurts, never kills: only when playing alone
 var endless := true       # always another magazine
 var big_magazines := false
 var crosshair := false    # without it: use the sights
+var dot := true           # the dot in the middle at all
 var fullscreen := false
 var player_name := ""     # in games with others
 var head := "Male_Adult_05"

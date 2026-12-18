@@ -440,7 +440,7 @@ func _process(delta: float) -> void:
 	_fps.visible = Settings.show_fps
 	if _fps.visible:
 		_fps.text = "%d fps" % Engine.get_frames_per_second()
-	_dot.visible = (Settings.crosshair or gun.away or player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER, Weapon.GRENADE] or player.weapon.current in Weapon.BLADES)
+	_dot.visible = Settings.dot and (Settings.crosshair or gun.away or player.weapon.aim_amount() < 0.5 or player.weapon.current in [Weapon.RPG, Weapon.FLAMER, Weapon.GRENADE] or player.weapon.current in Weapon.BLADES)
 	if not Net.online and me.state == Npc.State.DEAD:
 		_state.text = "You died"
 	if friends.has(Net.me) and Net.online:
