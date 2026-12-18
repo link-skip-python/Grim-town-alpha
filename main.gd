@@ -29,6 +29,7 @@ var _dot: ColorRect
 var _red := ShaderMaterial.new()
 var _hurt: ColorRect
 var _hit := 0.0
+var daze := 0.0                 # seeing double: 0 not, 1 badly
 var cam: BodyCam
 var _weak := 0.0
 var _heart: AudioStreamPlayer
@@ -207,6 +208,7 @@ func punched(from: Vector3, power: int) -> void:
 	if dir.length() > 0.01:
 		player.knock(dir)
 	player.flinch(1.5)
+	daze = minf(1.0, daze + power / 14.0)
 	me.health = maxi(me.health - power, 10)
 	me._hurt_at = Time.get_ticks_msec() / 1000.0
 	ouch()
@@ -377,6 +379,7 @@ func ouch() -> void:
 ## Red edges and a heart that beats, the worse it gets.
 func _feel(delta: float) -> void:
 	_hit = move_toward(_hit, 0.0, delta * 1.1)
+	daze = move_toward(daze, 0.0, delta * 0.12)
 	var goal := 1.0 if me.state == Npc.State.DEAD else clampf(1.0 - me.health / 100.0, 0.0, 1.0)
 	_weak = lerpf(_weak, goal, 1.0 - exp(-3.0 * delta))
 	_beat += delta * (1.1 + 0.9 * _weak)
@@ -634,6 +637,7 @@ func boom(at: Vector3, normal: Vector3) -> void:
 	player.shake(0.09 / (1.0 + player.global_position.distance_to(at) * 0.12))
 	player.weapon._ears.blast(player.global_position.distance_to(at))
 	SoundArrows.heard(at, Color(1.0, 0.6, 0.15))
+	daze = maxf(daze, clampf(1.2 - player.global_position.distance_to(at) / 14.0, 0.0, 1.0))
 	await get_tree().create_timer(Npc.SEES, false, true).timeout
 	var now := Time.get_ticks_msec()
 	if now - _crowd_at > 6000:          # one crowd screaming, not one for every blast
@@ -716,6 +720,9 @@ func _hud() -> void:
 	var drops := ScreenBlood.new()
 	layer.add_child(drops)
 	layer.add_child(SoundArrows.new())
+	var screen := ScreenLook.new()
+	screen.game = self
+	add_child(screen)
 	Gore.here.splashed.connect(drops.splash)
 	_state = _text(layer, Control.PRESET_CENTER_BOTTOM, 30)
 	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

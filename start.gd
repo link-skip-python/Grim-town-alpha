@@ -461,6 +461,8 @@ func _graphics(back: Callable) -> void:
 		Settings.use_look(i)
 		Settings.apply()
 		_graphics(back))
+	_choice(box, "film", "Look", ["Realistic", "CCTV", "Old film", "Night vision"])
+	_switch(box, "motion_blur", "Motion blur")
 	_choice(box, "upscaling", "Upscaling", ["Off (MSAA)", "FSR 2 sharp", "FSR 2 balanced", "FSR 2 fast", "NVIDIA DLSS: DLAA", "NVIDIA DLSS: Quality", "NVIDIA DLSS: Balanced", "NVIDIA DLSS: Performance"])
 	_choice(box, "bounce", "Bounce light", ["What is on the screen", "Everywhere (SDFGI, slow)"])
 	_slider(box, "detail", "Detail far away", 0.4, 2.5)
