@@ -156,14 +156,13 @@ func clear() -> void:
 	Flames.clear()
 
 
-func sound(file: String, at: Vector3, volume := 0.0, pitch := 1.0, bus := &"Master") -> AudioStreamPlayer3D:
-	var out := AudioStreamPlayer3D.new()
+func sound(file: String, at: Vector3, volume := 0.0, pitch := 1.0, bus := &"Master", unit := 12.0) -> AudioStreamPlayer3D:
+	var out := Acoustics.player(unit, bus)
 	if _mute:
 		volume = -80.0
 	out.stream = load("res://" + file)
 	out.volume_db = volume
 	out.pitch_scale = pitch
-	out.unit_size = 12.0
 	out.bus = bus
 	add_child(out)
 	out.global_position = at
@@ -468,7 +467,7 @@ func _puffs(p: CPUParticles3D, picture: String, size: float, color: Color, glow:
 
 
 func explosion(at: Vector3, normal: Vector3) -> void:
-	sound("sounds/explosion.mp3", at, 14.0, randf_range(0.92, 1.05)).unit_size = 40.0
+	sound("sounds/explosion.mp3", at, 14.0, randf_range(0.92, 1.05), &"Master", 40.0)
 	sound("sounds/debris.mp3", at, 2.0)
 	var up := (normal + Vector3.UP).normalized()
 	var fire := _burst(at + normal * 0.3, up, 60, 0.85, 85.0)

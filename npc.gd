@@ -176,7 +176,7 @@ func setup(p_game: Node3D, p_info: Dictionary, p_name: String) -> void:
 	if speeds.has("creep"):
 		_gaits["creep"] = ["moves/creep", speeds.creep]
 	_pitch = randf_range(0.9, 1.12)
-	_voice = AudioStreamPlayer3D.new()
+	_voice = Acoustics.player(9.0, &"Screams")
 	_voice.unit_size = 9.0
 	_voice.max_db = 3.0
 	_voice.bus = &"Screams"

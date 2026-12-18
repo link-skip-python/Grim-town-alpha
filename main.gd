@@ -59,6 +59,9 @@ func _ready() -> void:
 	set_process(false)
 	await town.build()
 	add_child(Gore.new())
+	var acoustics := Acoustics.new()
+	add_child(acoustics)
+	await acoustics.setup(self)
 	Room.game = self
 	_hud()
 
@@ -67,6 +70,7 @@ func _ready() -> void:
 	player.position = start_place(Net.players[Net.me].seat) if Net.online else town.start(0) + Vector3(2.4 if not town.inside else 0.0, 0, 0)
 	add_child(player)
 	player.setup(self, Person.info_of(Net.players[Net.me].head if Net.online else Settings.head))
+	acoustics.hear_with(player.camera)
 	if Net.online:
 		_bring_friends()
 	else:
