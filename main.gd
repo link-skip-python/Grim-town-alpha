@@ -564,6 +564,15 @@ func _on_shot(from: Vector3, loudness: float) -> void:
 	shot_heard(from, loudness)
 
 
+## People near something loud that is not a shot (a scream, breaking glass, an alarm) turn to it, or run.
+func noticed(at: Vector3, reach: float, scary: float, by: Node = null) -> void:
+	if Net.joined:
+		return
+	for p: Npc in people:
+		if p != by and p.global_position.distance_to(at) < reach:
+			p.noticed(at, scary)
+
+
 ## People within reach of a shot hear it.
 func shot_heard(from: Vector3, loudness: float) -> void:
 	SoundArrows.heard(from, Color(1.0, 0.25, 0.2))

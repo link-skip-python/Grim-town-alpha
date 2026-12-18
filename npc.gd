@@ -1048,6 +1048,27 @@ func hear(from: Vector3, later := 0.0) -> void:
 	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED + later)
 
 
+## Something they heard that is not a gunshot: a scream, glass breaking, an alarm. They stop and look that way;
+## the jumpy ones (and more of them the scarier it is) run.
+func noticed(from: Vector3, scary: float) -> void:
+	if not visible or state >= State.FLEE or _act_then != "" or _fighting:
+		return
+	var far := from.distance_to(global_position)
+	if inside() and not home.open and far > 8.0:
+		return
+	_react(HEARS + randf() * 0.4, func() -> void:
+		if state >= State.FLEE:
+			return
+		var brave: float = nature.brave if nature else 0.5
+		if randf() < scary * (1.2 - brave):
+			hear(from)
+			return
+		act_out("look", randf_range(2.5, 6.0))
+		_face = from
+		if randf() < 0.3:
+			speak("gawk"), far / SOUND_SPEED)
+
+
 ## A needle in the neck from behind: a few unsteady moments, then they go limp and stay out for minutes.
 func sedate(from: Vector3) -> void:
 	if state >= State.STUNNED:
@@ -1156,6 +1177,8 @@ func _shout(file: String, pitch: float) -> void:
 	_voice.stream = load("res://sounds/%s.wav" % file)
 	_voice.pitch_scale = pitch
 	SoundArrows.heard(global_position + Vector3(0, 1.5, 0), Color(0.95, 0.95, 0.95))
+	if file.begins_with("scream") or file.begins_with("shock"):
+		game.noticed(global_position, 22.0, 0.45, self)
 	_voices += 1
 	_voice.play()
 	if file.begins_with("scream") or file.begins_with("shock"):

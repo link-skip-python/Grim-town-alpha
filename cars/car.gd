@@ -376,6 +376,8 @@ func alarm() -> void:
 		s.loop_end = int(s.get_length() * s.mix_rate)
 		_sound.stream = s
 		_sound.play()
+		if Room.game and Room.game.has_method("noticed"):
+			Room.game.noticed(global_position, 25.0, 0.15)
 	_alarm = 14.0
 
 
