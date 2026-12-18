@@ -828,6 +828,36 @@ func _impact(at: Vector3, normal: Vector3, loud := true, what: Object = null) ->
 	mat.albedo_color = Color(0.62, 0.58, 0.54)
 	puff.material = mat
 	dust.mesh = puff
+	var stuff := stuff_of(what)
+	if stuff == "metal":                        # sparks: small, hot and fast, falling
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1.0, 0.72, 0.3)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.55, 0.15)
+		mat.emission_energy_multiplier = 6.0
+		puff.radius = 0.0025
+		puff.height = 0.005
+		dust.amount = 16
+		dust.lifetime = 0.32
+		dust.spread = 55.0
+		dust.initial_velocity_min = 2.5
+		dust.initial_velocity_max = 6.0
+		dust.gravity = Vector3(0, -9.8, 0)
+		dust.scale_amount_curve = Curve.new()
+		dust.scale_amount_curve.add_point(Vector2(0, 1))
+		dust.scale_amount_curve.add_point(Vector2(1, 0))
+	elif stuff == "wood":                       # splinters
+		var sliver := BoxMesh.new()
+		sliver.size = Vector3(0.004, 0.004, 0.035)
+		mat.albedo_color = Color(0.55, 0.40, 0.24)
+		sliver.material = mat
+		dust.mesh = sliver
+		dust.amount = 12
+		dust.lifetime = 0.9
+		dust.gravity = Vector3(0, -9.8, 0)
+		dust.initial_velocity_max = 3.0
+		dust.angle_max = 360.0
+		dust.particle_flag_rotate_y = true
 	spot.add_child(dust)
 	var mark := MeshInstance3D.new()
 	var disc := QuadMesh.new()
@@ -843,7 +873,9 @@ func _impact(at: Vector3, normal: Vector3, loud := true, what: Object = null) ->
 	mark.visibility_range_end = 45.0
 	spot.add_child(mark)
 	var out := AudioStreamPlayer3D.new()
-	match stuff_of(what):
+	if stuff == "metal":
+		hole.set_shader_parameter("stone", Vector3(0.34, 0.34, 0.36))       # bright scraped metal round it
+	match stuff:
 		"metal":
 			out.stream = load("res://sounds/impact/impactMetal_%s_%03d.wav" % ["heavy" if randf() < 0.5 else "medium", randi_range(0, 4)])
 			out.volume_db = 6.0
