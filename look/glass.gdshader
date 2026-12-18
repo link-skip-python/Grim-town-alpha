@@ -38,26 +38,42 @@ void fragment() {
 	float fine = length(VERTEX) * 0.00055 + 0.0004;
 	vec3 lean = vec3(0.0);
 	float rings = 0.0;
+	float glint = 0.0;
 	if (broken) {                                  // UV.x: how far to the nearest crack
-		float jag = UV.x + (noise(at * 240.0) - 0.5) * 0.0007;
-		crack = smoothstep(fine * 2.6, fine * 0.9, jag);
-		crack = max(crack, 0.30 * smoothstep(0.009, 0.0, jag));
+		// a real crack is a hair wide and not quite straight: thinner than a pixel further off, so only faint there
+		float jag = abs(UV.x + (noise(at * 70.0) - 0.5) * 0.0014 + (noise(at * 300.0) - 0.5) * 0.0004);
+		float px = max(fwidth(UV.x), 1e-6);
+		float near_hole = 0.0;
+		for (int i = 0; i < hit_count; i++) {
+			near_hole = max(near_hole, exp(-length(at - hits[i].xy) / 0.06));
+		}
+		float wide = 0.0003 + 0.0011 * near_hole;   // wider where it started
+		float line_ = smoothstep(wide + px, max(wide - px, 0.0), jag) * clamp(wide / px, 0.3, 1.0);
+		// where the broken edge catches the light it shines; most of it is only a thin dark line
+		glint = smoothstep(0.45, 0.85, noise(at * 22.0 + 4.0) * 0.7 + noise(at * 90.0) * 0.3);
+		crack = line_ * (0.35 + 0.65 * glint);
+		// here and there a little chip has come off the edge, milky
+		float chip = smoothstep(0.0035, 0.0, jag) * step(0.8, noise(at * 55.0)) * noise(at * 400.0);
+		crack = max(crack, chip * 0.5);
 		shard = COLOR.r;
 		lean = COLOR.rgb - 0.5;
 		for (int i = 0; i < hit_count; i++) {
-			float far = length(at - hits[i].xy);
-			// crushed white round the hole, and a cone of chips on the far side
-			crack = max(crack, smoothstep(hits[i].w, 0.006, far) * (0.35 + 0.6 * noise(at * 420.0)));
-			crack = max(crack, smoothstep(hits[i].w * 1.9, hits[i].w * 0.8, far) * 0.22 * noise(at * 180.0 + hits[i].z * 50.0));
-			// rings round it, broken up: only bits of each go all the way round
-			float angle = atan(at.y - hits[i].y, at.x - hits[i].x);
-			for (int k = 1; k <= 3; k++) {
-				float r = hits[i].w * (1.6 + float(k) * 1.15) * (0.85 + 0.3 * hash(vec2(hits[i].z, float(k))));
-				float line_ = smoothstep(fine * 1.8, 0.0, abs(far - r - (noise(vec2(angle * 3.0, float(k))) - 0.5) * 0.006));
-				rings = max(rings, line_ * step(0.45, noise(vec2(angle * 2.2 + float(k) * 7.0, hits[i].z * 9.0))));
+			vec2 d = at - hits[i].xy;
+			float far = length(d);
+			float angle = atan(d.y, d.x);
+			// crushed white round the hole, with tiny cracks running out of it
+			float crushed = smoothstep(hits[i].w, hits[i].w * 0.3, far) * (0.5 + 0.5 * noise(at * 600.0));
+			float streaks = smoothstep(0.7, 0.95, noise(vec2(angle * 26.0, hits[i].z * 13.0)) * 0.8 + noise(at * 300.0) * 0.2);
+			streaks *= smoothstep(hits[i].w * 2.6, hits[i].w * 0.6, far);
+			crack = max(crack, max(crushed, streaks * 0.6));
+			// a faint ring or two, only in bits
+			for (int k = 1; k <= 2; k++) {
+				float r = hits[i].w * (1.5 + float(k) * 1.3) * (0.85 + 0.3 * hash(vec2(hits[i].z, float(k))));
+				float ring = smoothstep(px * 1.5, 0.0, abs(far - r - (noise(vec2(angle * 4.0, float(k))) - 0.5) * 0.004));
+				rings = max(rings, ring * step(0.55, noise(vec2(angle * 2.6 + float(k) * 7.0, hits[i].z * 9.0))));
 			}
 		}
-		crack = max(crack, rings * 0.55);
+		crack = max(crack, rings * 0.3);
 	}
 	// dust and smudges: more along the bottom and in the corners, where nobody wipes
 	vec2 half_ = size * 0.5;
@@ -95,12 +111,13 @@ void fragment() {
 	vec3 seen = textureLod(behind, SCREEN_UV + bend, 0.0).rgb;
 	seen = mix(seen, textureLod(behind, SCREEN_UV + bend, 2.5).rgb, clamp(dust * 0.5 + crack * 0.6, 0.0, 1.0));   // dirt makes it hazy
 	vec3 tint = mix(vec3(0.95, 0.99, 0.97), vec3(0.70, 0.86, 0.81), clamp(slant * 1.6 + 0.08, 0.0, 1.0));
-	float through = (1.0 - slant * 0.85) * (1.0 - crack * 0.85) * (1.0 - dust * 0.3) * (1.0 - red);
+	float through = (1.0 - slant * 0.85) * (1.0 - crack * 0.6) * (1.0 - dust * 0.3) * (1.0 - red);
 
 	vec3 white = vec3(0.80, 0.86, 0.85);
 	vec3 blood = mix(vec3(0.07, 0.003, 0.002), vec3(0.02, 0.0006, 0.0005), noise(at * 60.0));
-	ALBEDO = mix(mix(vec3(0.0), white * 0.55, crack) + vec3(0.30, 0.29, 0.26) * dust * 0.3, blood, red);
-	EMISSION = seen * tint * through;
+	ALBEDO = mix(mix(vec3(0.0), white * 0.6, crack * (0.3 + 0.7 * glint)) + vec3(0.30, 0.29, 0.26) * dust * 0.3, blood, red);
+	// the edges of the pieces carry the light along the crack: a bright thread where it glints
+	EMISSION = seen * tint * through + seen * crack * glint * 1.3 + vec3(0.5) * crack * glint * slant;
 	ALPHA = 1.0;
 	ROUGHNESS = mix(mix(mix(0.02, 0.35, dust), 0.25, crack), 0.2, red);
 	SPECULAR = 0.5 + 0.3 * rings;

@@ -110,35 +110,54 @@ func _crack(place: Vector2) -> bool:
 	var reach := 0.0
 	for p in old.shape:
 		reach = maxf(reach, p.distance_to(place))
-	var rays := _chance.randi_range(11, 16) if reach > 0.3 else _chance.randi_range(6, 9)
+	var rays := _chance.randi_range(9, 15) if reach > 0.3 else _chance.randi_range(5, 8)
 	var turn := _chance.randf() * TAU
 	var angles: Array[float] = []
 	for i in rays:
-		angles.append(turn + TAU * (i + _chance.randf_range(-0.36, 0.36)) / rays)
+		angles.append(turn + TAU * (i + _chance.randf_range(-0.38, 0.38)) / rays)
+	# how far out the rings could be: close together at the hole, far apart further out
+	var radii: Array[float] = [0.0]
+	var r := _chance.randf_range(0.008, 0.016)
+	while r < reach:
+		radii.append(r)
+		r *= _chance.randf_range(1.6, 2.5)
+	radii.append(20.0)
+	# every crack that runs out wanders a little, the same way for both pieces beside it
+	var spokes: Array[PackedVector2Array] = []
+	for i in rays:
+		var line := PackedVector2Array([place])
+		var bent := 0.0
+		for k in range(1, radii.size()):
+			bent = clampf(bent + _chance.randfn(0.0, 0.045), -0.13, 0.13)
+			line.append(place + Vector2.from_angle(angles[i] + bent) * radii[k])
+		spokes.append(line)
 	_remove(old)
 	for i in rays:
-		var a := Vector2.from_angle(angles[i])
-		var b := Vector2.from_angle(angles[(i + 1) % rays])
-		var near_a := 0.0
-		var near_b := 0.0
-		var ring := 0.013
-		while true:
-			var last := ring > reach
-			var far_a := 20.0 if last else ring * _chance.randf_range(0.85, 1.2)
-			var far_b := 20.0 if last else ring * _chance.randf_range(0.85, 1.2)
-			ring *= _chance.randf_range(1.9, 2.9)
-			if not last and near_a > 0.0 and _chance.randf() < 0.12 + 0.5 * smoothstep(0.1, 0.8, ring):
+		var j := (i + 1) % rays
+		var span := wrapf(angles[j] - angles[i], 0.0, TAU)
+		var from := 0
+		var inner := Vector2.ZERO
+		for k in range(1, radii.size()):
+			var last := k == radii.size() - 1
+			if not last and k > 1 and _chance.randf() < 0.3 + 0.62 * smoothstep(0.03, 0.3, radii[k]):
 				continue                                  # no crack across here
-			var cell := PackedVector2Array([place + a * near_a, place + b * near_b, place + b * far_b, place + a * far_a])
-			if near_a == 0.0:
-				cell = PackedVector2Array([place, place + b * far_b, place + a * far_a])
+			var cell := PackedVector2Array()
+			for m in range(from, k + 1):                  # out along one crack,
+				if m > 0 or cell.is_empty():
+					cell.append(spokes[i][m])
+			var outer := place + Vector2.from_angle(angles[i] + span * _chance.randf_range(0.35, 0.65)) * radii[k] * _chance.randf_range(1.03, 1.18)
+			if not last:                              # round the bend of the ring,
+				cell.append(outer)
+			for m in range(k, from - 1, -1):           # and back along the other
+				if m > 0:
+					cell.append(spokes[j][m])
+			if from > 0:                              # the ring before, the other way round
+				cell.append(inner)
 			for shape in Geometry2D.intersect_polygons(old.shape, cell):
 				if Shards.area(shape) > 2e-5:
 					_add(shape)
-			near_a = far_a
-			near_b = far_b
-			if last:
-				break
+			from = k
+			inner = outer
 	return true
 
 
