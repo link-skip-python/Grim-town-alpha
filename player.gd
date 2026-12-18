@@ -436,6 +436,7 @@ func _process(delta: float) -> void:
 	var time := Time.get_ticks_msec() / 1000.0
 	var shaken := Vector3(sin(time * 47.0), sin(time * 39.0 + 1.0), sin(time * 33.0 + 2.0)) * _shake
 	var step := _walk_along(delta)
+	_assist(delta)
 	camera.global_basis = Basis.from_euler(Vector3(_pitch + _recoil, _yaw, 0) + shaken + step)
 	camera.fov = lerpf(FOV + (16.0 if Settings.body_cam == 2 else 0.0), 32.0 if weapon.current == Weapon.SNIPER else AIM_FOV, weapon.aim_amount())
 	_eye.auto_exposure_enabled = Settings.body_cam == 2 or Settings.gray       # dark inside, the windows burn white; the camera needs a moment
@@ -447,6 +448,37 @@ var _q_at := -1.0                  # how long Q has been down
 
 
 ## The head goes along with every step, leans into a turn and dips after a jump. Returns how it is turned.
+## Through the sniper scope the view leans towards the nearest head or chest near the middle (in the settings).
+func _assist(delta: float) -> void:
+	if not Settings.sniper_assist or weapon.current != Weapon.SNIPER or weapon.aim_amount() < 0.9:
+		return
+	var eye := camera.global_position
+	var ahead := -camera.global_basis.z
+	var best := Vector3.ZERO
+	var closest := deg_to_rad(3.5)
+	for p: Npc in game.targets():
+		if not p.visible or p.state == Npc.State.DEAD or p.stashed or (p is Friend and (p as Friend).mine):
+			continue
+		var chest := p.middle_of()
+		if chest.distance_to(eye) > 300.0:
+			continue
+		var spots := [chest] if p.body.doll else [chest + Vector3(0, 0.48, 0), chest]
+		for i in spots.size():
+			var angle := ahead.angle_to((spots[i] as Vector3) - eye) * (0.8 if i == 0 and spots.size() == 2 else 1.0)
+			if angle < closest:
+				closest = angle
+				best = spots[i]
+	if best == Vector3.ZERO:
+		return
+	var ray := PhysicsRayQueryParameters3D.create(eye, best, Ragdoll.WORLD)
+	if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		return                                         # behind a wall: no help
+	var d := best - eye
+	var pull := 1.0 - exp(-4.0 * delta)
+	_yaw += angle_difference(_yaw, atan2(-d.x, -d.z)) * pull
+	_pitch = lerpf(_pitch, atan2(d.y, Vector2(d.x, d.z).length()) - _recoil, pull)
+
+
 func _walk_along(delta: float) -> Vector3:
 	var much: float = Settings.movement * [1.0, 1.25, 1.8][Settings.body_cam]
 	var flat := Vector3(velocity.x, 0, velocity.z)
