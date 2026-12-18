@@ -3,7 +3,7 @@ extends AudioStreamPlayer
 ## Your own song, from music/ on this PC (never on GitHub, see .gitignore). At the first kill time slows for a
 ## moment, then it drops at START and plays on and on, from START again each time.
 
-const START := 11.0
+const START := 0.0
 static var here: Song
 var _started := false
 
