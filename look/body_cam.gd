@@ -10,6 +10,7 @@ var _red := ColorRect.new()
 var _broken := 0.0
 var _start := Time.get_ticks_msec()
 var _low: AudioEffectBandPassFilter
+var _mic: Array[AudioEffect] = []      # the cheap microphone: the band, squashed, clipping on loud bangs
 
 
 func _ready() -> void:
@@ -45,7 +46,20 @@ func _adjust() -> void:
 		_low = AudioEffectBandPassFilter.new()
 		_low.cutoff_hz = 1500.0
 		_low.resonance = 0.12
-		AudioServer.add_bus_effect(AudioServer.get_bus_index(&"World"), _low)
+		var squash := AudioEffectCompressor.new()      # quiet things come up, loud ones get pushed down hard
+		squash.threshold = -26.0
+		squash.ratio = 12.0
+		squash.attack_us = 200.0
+		squash.release_ms = 120.0
+		squash.gain = 7.0
+		var clip := AudioEffectDistortion.new()        # and the loudest still clip
+		clip.mode = AudioEffectDistortion.MODE_CLIP
+		clip.pre_gain = 4.0
+		clip.drive = 0.35
+		clip.post_gain = -5.0
+		_mic = [_low, squash, clip]
+		for e: AudioEffect in _mic:
+			AudioServer.add_bus_effect(AudioServer.get_bus_index(&"World"), e)
 	elif not mic:
 		_drop()
 
@@ -53,10 +67,10 @@ func _adjust() -> void:
 func _drop() -> void:
 	if _low:
 		var world := AudioServer.get_bus_index(&"World")
-		for i in AudioServer.get_bus_effect_count(world):
-			if AudioServer.get_bus_effect(world, i) == _low:
+		for i in range(AudioServer.get_bus_effect_count(world) - 1, -1, -1):
+			if AudioServer.get_bus_effect(world, i) in _mic:
 				AudioServer.remove_bus_effect(world, i)
-				break
+		_mic.clear()
 		_low = null
 
 

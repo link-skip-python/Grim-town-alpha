@@ -127,6 +127,8 @@ func run(delta: float, cam: Camera3D) -> void:
 		_echo.damping = lerpf(0.75, 0.35, _room)
 	_ring = maxf(0.0, _ring - delta * 0.11)
 	var on := smoothstep(0.12, 0.8, _ring)
+	var eye := cam.global_position                          # head under the water in the harbour: everything goes dull
+	var under := Butcher.on and eye.y < Butcher.SURFACE and Butcher.BAY.has_point(Vector2(eye.x, eye.z))
 	_tone.volume_db = linear_to_db(maxf(0.0001, on * 0.10))
 	if _ring <= 0.0 and _tone.playing:
 		_tone.stop()
@@ -136,5 +138,5 @@ func run(delta: float, cam: Camera3D) -> void:
 		if AudioServer.get_bus_effect(world, i) == _muffle:
 			where = i
 	if where >= 0:
-		AudioServer.set_bus_effect_enabled(world, where, on > 0.0)
-	_muffle.cutoff_hz = lerpf(16000.0, 1500.0, on)
+		AudioServer.set_bus_effect_enabled(world, where, on > 0.0 or under)
+	_muffle.cutoff_hz = 380.0 if under else lerpf(16000.0, 1500.0, on)
