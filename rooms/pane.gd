@@ -15,7 +15,7 @@ class Bit:
 
 const LAYER := 256              # stops people, not bullets
 
-static var _glass: StandardMaterial3D
+static var _glass: ShaderMaterial      # all whole windows share it: one shader for the driver to build
 
 var size := Vector2.ONE
 var whole := true
@@ -34,16 +34,14 @@ var _body: StaticBody3D
 func _init(wide: float, high: float) -> void:
 	size = Vector2(wide, high)
 	if _glass == null:
-		_glass = StandardMaterial3D.new()
-		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_glass.albedo_color = Color(0.62, 0.72, 0.70, 0.10)
-		_glass.roughness = 0.04
-		_glass.metallic_specular = 0.7
-		_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_glass = ShaderMaterial.new()
+		_glass.shader = preload("res://look/glass.gdshader")
 	var quad := QuadMesh.new()
 	quad.size = size
 	mesh = quad
 	material_override = _glass
+	set_instance_shader_parameter("size", size)
+	set_instance_shader_parameter("grime", randf_range(0.25, 0.9))
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body = StaticBody3D.new()
 	_body.collision_layer = LAYER
@@ -220,6 +218,26 @@ func _after() -> void:
 	else:
 		_redraw()
 		_show()
+		_loosen()
+
+
+## Small pieces near a hole that the frame hardly holds: after a few seconds of creaking, some of them drop out.
+func _loosen() -> void:
+	for bit: Bit in _bits:
+		if bit.framed or bit.wide > 0.09 or bit.near.size() > 2:
+			continue
+		var close := false
+		for h in _hits:
+			close = close or bit.mid.distance_to(Vector2(h.x, h.y)) < 0.25
+		if not close or randf() > 0.5:
+			continue
+		var later := randf_range(1.2, 6.0)
+		get_tree().create_timer(later).timeout.connect(func() -> void:
+			if whole and bit in _bits:
+				Gore.here.sound("sounds/glass_crack_%d.wav" % (randi() % 3), global_transform * Vector3(bit.mid.x, bit.mid.y, 0), -14.0, randf_range(1.3, 1.6))
+				_fall(bit, 0.3)
+				_redraw()
+				_show())
 
 
 func _red(bit: Bit) -> bool:
@@ -263,7 +281,6 @@ func _show() -> void:
 	if _look == null:
 		_look = ShaderMaterial.new()
 		_look.shader = preload("res://look/glass.gdshader")
-		_look.set_shader_parameter("size", size)
 		material_override = _look
 	_look.set_shader_parameter("now", Time.get_ticks_msec() / 1000.0)
 	_look.set_shader_parameter("hit_count", _hits.size())
