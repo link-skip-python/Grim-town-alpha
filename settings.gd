@@ -64,6 +64,13 @@ var clothes := "Male_Adult_05"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# everything in the world goes through "World", so that your song (look/song.gd) can be heard over it
+	var world := AudioServer.bus_count
+	AudioServer.add_bus(world)
+	AudioServer.set_bus_name(world, "World")
+	AudioServer.add_bus(world + 1)
+	AudioServer.set_bus_name(world + 1, "Song")
+	get_tree().node_added.connect(_to_world)
 	var bus := AudioServer.bus_count
 	AudioServer.add_bus(bus)
 	AudioServer.set_bus_name(bus, "Screams")
@@ -71,6 +78,8 @@ func _ready() -> void:
 	AudioServer.set_bus_name(bus + 1, "Voices")
 	AudioServer.add_bus(bus + 2)
 	AudioServer.set_bus_name(bus + 2, "Guns")
+	for b: int in [bus, bus + 1, bus + 2]:
+		AudioServer.set_bus_send(b, &"World")
 	var echo := AudioEffectReverb.new()
 	echo.wet = 0.0
 	AudioServer.add_bus_effect(bus + 2, echo)
@@ -93,6 +102,13 @@ func _ready() -> void:
 		body_cam = 0
 		look_v = 3
 	apply()
+
+
+## A sound that would go straight out goes through "World" instead.
+func _to_world(node: Node) -> void:
+	if node is AudioStreamPlayer3D or node is AudioStreamPlayer or node is AudioStreamPlayer2D:
+		if node.bus == &"Master":
+			node.bus = &"World"
 
 
 func level() -> Level:

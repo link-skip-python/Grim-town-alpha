@@ -10,5 +10,6 @@ func _ready() -> void:
 	print("before ", Song.here.playing)
 	Net.score(Net.me, "kills")
 	await get_tree().create_timer(2.5, true, false, true).timeout
+	print("world db ", snappedf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"World")), 0.1), " gore bus ", Gore.here.sound("sounds/kick.wav", Vector3.ZERO).bus)
 	print("playing ", Song.here.playing, " at ", snappedf(Song.here.get_playback_position(), 0.1), " len ", snappedf(Song.here.stream.get_length(), 0.1))
 	get_tree().quit()

@@ -10,17 +10,13 @@ var _started := false
 
 func _ready() -> void:
 	here = self
-	volume_db = -3.0
+	bus = &"Song"
+	volume_db = 0.0
 	Settings.changed.connect(func() -> void:
 		if not Settings.song and playing:
 			stop()
 		elif Settings.song and _started and not playing and stream:
 			play(START))
-
-
-func _exit_tree() -> void:
-	if here == self:
-		here = null
 
 
 ## The first song in music/, next to the project or next to the game.
@@ -61,3 +57,16 @@ func _drop() -> void:
 	await get_tree().create_timer(1.3, true, false, true).timeout     # once the slow motion is over
 	if is_inside_tree() and Settings.song:
 		play(START)
+
+
+## While it plays, the world is a little quieter.
+func _process(delta: float) -> void:
+	var world := AudioServer.get_bus_index(&"World")
+	var goal := -8.0 if playing else 0.0
+	AudioServer.set_bus_volume_db(world, move_toward(AudioServer.get_bus_volume_db(world), goal, delta * 12.0))
+
+
+func _exit_tree() -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"World"), 0.0)
+	if here == self:
+		here = null

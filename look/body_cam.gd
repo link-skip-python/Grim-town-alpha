@@ -45,16 +45,17 @@ func _adjust() -> void:
 		_low = AudioEffectBandPassFilter.new()
 		_low.cutoff_hz = 1500.0
 		_low.resonance = 0.12
-		AudioServer.add_bus_effect(0, _low)
+		AudioServer.add_bus_effect(AudioServer.get_bus_index(&"World"), _low)
 	elif not mic:
 		_drop()
 
 
 func _drop() -> void:
 	if _low:
-		for i in AudioServer.get_bus_effect_count(0):
-			if AudioServer.get_bus_effect(0, i) == _low:
-				AudioServer.remove_bus_effect(0, i)
+		var world := AudioServer.get_bus_index(&"World")
+		for i in AudioServer.get_bus_effect_count(world):
+			if AudioServer.get_bus_effect(world, i) == _low:
+				AudioServer.remove_bus_effect(world, i)
 				break
 		_low = null
 
