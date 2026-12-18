@@ -145,6 +145,9 @@ func _ready() -> void:
 		var around := Ambience.new()
 		around.game = self
 		add_child(around)
+		var inside := BuildingSounds.new()
+		inside.game = self
+		add_child(inside)
 	if not OS.get_cmdline_user_args():
 		player.weapon.away = true        # a quiet day, so far
 		player.weapon._gone = 1.0
