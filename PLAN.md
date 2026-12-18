@@ -211,3 +211,23 @@ phone stream encodes on a thread; target: steady 60, never dropping. OK to insta
 - Explosions: big with debris, glass and car alarms. Animals: real ones later.
 - Testing with burner copies. Framecheck measures audio cost too.
 - Order: Jane first (done), then the smarter people, then sound. After that: real animals, then optimising and an .exe.
+
+## 15. Graphics (answers, 18 Dec 2026)
+
+Done after the sound system. **DLSS first.** Steady 60 fps comes first: effects scale down to keep it. Every effect gets its own switch, plus presets. Framecheck measures only the big ones (volumetrics, SSR, DLSS).
+
+- Parallax (deep bumps) on walls and bricks, roads and pavements, floors inside, and bullet holes.
+- Screen-space reflections on wet roads and puddles. Full volumetric fog with light beams. Motion blur as an option, off.
+- Rain: drops on the camera, wet darker shinier surfaces, ripples in puddles, drips from edges.
+- Lighting: ray-traced GI later, when Godot has it. The nearest few small lights cast shadows. Film look: vignette, lens flares, chromatic aberration (no grain).
+- Guns: the flash lights up the room, smoke lingers, shell casings bounce and stay.
+- Fire: volumetric, heat shimmer, embers and sparks, scorch marks. Depth of field only when aiming.
+- People: subsurface skin, wet eyes, sweat and dirt, blood soaking into clothes. Cloth sway.
+- Decals: footprints (bloody, muddy), tyre marks, drag marks, bullet holes per material.
+- Grass and trees sway and bend. Moving volumetric clouds. SSAO + SSIL.
+- Night: neon glow and bloom, flickering lamps, car headlights, lamps you can shoot out.
+- Water: foam and wake behind the boat, underwater fog.
+- Hurt: blur and red edges, colours drain near death, blood on the lens, double vision after a punch or blast.
+- Textures stay as they are (memory). Destruction: dust, rubble stays, wood splinters, sparks on metal.
+- Upscaling: add NVIDIA DLSS (RTX 5060). Look presets: Realistic (default), CCTV, Old film, Night vision.
+- Weapons: wear and scratches, blood on guns too, scope glint, hands that get bloody and dirty.
