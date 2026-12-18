@@ -769,7 +769,7 @@ func _north(dark: Material, asphalt: Material, pavers: Material, curb: Material,
 		_walkable(x - 0.65, -33, x + 0.65, -33 - long)
 	for i in 24:
 		_box(Vector3(22.5, 0.003, -27.0 - i * 2.6), Vector3(0.12, 0.008, 1.3), paint)
-	_fronts(Vector3(18, 0, -33), PI / 2, 19, dark, ["LAUNDRY", "BOOKS", "BARBER", "HOTEL"])
+	_fronts(Vector3(18, 0, -42), PI / 2, 16, dark, ["LAUNDRY", "BOOKS", "BARBER", "HOTEL"])     # starts behind Café Luna, not inside it
 	_fronts(Vector3(27, 0, -48), -PI / 2, 5, dark, ["DINER"])
 	_fronts(Vector3(18, 0, -99), 0.0, 3, dark, ["GARAGE"])
 	_fronts(Vector3(0, 0, -99), 0.0, 6, dark, ["STORAGE"])
