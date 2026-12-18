@@ -369,7 +369,7 @@ func witness() -> void:
 	pass
 
 
-func hear(from: Vector3) -> void:
+func hear(from: Vector3, _later := 0.0) -> void:
 	if police and duty:
 		police.heard(from)
 		if medic and game.quiet_for() < 1.0:

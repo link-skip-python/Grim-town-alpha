@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c6thwhnfl6s80"
-path="res://.godot/imported/spiked_bat_baseball_bat_orm.jpg-8a39f7db44f6f6003772fe800a5c45d8.ctex"
+path.s3tc="res://.godot/imported/spiked_bat_baseball_bat_orm.jpg-8a39f7db44f6f6003772fe800a5c45d8.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6c5a9857c5b6fd2e11f397e9d2a6bbb9"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/spiked_bat_baseball_bat_orm.jpg"
-dest_files=["res://.godot/imported/spiked_bat_baseball_bat_orm.jpg-8a39f7db44f6f6003772fe800a5c45d8.ctex"]
+dest_files=["res://.godot/imported/spiked_bat_baseball_bat_orm.jpg-8a39f7db44f6f6003772fe800a5c45d8.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

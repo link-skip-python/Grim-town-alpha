@@ -157,7 +157,27 @@ func ready_to_walk() -> bool:
 	return found.distance_to(corner) < 2.0
 
 
+var _near_places: Array[Vector3] = []      # picked once while loading: finding one takes long
+var _far_places: Array[Vector3] = []
+
+
+## Somewhere people can walk to: most of them around the square.
 func random_place() -> Vector3:
+	if _near_places.is_empty():
+		for i in 2400:
+			var p := NavigationServer3D.region_get_random_point(_region.get_rid(), 1, true)
+			if p.y < 1.0 and height_at(p) > 0 and not flats.any(func(f: Flat) -> bool: return f.has(p)):
+				(_far_places if maxf(absf(p.x), absf(p.z)) > WALL + 12.0 else _near_places).append(p)
+			if _near_places.size() + _far_places.size() >= 800:
+				break
+	if _near_places.is_empty() and _far_places.is_empty():
+		return _old_random_place()
+	if _near_places.is_empty() or not _far_places.is_empty() and randf() < 0.2:
+		return _far_places.pick_random()
+	return _near_places.pick_random()
+
+
+func _old_random_place() -> Vector3:
 	for i in 30:
 		var p := NavigationServer3D.region_get_random_point(_region.get_rid(), 1, true)
 		if p.y < 1.0 and height_at(p) > 0 and not flats.any(func(f: Flat) -> bool: return f.has(p)):

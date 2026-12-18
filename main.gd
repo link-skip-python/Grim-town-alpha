@@ -141,11 +141,12 @@ func _ready() -> void:
 	if not OS.get_cmdline_user_args():
 		player.weapon.away = true        # a quiet day, so far
 		player.weapon._gone = 1.0
+	for p in people:              # the insides of everybody, made now: later each one costs a stutter
+		p.body.get_ready()
+	await Gore.here.drain(func(left: float) -> void: town.progress = lerpf(0.95, 1.0, 1.0 - left))
 	ready_to_play = true
 	town.progress = 1.0
 	set_process(true)
-	for p in people:
-		p.body.get_ready()
 	if capture_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -538,9 +539,10 @@ func _on_shot(from: Vector3, loudness: float) -> void:
 func shot_heard(from: Vector3, loudness: float) -> void:
 	if Net.joined:
 		return
-	for p in people:
-		if p.global_position.distance_to(from) < loudness:
-			p.hear(from)
+	var near := people.filter(func(p: Npc) -> bool: return p.global_position.distance_to(from) < loudness)
+	near.sort_custom(func(a: Npc, b: Npc) -> bool: return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
+	for i in near.size():         # nearest first, a couple each frame: all at once is a stall
+		(near[i] as Npc).hear(from, i * 0.012)
 
 
 func pause() -> void:
@@ -616,12 +618,17 @@ func _start_a_chat() -> void:
 	if people.filter(func(p: Npc) -> bool: return p.partner != null).size() > people.size() / 3:
 		return
 	var map := get_world_3d().navigation_map
-	for a in people:
-		for b in people:
-			if a == b or a.home != b.home or not a.can_chat() or not b.can_chat():
+	var free := people.filter(func(p: Npc) -> bool: return p.can_chat())       # once, not for every pair
+	for i in free.size():
+		var a: Npc = free[i]
+		for j in range(i + 1, free.size()):
+			var b: Npc = free[j]
+			if a.home != b.home:
 				continue
 			var gap := b.global_position - a.global_position
 			gap.y = 0
+			if gap.length_squared() > 36.0:
+				continue
 			var mid := (a.global_position + b.global_position) / 2
 			if gap.length() > 6.0 or gap.length() < 0.5 or Town.height_at(mid) == 0.0:
 				continue

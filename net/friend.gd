@@ -506,5 +506,5 @@ func witness() -> void:
 	pass
 
 
-func hear(_from: Vector3) -> void:
+func hear(_from: Vector3, _later := 0.0) -> void:
 	pass

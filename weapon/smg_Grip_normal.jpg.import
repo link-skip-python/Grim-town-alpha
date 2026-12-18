@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://58yxf70ebt54"
-path="res://.godot/imported/smg_Grip_normal.jpg-4a81e4c22c1f847479a7dfd4e3c96ecf.ctex"
+path.s3tc="res://.godot/imported/smg_Grip_normal.jpg-4a81e4c22c1f847479a7dfd4e3c96ecf.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "153bc0650aad5e4ae6647b50930db1e4"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/smg_Grip_normal.jpg"
-dest_files=["res://.godot/imported/smg_Grip_normal.jpg-4a81e4c22c1f847479a7dfd4e3c96ecf.ctex"]
+dest_files=["res://.godot/imported/smg_Grip_normal.jpg-4a81e4c22c1f847479a7dfd4e3c96ecf.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

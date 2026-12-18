@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bewwsdr34w368"
-path="res://.godot/imported/laser_Perst_4_tex_glass_orm.jpg-896faa820d22f7e8236e54151ab57309.ctex"
+path.s3tc="res://.godot/imported/laser_Perst_4_tex_glass_orm.jpg-896faa820d22f7e8236e54151ab57309.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "724f8b1bf15307881b7ad5ec0eaf59e8"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/laser_Perst_4_tex_glass_orm.jpg"
-dest_files=["res://.godot/imported/laser_Perst_4_tex_glass_orm.jpg-896faa820d22f7e8236e54151ab57309.ctex"]
+dest_files=["res://.godot/imported/laser_Perst_4_tex_glass_orm.jpg-896faa820d22f7e8236e54151ab57309.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

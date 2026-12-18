@@ -37,6 +37,20 @@ func idle(what: Callable) -> void:
 	_idle.append(what)
 
 
+## Everything waiting for a quiet moment, done now, while the loading screen shows. `told` gets how much is left (0..1).
+func drain(told: Callable) -> void:
+	var all := maxi(_idle.size(), 1)
+	var began := Time.get_ticks_msec()
+	while _idle:
+		var job: Callable = _idle.pop_front()
+		if job.is_valid():
+			job.call()
+		if Time.get_ticks_msec() - began > 60:
+			told.call(float(_idle.size()) / all)
+			await get_tree().process_frame
+			began = Time.get_ticks_msec()
+
+
 func _process(_delta: float) -> void:
 	if _soon.is_empty() and _idle and Engine.get_process_frames() % 12 == 0:
 		var early: Callable = _idle.pop_front()
@@ -102,6 +116,9 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	var ready: Array[Resource] = []
 	for file: String in ["scream_m0", "scream_m1", "scream_m2", "scream_m3", "scream_f0", "scream_f1", "scream_f2", "scream_f3", "shock_m", "shock_f", "motor"]:
 		ready.append(load("res://sounds/%s.wav" % file))
+	for n in 12:              # each voice is one long file: loading it in the middle of a fight stalls the game
+		if not Voice._streams.has(n):
+			Voice._streams[n] = load("res://voices/%d.ogg" % n)
 	ready.append(load("res://weapon/fall.wav"))
 	ready.append(load("res://weapon/hit_wall.wav"))
 	set_meta("ready", ready)

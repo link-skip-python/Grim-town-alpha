@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://boidwr16wxoj4"
-path="res://.godot/imported/smg_0.jpg-9594515488658a2781ad4a4cb35bd853.ctex"
+path.s3tc="res://.godot/imported/smg_0.jpg-9594515488658a2781ad4a4cb35bd853.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a3b80881395f649cc73699c647f4a3b7"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/smg_0.jpg"
-dest_files=["res://.godot/imported/smg_0.jpg-9594515488658a2781ad4a4cb35bd853.ctex"]
+dest_files=["res://.godot/imported/smg_0.jpg-9594515488658a2781ad4a4cb35bd853.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

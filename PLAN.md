@@ -173,3 +173,21 @@ Already in the work copy: grey dark day (no body camera needed), body camera off
    Smooth (60+ fps) matters more than looks; loading time does not matter.
 9. **Skye (adult, far away, iPhone)**: streams from this PC with Parsec, touch buttons; needs controller support in the game.
    No phone version.
+
+## 12. Optimising (18 December 2026)
+Measured: a ~45 ms frame about every 1.5 s even when calm (normal 7 ms); shots add little. Quick fixes already in: voices load behind the loading screen, people hear a shot nearest first, a few each frame.
+Answers: measure with NVIDIA Nsight; no fps graph in the game (but Framecheck may show a small corner line while it measures); people react spread out; voices at the start;
+flash light without shadows; cap blood/holes/shells (oldest fade); preload all effects; far and unseen people update less; 30 people; routes a few per frame; ragdolls cap 8 (oldest freeze);
+FSR 2; shadow quality option; far lights off; occlusion culling; presets Low/Med/High/Ultra; fps cap 60/120/144/none + V-Sync; try DirectX 12 against Vulkan and keep the smoother;
+rewrite slow parts in C++ (GDExtension) now; no C#; threads where safe; test the Rapier physics plugin against Jolt; 60 Hz physics with smoothing; sounds capped ~32;
+phone stream encodes on a thread; target: steady 60, never dropping. OK to install Nsight and Rapier.
+
+## 13. Framecheck: an optimisation tool for AI agents (own folder Downloads/Framecheck, own private repo)
+- A separate program; agents use it as an MCP server. Works for any Godot game; Grimtown first. C++ for the measuring, Python for the MCP server and the report page.
+- Data: every frame time, worst 1%/0.1%, each spike with call stack and files loaded; CPU per system and function; GPU per pass (Godot timers and Nsight captures); memory and mid-game loading.
+- Runs: recorded scenarios (walk the town, shootout, explosion and fire, every map) and live play, also while the user plays. 30 s, 3 repeats. A "weaker PC" mode.
+- Agents can add their own scenarios and packages. One shared database on this PC logs what worked for each project, so the next time starts from the best.
+- Packages: switchable changes that could help, and asset-library plugins toggled on and off; hundreds. Plugins are downloaded into a sandbox folder and read first.
+- Picking: A/B on the same scenario, then the winners stacked. Rejected when screenshots differ a lot, new errors appear, or the game's tests fail. It suggests; the user approves.
+- Edits the real project, but on its own git branch; main changes only when the user approves; the user's uncommitted edits are never touched.
+- Report as a web page with charts. First job: find and fix Grimtown's 45 ms spike.

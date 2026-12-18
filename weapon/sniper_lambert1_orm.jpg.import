@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dyyboja6bp66w"
-path="res://.godot/imported/sniper_lambert1_orm.jpg-c3ad75a63ea60cc28a3d79a7d47f82b5.ctex"
+path.s3tc="res://.godot/imported/sniper_lambert1_orm.jpg-c3ad75a63ea60cc28a3d79a7d47f82b5.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3ebe6a80e26f9fec717738749a9f0656"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/sniper_lambert1_orm.jpg"
-dest_files=["res://.godot/imported/sniper_lambert1_orm.jpg-c3ad75a63ea60cc28a3d79a7d47f82b5.ctex"]
+dest_files=["res://.godot/imported/sniper_lambert1_orm.jpg-c3ad75a63ea60cc28a3d79a7d47f82b5.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://vje1ra4d0ssm"
-path="res://.godot/imported/smg_Mag__Barrel_orm.jpg-83494ce1c33e28ba850071de24562616.ctex"
+path.s3tc="res://.godot/imported/smg_Mag__Barrel_orm.jpg-83494ce1c33e28ba850071de24562616.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e9b4f48ba4907cdb7031d2d5c842e7dd"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://weapon/smg_Mag__Barrel_orm.jpg"
-dest_files=["res://.godot/imported/smg_Mag__Barrel_orm.jpg-83494ce1c33e28ba850071de24562616.ctex"]
+dest_files=["res://.godot/imported/smg_Mag__Barrel_orm.jpg-83494ce1c33e28ba850071de24562616.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

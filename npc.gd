@@ -895,13 +895,13 @@ func _react(after: float, what: Callable, travel := 0.0) -> void:
 
 
 ## A bang at `from`: the sound has to get here first.
-func hear(from: Vector3) -> void:
+func hear(from: Vector3, later := 0.0) -> void:
 	if not visible:
 		return                         # nobody at the moment
 	if inside() and not home.open and from.distance_to(global_position) > 12.0:
 		return                         # behind their own walls
 	_heard = from
-	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED)
+	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED + later)
 
 
 ## Something terrible happened in front of them.
