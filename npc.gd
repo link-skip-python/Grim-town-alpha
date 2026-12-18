@@ -81,6 +81,7 @@ var _drag_bone := ""           # somebody drags the body by this
 var _drag_to := Vector3.ZERO
 var _drag_until := 0.0
 var stashed := false           # hidden in a bin or a cupboard
+var asleep := false            # out cold from a sedative (butcher/butcher.gd): limp like the dead, but alive
 var cleaner := false           # comes with a mop when it is quiet again
 var _mopping := 0.0
 var _mop: Node3D
@@ -902,6 +903,40 @@ func hear(from: Vector3, later := 0.0) -> void:
 		return                         # behind their own walls
 	_heard = from
 	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED + later)
+
+
+## A needle in the neck from behind: a few unsteady moments, then they go limp and stay out for minutes.
+func sedate(from: Vector3) -> void:
+	if state >= State.STUNNED:
+		return
+	if partner:
+		end_chat()
+	_talking = false
+	asleep = true
+	state = State.STUNNED
+	_twitch = 0.0
+	_timer = INF
+	velocity = Vector3.ZERO
+	_show("_quiet_now")
+	var push := (global_position - from) * Vector3(1, 0, 1)
+	_react(0.6, func() -> void:
+		if not asleep:
+			return
+		_fall(middle_of() + Vector3(0, 0.4, 0), push.normalized() * 6.0 + Vector3(0, -2.0, 0))
+		state = State.DEAD
+		_died_at = Time.get_ticks_msec()
+		_clutch = false)
+
+
+## The sedative wore off: up, scared, away.
+func come_round() -> void:
+	if not asleep or state != State.DEAD or stashed:
+		return
+	asleep = false
+	mind.fear = 1.0
+	state = State.STUNNED
+	_twitch = 0.0
+	_timer = -1.0
 
 
 ## Something terrible happened in front of them.
@@ -2199,6 +2234,7 @@ func cowers_quietly() -> bool:
 
 
 func _anew(place: Vector3) -> void:
+	asleep = false
 	_torn_by.clear()
 	_peeking = false
 	_greeted = false

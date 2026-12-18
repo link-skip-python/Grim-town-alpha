@@ -19,6 +19,7 @@ var aiming := false
 var friend: Friend             # my body
 var gesture := 0
 var busy := false              # typing, or in a menu
+var slow := 1.0                # in the water, or carrying something heavy
 var dragging: Npc              # a body
 var _by := ""                  # what I hold it by
 var _down := 0.0
@@ -502,8 +503,8 @@ func _physics_process(delta: float) -> void:
 		input = Vector2.ZERO
 	if input != Vector2.ZERO and gesture == Friend.DANCE:
 		gesture = Friend.NOTHING
-	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming and not dragging and not low()
-	var speed := 5.2 if running else 1.25 if dragging else 1.3 if low() else 1.6 if aiming else 2.6
+	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming and not dragging and not low() and slow >= 1.0
+	var speed := (5.2 if running else 1.25 if dragging else 1.3 if low() else 1.6 if aiming else 2.6) * slow
 	if dragging:
 		_pull(delta)
 		if not dragging:

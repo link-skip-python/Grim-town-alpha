@@ -94,6 +94,8 @@ func build() -> void:
 	_furniture()
 	if kind in ["town", "night"]:
 		Grime.dress(self)
+		if Butcher.on and not Net.online:
+			Butcher.build(self)
 	await get_tree().process_frame
 	progress = 0.5
 	_bake()
@@ -107,6 +109,10 @@ static func storey(y: float) -> int:
 static func height_at(p: Vector3) -> float:
 	if place and place.inside:
 		return CURB + place.floor_at(p)
+	if Butcher.on and not Net.online:
+		var harbour := Butcher.height(p)
+		if not is_nan(harbour):
+			return harbour
 	var r := maxf(absf(p.x), absf(p.z))
 	if r > ROAD - 0.1:
 		for road in roads:

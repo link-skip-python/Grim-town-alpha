@@ -35,6 +35,8 @@ func virtual_button(name_: String, down: bool) -> void:
 	_virtual = true
 	if name_ in ["rt", "lt"]:
 		_virtual_triggers[0 if name_ == "rt" else 1] = down
+	elif name_ == "g":            # the Butcher's syringe: no button on a controller for it
+		_key(KEY_G, down)
 	elif NAMES.has(name_):
 		var e := InputEventJoypadButton.new()
 		e.device = -2

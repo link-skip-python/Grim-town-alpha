@@ -111,6 +111,22 @@ func later(seconds: float, what: Callable) -> void:
 	_landings[when].append(what)
 
 
+## A fast, big drop bursts when it hits: tiny droplets jump out ahead of it, and land a little further on.
+func _satellites(at: Vector3, normal: Vector3, speed: Vector3, wide: float, fast: float) -> void:
+	var along := speed - normal * speed.dot(normal)
+	var ahead := along.normalized() if along.length() > 0.2 else normal.cross(Vector3.UP).normalized()
+	if ahead == Vector3.ZERO:
+		ahead = normal.cross(Vector3.RIGHT).normalized()
+	var side := normal.cross(ahead).normalized()
+	var count := clampi(int((fast - 2.5) * 1.6), 1, 7)
+	for i in count:
+		var spread := randfn(0.0, 0.55)
+		var out := ahead.rotated(normal, spread) if normal != Vector3.ZERO else ahead
+		var far := wide * randf_range(1.8, 6.0) * (1.0 + 0.08 * fast)
+		var place := at + out * far + side * randfn(0.0, wide * 0.4) + normal * 0.002
+		Blood.here.drop(place, normal, out * fast * 0.6 + normal * -1.0, wide * randf_range(0.12, 0.3), 0.18)
+
+
 ## A drop that flies and leaves its stain. `size`: radius in the air.
 func toss(at: Vector3, speed: Vector3, size: float, span := 0.006, beads := 0.0, more_speed := Vector3.ZERO) -> void:
 	var land := flight(at, speed)
@@ -119,7 +135,10 @@ func toss(at: Vector3, speed: Vector3, size: float, span := 0.006, beads := 0.0,
 		return
 	var fast: float = land[3].length()
 	var wide := size * (1.9 + 0.28 * minf(fast, 8.0)) * randf_range(0.85, 1.15)
-	later(land[0], func() -> void: Blood.here.drop(land[1], land[2], land[3], wide, clampf(size * 130.0, 0.12, 0.6)))
+	later(land[0], func() -> void:
+		Blood.here.drop(land[1], land[2], land[3], wide, clampf(size * 130.0, 0.12, 0.6))
+		if fast > 3.0 and size > 0.0010:
+			_satellites(land[1], land[2], land[3], wide, fast))
 	if beads > 0.0:                    # a thread leaves a row of drops
 		for i in 3:
 			var other := flight(at, speed + more_speed * (0.3 + 0.3 * i))

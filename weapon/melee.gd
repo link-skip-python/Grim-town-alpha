@@ -258,6 +258,7 @@ func _land(which: int) -> void:
 	var reach: float = REACH[which]
 	weapon._sounds.whoosh.pitch_scale = randf_range(0.9, 1.1) * (1.5 if which == Weapon.KNIFE else 1.0)
 	weapon._sounds.whoosh.play()
+	_cast_off(which, cam)
 	var met := []                    # [person, hit, direction, how far off the middle]
 	if which in [Weapon.BAT, Weapon.SPIKED]:            # sweeps from the right to the left, through two people at most
 		for i in 11:
@@ -290,6 +291,27 @@ func _land(which: int) -> void:
 	if wall:
 		weapon.player.shake(0.015 if which != Weapon.KNIFE else 0.004)
 		Gore.here.sound("weapon/hit_wall.wav", wall.position, 0.0 if which != Weapon.KNIFE else -12.0, randf_range(0.55, 0.7))
+
+
+## Blood on what is swung comes off along the swing: a line of drops thrown from the tip, on walls, floor and ceiling.
+func _cast_off(which: int, cam: Camera3D) -> void:
+	if weapon.blood < 0.06 or not Settings.blood:
+		return
+	var b := cam.global_basis
+	var tip := cam.global_position + (-b.z) * 0.55 + b.x * 0.25
+	var way: Vector3                  # where the tip moves at the end of the swing
+	match which:
+		Weapon.AXE: way = (b.y * 0.7 + b.z * 0.7).normalized()          # the back-swing over the shoulder
+		Weapon.BAT, Weapon.SPIKED: way = (-b.x + b.z * 0.25).normalized()
+		_: way = (-b.x * 0.8 - b.y * 0.3).normalized()
+	var heavy := which in [Weapon.AXE, Weapon.BAT, Weapon.SPIKED]
+	var count := int(clampf(weapon.blood, 0.0, 1.0) * (22.0 if heavy else 10.0)) + 3
+	for i in count:
+		var t := float(i) / count                   # drops leave all along the arc
+		var at := tip + way * (t - 0.5) * 0.6
+		var fling := (way + Vector3(randfn(0, 0.08), randfn(0, 0.08), randfn(0, 0.08))).normalized() * randf_range(3.0, 7.5) * (1.0 if heavy else 0.6)
+		Drops.here.toss(at, fling, randf_range(0.0006, 0.0016) * (1.3 if heavy else 0.9))
+	weapon.bloody(-0.02)
 
 
 func _hit(which: int, person: Npc, hit: Dictionary, dir: Vector3) -> void:

@@ -171,6 +171,26 @@ func _maps() -> void:
 	_button(box, "Back", _main_menu, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
+## The Butcher: a story mode of our own. Alone only.
+func _butcher() -> void:
+	var box := _new_page(Color(0, 0, 0, 0.6), 760, true)
+	_scratched(_label(box, "The Grimtown Butcher", 54, Color(0.72, 0.05, 0.05)), 0.4).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var text := _label(box, "By day you are nobody: a quiet neighbour with a lockup by the harbour. Pick someone alone, come up behind them with the syringe, "
+		+ "and get them to Unit 7 before anyone notices. Plastic on the walls, heavy-duty bags, and the boat out past the last lights. Nobody can know.", 19, Color(0.82, 0.78, 0.72))
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 700
+	_space(box, 12)
+	_label(box, "G syringe   F drag   E use, bag, boat   W/S/A/D steer the boat", 16, Color(0.6, 0.56, 0.52)).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_space(box, 16)
+	for item: Array in [["Start by day", "town"], ["Start at night", "night"]]:
+		_carved(_button(box, item[0], func() -> void:
+			Butcher.on = true
+			Settings.map = item[1]
+			Settings.save()
+			_play_alone()))
+	_button(box, "Back", _main_menu, 300).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
 func _play_alone() -> void:
 	var which := _loads + 1
 	await load_town(Town.MAPS[Settings.map][0] + "...")
@@ -256,7 +276,8 @@ func _main_menu() -> void:
 	title.add_theme_color_override("font_outline_color", Color(0.10, 0.0, 0.0, 0.8))
 	_scratched(_label(box, "18+   EXTREME GORE", 22, Color(0.80, 0.76, 0.62)), 0.30)
 	_space(box, 44)
-	for item: Array in [["Play", _maps], ["Play with friends", _lobby.open], ["Let a friend play on a phone", _phone.bind(_main_menu)], ["Settings", _settings.bind(_main_menu)], ["Quit", get_tree().quit]]:
+	Butcher.on = false
+	for item: Array in [["Play", _maps], ["The Grimtown Butcher", _butcher], ["Play with friends", _lobby.open], ["Let a friend play on a phone", _phone.bind(_main_menu)], ["Settings", _settings.bind(_main_menu)], ["Quit", get_tree().quit]]:
 		_carved(_button(box, item[0], item[1]))
 
 

@@ -147,6 +147,10 @@ func _ready() -> void:
 	ready_to_play = true
 	town.progress = 1.0
 	set_process(true)
+	if Butcher.on and not Net.online and Town.kind in ["town", "night"]:
+		var butcher := Butcher.new()
+		butcher.game = self
+		add_child(butcher)
 	if capture_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
