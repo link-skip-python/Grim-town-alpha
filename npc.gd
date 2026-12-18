@@ -1155,6 +1155,7 @@ func _shout(file: String, pitch: float) -> void:
 	_words.hush()
 	_voice.stream = load("res://sounds/%s.wav" % file)
 	_voice.pitch_scale = pitch
+	SoundArrows.heard(global_position + Vector3(0, 1.5, 0), Color(0.95, 0.95, 0.95))
 	_voices += 1
 	_voice.play()
 	if file.begins_with("scream") or file.begins_with("shock"):

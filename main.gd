@@ -563,6 +563,7 @@ func _on_shot(from: Vector3, loudness: float) -> void:
 
 ## People within reach of a shot hear it.
 func shot_heard(from: Vector3, loudness: float) -> void:
+	SoundArrows.heard(from, Color(1.0, 0.25, 0.2))
 	if Net.joined:
 		return
 	var near := people.filter(func(p: Npc) -> bool: return p.global_position.distance_to(from) < loudness)
@@ -620,6 +621,7 @@ func boom(at: Vector3, normal: Vector3) -> void:
 		Gore.here.splashed.emit(5)
 	player.shake(0.09 / (1.0 + player.global_position.distance_to(at) * 0.12))
 	player.weapon._ears.blast(player.global_position.distance_to(at))
+	SoundArrows.heard(at, Color(1.0, 0.6, 0.15))
 	await get_tree().create_timer(Npc.SEES, false, true).timeout
 	var now := Time.get_ticks_msec()
 	if now - _crowd_at > 6000:          # one crowd screaming, not one for every blast
@@ -701,6 +703,7 @@ func _hud() -> void:
 	add_child(_heart)
 	var drops := ScreenBlood.new()
 	layer.add_child(drops)
+	layer.add_child(SoundArrows.new())
 	Gore.here.splashed.connect(drops.splash)
 	_state = _text(layer, Control.PRESET_CENTER_BOTTOM, 30)
 	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

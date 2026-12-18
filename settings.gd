@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "ear_ringing", "music", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "sound_arrows", "ear_ringing", "music", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -60,6 +60,7 @@ var big_magazines := false
 var crosshair := false    # without it: use the sights
 var dot := true           # the dot in the middle at all
 var sound_sim := true     # walls muffle sound, places echo (look/acoustics.gd)
+var sound_arrows := false     # arrows on screen point to loud sounds
 var ear_ringing := true   # loud bangs close by or indoors leave your ears ringing
 var hrtf := true          # headphones: hear what is above, behind and below
 var sniper_assist := false   # through the sniper scope the view leans towards the nearest head
