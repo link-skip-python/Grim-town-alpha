@@ -38,6 +38,10 @@ var _climb := {}               # over something: from, top, to, time, long
 var _dip := 0.0                # knees that give way when landing
 var _dip_speed := 0.0
 var _steps := 0.0
+var winded := 0.0                  # out of breath after running: 0 not at all, 1 gasping
+var _lungs := AudioStreamPlayer.new()
+var _next_breath := 0.0
+var _breathing_in := true
 var _moved := 0.0
 var _tilt := 0.0
 var _lamp: SpotLight3D
@@ -415,6 +419,7 @@ func recoil(amount: float, stay := 0.0) -> void:
 
 
 func _process(delta: float) -> void:
+	_breathe(delta)
 	if friend and (Net.online or is_down() or _hidden):
 		_hidden = is_down() or gesture != Friend.NOTHING
 		weapon.visible = not _hidden
@@ -538,6 +543,7 @@ func _physics_process(delta: float) -> void:
 		gesture = Friend.NOTHING
 	var running := Input.is_physical_key_pressed(KEY_SHIFT) and not aiming and not dragging and not low() and slow >= 1.0
 	var speed := (5.2 if running else 1.25 if dragging else 1.3 if low() else 1.6 if aiming else 2.6) * slow
+	winded = clampf(winded + delta * (0.075 if running and input != Vector2.ZERO else -0.045), 0.0, 1.0)
 	if dragging:
 		_pull(delta)
 		if not dragging:
@@ -555,3 +561,20 @@ func _physics_process(delta: float) -> void:
 			part.apply_impulse(-bump.get_normal() * Vector3(1, 0.2, 1) * speed * 1.4, bump.get_position() - part.global_position)
 	if not _up_and_down(delta):
 		Gore.here.walk(self, _yaw)
+
+
+## After running you hear yourself breathe: faster and louder the longer you ran, slowing as you get your breath back.
+func _breathe(delta: float) -> void:
+	_next_breath -= delta
+	if winded < 0.2 or _next_breath > 0.0 or is_down():
+		return
+	if _lungs.get_parent() == null:
+		_lungs.bus = &"World"
+		add_child(_lungs)
+	var hard := smoothstep(0.2, 1.0, winded)
+	_lungs.stream = load("res://sounds/body/breath_%s_%d.wav" % ["in" if _breathing_in else "out", randi_range(0, 2)])
+	_lungs.volume_db = lerpf(-26.0, -9.0, hard)
+	_lungs.pitch_scale = randf_range(0.95, 1.05) * lerpf(1.0, 1.12, hard)
+	_lungs.play()
+	_next_breath = lerpf(1.3, 0.62, hard) * (0.85 if _breathing_in else 1.15) * randf_range(0.92, 1.08)
+	_breathing_in = not _breathing_in
