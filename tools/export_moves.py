@@ -26,6 +26,25 @@ MOVES = {
     "buy": ("79_16", "loop", 2, 6), "type": ("79_85", "loop", 2, 6), "sit": ("114_05", "loop", 2, 7), "sit_b": ("13_04", "loop", 2, 7),
     "flinch": ("77_09", "once", 1.75, 4.3), "walk_scared": ("105_32", "go", .9, 1.8),
     "cold": ("79_68", "loop", 2, 6), "laugh": ("79_70", "loop", 2, 6), "upset": ("79_74", "loop", 2, 6),
+    # everyday things to do (people/acts.gd)
+    "stretch": ("77_21", "loop", 2, 6), "smoke": ("80_28", "loop", 2, 7), "chug": ("79_33", "loop", 2, 6), "soda": ("13_09", "loop", 2, 6),
+    "film": ("79_78", "loop", 2, 6), "dial": ("79_37", "loop", 2, 6), "headphones": ("79_79", "loop", 2, 6), "scroll": ("79_80", "loop", 2, 6),
+    "comb": ("79_84", "loop", 2, 6), "happy": ("79_69", "loop", 2, 6), "sad": ("79_71", "loop", 2, 6), "cheer": ("80_43", "loop", 2, 6),
+    "argue": ("80_48", "loop", 2, 6), "quarrel": ("18_10", "loop", 2, 6), "explain": ("18_08", "loop", 2, 6), "handshake": ("80_01", "loop", 2, 5),
+    "point": ("13_27", "loop", 2, 6), "traffic": ("13_26", "loop", 2, 6), "exercise": ("13_29", "loop", 2, 7), "shadowbox": ("13_17", "loop", 2, 6),
+    "taichi": ("12_04", "loop", 3, 9), "dig": ("79_04", "loop", 2, 6), "rake": ("79_87", "loop", 2, 6), "plant": ("79_27", "loop", 2, 6),
+    "paint": ("79_43", "loop", 2, 6), "chalk": ("79_31", "loop", 2, 6), "swat": ("79_88", "loop", 1.5, 5), "fish": ("79_34", "loop", 2, 7),
+    "sew": ("79_05", "loop", 2, 6), "chop": ("79_01", "loop", 2, 6), "pickup": ("80_08", "loop", 2, 5), "search": ("77_06", "loop", 2, 6),
+    "poke": ("77_07", "loop", 2, 6), "inspect": ("77_08", "loop", 2, 6), "wait_b": ("40_11", "loop", 3, 9), "torch": ("77_05", "loop", 3, 8),
+    "stand": ("77_02", "loop", 3, 8), "guard": ("76_04", "loop", 2, 5), "ready": ("77_03", "loop", 2, 5), "water": ("79_38", "loop", 2, 6),
+    "martini": ("79_39", "loop", 2, 6), "flex": ("79_94", "loop", 2, 5), "weights": ("79_93", "loop", 2, 6), "freeze": ("80_41", "loop", 2, 6),
+    "cry_b": ("80_45", "loop", 2, 6), "vacuum": ("79_77", "loop", 2, 6), "teeth": ("79_81", "loop", 2, 6), "shave": ("79_83", "loop", 2, 6),
+    "coffee": ("80_31", "loop", 2, 6), "tv": ("79_75", "loop", 2, 6), "teach": ("80_14", "loop", 2, 6), "box_carry": ("79_25", "loop", 2, 6),
+    "drums": ("79_18", "loop", 2, 6), "violin": ("79_17", "loop", 2, 6), "piano": ("79_19", "loop", 2, 6), "soup": ("79_42", "loop", 2, 6),
+    "batter": ("79_13", "loop", 2, 6), "bread": ("79_09", "loop", 2, 6), "picture": ("79_20", "loop", 2, 6), "deodorant": ("79_82", "loop", 2, 5),
+    # in danger
+    "punch": ("02_05", "loop", 1, 3), "kick": ("74_03", "loop", 1.2, 3), "throw": ("33_01", "loop", 2, 5), "threaten": ("22_20", "loop", 2, 5),
+    "creep": ("77_29", "go", .8, 1.8), "search_walk": ("77_25", "go", .8, 1.8),
 }
 
 

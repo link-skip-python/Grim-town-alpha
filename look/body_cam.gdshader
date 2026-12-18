@@ -17,7 +17,7 @@ void fragment() {
 	vec2 off = (UV - 0.5) * vec2(shape, 1.0);
 	float r2 = dot(off, off);
 	float corner = 0.25 * (shape * shape + 1.0);
-	float bend = 0.26 * strength + 1.15 * real;     // a real wide body camera: very round
+	float bend = 0.26 * strength + 0.5 * real;      // a real wide body camera: round, but not a fish eye
 	vec2 to = off * (1.0 + bend * r2) / (1.0 + bend * corner);      // the corners stay where they are
 	vec2 uv = to / vec2(shape, 1.0) + 0.5;
 	float tick = floor(TIME * 18.0);
