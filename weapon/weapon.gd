@@ -505,7 +505,7 @@ func _shoot_bullet(from: Vector3, dir: Vector3) -> void:
 	_bore(from, dir, wall, kind)
 	_meets(hurt, dir, kind, 0.0)
 	if wall:
-		_impact(wall.position, wall.normal)
+		_impact(wall.position, wall.normal, true, wall.collider)
 		if hurt and reach - hurt[-1][1][-1].last < 6.0:
 			stain = randf_range(0.3, 0.6)
 			Blood.here.mist(wall.position, wall.normal, dir, stain * 0.5, 0.6)
@@ -551,7 +551,7 @@ func _bore(from: Vector3, dir: Vector3, wall: Dictionary, kind: Dictionary) -> v
 		_meets(_people_along(from, dir, reach), dir, kind, clampf(1.0 - left / full, 0.25, 0.7))
 		_birds(from, from + dir * reach)
 		if wall:
-			_impact(wall.position, wall.normal, false)
+			_impact(wall.position, wall.normal, false, wall.collider)
 
 
 ## Nine pellets that fly apart. They stay in the first person they meet.
@@ -577,7 +577,7 @@ func _shoot_pellets(from: Vector3, dir: Vector3) -> void:
 			found.get_or_add(hurt[0][0], {}).get_or_add(hit.group, []).append(hit)
 		elif wall:
 			holes.append([wall.position, wall.normal])
-			_impact(wall.position, wall.normal, loud)
+			_impact(wall.position, wall.normal, loud, wall.collider)
 			loud = false
 	for person: Npc in found:
 		for group: int in found[person]:
@@ -813,7 +813,21 @@ func warhead() -> Node3D:
 
 
 ## A puff of dust, a sound, and a hole where a wall or the ground was hit.
-func _impact(at: Vector3, normal: Vector3, loud := true) -> void:
+## What a bullet hit is made of, for how it sounds: "metal" (cars), "wood" (things that move: furniture, crates) or "stone".
+static func stuff_of(what: Object) -> String:
+	var n := what as Node
+	for i in 5:
+		if n == null:
+			break
+		if n is Car:
+			return "metal"
+		n = n.get_parent()
+	if what is RigidBody3D:
+		return "wood"
+	return "stone"
+
+
+func _impact(at: Vector3, normal: Vector3, loud := true, what: Object = null) -> void:
 	var spot := Node3D.new()
 	player.game.add_child(spot)
 	var up := Vector3.RIGHT if absf(normal.y) > 0.9 else Vector3.UP
@@ -856,8 +870,18 @@ func _impact(at: Vector3, normal: Vector3, loud := true) -> void:
 	mark.visibility_range_end = 45.0
 	spot.add_child(mark)
 	var out := AudioStreamPlayer3D.new()
-	out.stream = load("res://weapon/hit_wall.wav")
-	out.volume_db = 4.0
+	match stuff_of(what):
+		"metal":
+			out.stream = load("res://sounds/impact/impactMetal_%s_%03d.wav" % ["heavy" if randf() < 0.5 else "medium", randi_range(0, 4)])
+			out.volume_db = 6.0
+			out.pitch_scale = randf_range(0.9, 1.1)
+		"wood":
+			out.stream = load("res://sounds/impact/impact%s_%03d.wav" % ["Wood_heavy" if randf() < 0.5 else "Plank_medium", randi_range(0, 4)])
+			out.volume_db = 4.0
+			out.pitch_scale = randf_range(0.9, 1.1)
+		_:
+			out.stream = load("res://weapon/hit_wall.wav")
+			out.volume_db = 4.0
 	spot.add_child(out)
 	if loud:
 		out.play()

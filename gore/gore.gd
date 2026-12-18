@@ -17,6 +17,7 @@ var _soon: Array[Callable] = []   # work that may wait a frame or two
 
 var _decals: Array[Node3D] = []
 var _walkers := {}
+var _stepping := 0             # footsteps playing now
 var _pieces: Array[RigidBody3D] = []
 static var _soft: PhysicsMaterial
 
@@ -296,6 +297,8 @@ func walk(who: Node3D, yaw: float) -> void:
 		return
 	var far: float = steps.last.distance_to(at)
 	steps.last = at
+	if far < 3.0:
+		_footstep(who, at, steps)
 	if far > 3.0 or not Settings.blood:
 		return
 	steps.side = -steps.side
@@ -314,6 +317,44 @@ func walk(who: Node3D, yaw: float) -> void:
 	if ground and ground.normal.y > 0.9:
 		Blood.here.shoe(ground.position, forward, steps.side, pow(steps.left / 24.0, 0.8))
 	steps.left -= 1
+
+
+## One step, by what is underfoot and what they wear: trainers are soft, boots heavy, heels click on hard floors.
+func _footstep(who: Node3D, at: Vector3, steps: Dictionary) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or _mute:
+		return
+	var me := who is Player
+	if not me and (cam.global_position.distance_squared_to(at) > 26.0 * 26.0 or _stepping > 10):
+		return
+	if not steps.has("shoe"):
+		var r := randf()
+		steps.shoe = "boots" if me else ("trainers" if r < 0.55 else "boots" if r < 0.85 else "heels")
+	var floor_ := "concrete"
+	var ground := _look_along(at + Vector3.UP * 0.4, Vector3.DOWN, 1.0)
+	var y: float = ground.position.y if ground else at.y
+	if y > 1.0 or ("home" in who and who.home and who.inside()):
+		floor_ = "carpet" if int(floor(y / 3.0)) % 2 == 1 or (who.has_method("inside") and who.inside() and absi(hash(who.home)) % 3 == 0) else "wood"
+	elif Town.ground_at(at) == "grass":
+		floor_ = "grass"
+	var fast := 0.0
+	if "velocity" in who:
+		fast = clampf((who.velocity.length() - 1.4) / 3.5, 0.0, 1.0)
+	var loud := (-17.0 if me else -13.0) + fast * 5.0
+	var pitch := randf_range(0.92, 1.08)
+	match steps.shoe:
+		"boots":
+			loud += 2.0
+			pitch *= 0.88
+		"trainers":
+			loud -= 3.0
+		"heels":
+			if floor_ != "grass" and floor_ != "carpet":
+				loud += 3.0
+				pitch *= 1.35
+	var s := sound("sounds/steps/%s_%03d.wav" % [floor_, randi_range(0, 4)], at + Vector3.UP * 0.05, loud, pitch, &"World", 3.0)
+	_stepping += 1
+	s.finished.connect(func() -> void: _stepping -= 1)
 
 
 ## A puddle that slowly spreads under somebody.
