@@ -191,3 +191,23 @@ phone stream encodes on a thread; target: steady 60, never dropping. OK to insta
 - Picking: A/B on the same scenario, then the winners stacked. Rejected when screenshots differ a lot, new errors appear, or the game's tests fail. It suggests; the user approves.
 - Edits the real project, but on its own git branch; main changes only when the user approves; the user's uncommitted edits are never touched.
 - Report as a web page with charts. First job: find and fix Grimtown's 45 ms spike.
+
+## 14. Sound system (answers, 18 Dec 2026)
+
+- Full sound simulation: walls muffle, sound bends round corners, echoes, delay over distance. **Steam Audio** GDExtension (download approved). Headphone 3D (HRTF) as an option. Reverb per room (small rooms boxy, halls, streets, tunnels).
+- Guns: layered (close crack, body, far boom, echo tail off buildings) + ear ringing after close/indoor bangs (option). Silencer for guns. Bullets that miss you: whizz + crack.
+- Sounds from free CC0 / royalty-free packs (downloads approved: Sonniss GDC bundles, Freesound CC0). Stored as WAV.
+- Ambience: traffic and city hum, nature (birds by day, crickets and dogs at night, wind), crowd murmur, weather.
+- Footsteps per surface and per shoe. People hear everything (glass, screams, running, doors, crashes), not only shots. No stealth meter.
+- Music: only **your song "Jane" (The Long Faces)**, a local file in `music/` (never on GitHub). From the first kill: slow motion, then it drops at 0:11, loops from 0:11; a switch turns it off. DONE.
+- Radios and speakers you can turn on and shoot. Many more voices and lines (Kokoro). More screams per person, matching the injury. Gore squelch stays out. Impacts per material. Melee: whoosh and thuds by target, no squelch.
+- Cars: engines that rev, crashes, alarms, radios. Police: sirens with Doppler, radio chatter, megaphone, helicopter.
+- Objects: physics impacts by weight and material, doors creak and slam, glass tinkles, bins, bottles and cans.
+- You: breathing, heartbeat, clothes rustle, gear rattle. Underwater: muffled, bubbles, boat engine.
+- Weather: rain by surface, thunder delay, wind, muffled indoors. 64 sounds at once. Full mixer in the settings.
+- No captions. Sound direction arrows as an option. Body cam: cheap mic (clipping, wind, compression).
+- Distant screams. No audio on the phone page. Multiplayer: friends' sounds in full 3D.
+- Buildings: shops (tills, fridges, bells, café), flats (TV, arguments, music through walls), factory and hospital, pub.
+- Explosions: big with debris, glass and car alarms. Animals: real ones later.
+- Testing with burner copies. Framecheck measures audio cost too.
+- Order: Jane first (done), then the smarter people, then sound. After that: real animals, then optimising and an .exe.

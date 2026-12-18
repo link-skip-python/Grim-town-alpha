@@ -651,6 +651,7 @@ func _start_a_chat() -> void:
 func _hud() -> void:
 	var layer := hud
 	add_child(layer)
+	add_child(Song.new())
 	cam = BodyCam.new()
 	cam.game = self
 	add_child(cam)

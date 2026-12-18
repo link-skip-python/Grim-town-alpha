@@ -414,6 +414,8 @@ func _remove(id: int) -> void:
 
 
 func score(by: int, what: String, count := 1) -> void:
+	if what == "kills" and by == me and count > 0:
+		Song.first_kill()
 	if hosting and stats.has(by) and count > 0:
 		stats[by][what] += count
 		_stats.rpc(stats)
