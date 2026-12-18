@@ -8,6 +8,12 @@ extends Node
 static var on := false
 static var _runtime_config: Resource
 static var _configs := {}          # unit size -> ResonancePlayerConfig
+static var here: Acoustics
+var _game: Node3D
+var _holders := {}                 # "brick" / "glass" -> what holds that shape now
+var _redo := {}                    # which of them to make again
+var _again := -1.0                 # seconds until the shape is made again after walls or windows broke
+var _making := false
 const REVERB_BUS := &"ResonanceReverb"
 
 
@@ -69,8 +75,35 @@ func setup(game: Node3D) -> void:
 	var runtime: Node = ClassDB.instantiate(&"ResonanceRuntime")
 	runtime.set(&"runtime", config)
 	add_child(runtime)
+	_game = game
+	here = self
 	await _shape_of(game)
 	on = true
+
+
+## A wall was blown open or a window broke: the sound gets through there now. Made again a moment later,
+## once for everything that broke at about the same time.
+static func changed(walls := false) -> void:
+	if here and on:
+		here._redo["brick" if walls else "glass"] = true
+		if here._again < 0.0:
+			here._again = 2.0
+
+
+func _process(delta: float) -> void:
+	if _again < 0.0 or _making:
+		return
+	_again -= delta
+	if _again < 0.0:
+		_making = true
+		var parts := _redo.keys()
+		_redo.clear()
+		var old := parts.map(func(p: String) -> Node: return _holders.get(p))
+		await _shape_of(_game, parts)     # the old shape stays until the new one is there
+		for h: Node in old:
+			if is_instance_valid(h):
+				h.queue_free()
+		_making = false
 
 
 ## Where you hear from: under the camera.
@@ -93,7 +126,7 @@ func _reverb_bus() -> void:
 
 
 ## Every solid wall, floor and window of the map as triangles: brick for the walls, glass for the windows.
-func _shape_of(game: Node3D) -> void:
+func _shape_of(game: Node3D, parts := ["brick", "glass"]) -> void:
 	var walls := SurfaceTool.new()
 	var glass := SurfaceTool.new()
 	walls.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -105,6 +138,8 @@ func _shape_of(game: Node3D) -> void:
 		if solid.collision_layer & Ragdoll.WORLD == 0 and solid.collision_layer & Pane.LAYER == 0:
 			continue
 		var is_glass := solid.collision_layer & Pane.LAYER != 0 and solid.collision_layer & Ragdoll.WORLD == 0
+		if not ("glass" if is_glass else "brick") in parts:
+			continue
 		for shape_node: Node in solid.get_children():
 			var cs := shape_node as CollisionShape3D
 			if cs == null or cs.disabled or cs.shape == null:
@@ -121,12 +156,13 @@ func _shape_of(game: Node3D) -> void:
 		if n % 400 == 0:
 			await get_tree().process_frame
 	for part: Array in [[walls, "brick", counts[0]], [glass, "glass", counts[1]]]:
-		if part[2] == 0:
+		if part[2] == 0 or not part[1] in parts:
 			continue
 		var holder := MeshInstance3D.new()         # never drawn: it only holds the shape
 		holder.layers = 0
 		holder.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(holder)
+		_holders[part[1]] = holder
 		var geo: Node3D = ClassDB.instantiate(&"ResonanceGeometry")
 		geo.set(&"geometry_override", (part[0] as SurfaceTool).commit())
 		geo.set(&"material", load("res://addons/nexus_resonance/materials/%s.tres" % part[1]))

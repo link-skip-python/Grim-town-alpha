@@ -325,6 +325,7 @@ func burst(push: Vector3, hard := 5.0) -> void:
 	Gore.here.sound("sounds/glass.wav", global_position, 3.0, randf_range(0.88, 1.12))
 	if Room.game and Room.game.has_method("noticed"):
 		Room.game.noticed(global_position, 18.0, 0.35)
+	Acoustics.changed()
 	var teeth: Array[Bit] = []
 	for bit: Bit in _bits.duplicate():
 		if bit.framed and randf() < (0.6 if hard < 2.0 else 0.35):

@@ -28,6 +28,7 @@ static func open(room: Room, at: Vector3) -> void:
 		broke = true
 	if broke:
 		room.merge()
+		Acoustics.changed(true)
 		Gore.here.sound("sounds/debris.mp3", at, 6.0, 0.8)
 
 
