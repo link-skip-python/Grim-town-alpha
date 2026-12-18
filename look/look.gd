@@ -26,6 +26,11 @@ var _seen := 0.0
 var _check := 0.0
 
 
+## NVIDIA DLSS runs here: an RTX card, the add-on loaded and NVIDIA's files on this PC.
+static func has_dlss() -> bool:
+	return Engine.has_singleton("LatencyUpscaling") and Engine.get_singleton("LatencyUpscaling").is_dlss_supported()
+
+
 func _ready() -> void:
 	var material := PanoramaSkyMaterial.new()
 	_panorama = material
@@ -149,14 +154,25 @@ func adjust() -> void:
 	_sky()
 	var view := get_viewport()
 	view.use_taa = false
-	if Settings.upscaling == 0:
+	var dlss := Settings.upscaling >= 4 and Look.has_dlss()
+	if Engine.has_singleton("LatencyUpscaling"):      # NVIDIA's add-on takes Godot's FSR 2 slot over and picks the size itself
+		var nv := Engine.get_singleton("LatencyUpscaling")
+		nv.set("dlss_enabled", dlss)
+		if dlss:
+			nv.set("dlss_quality", [1, 2, 3, 4][Settings.upscaling - 4])
+	if dlss:
+		view.msaa_3d = Viewport.MSAA_DISABLED
+		view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		view.scaling_3d_scale = 1.0
+		view.fsr_sharpness = 0.5
+	elif Settings.upscaling == 0:
 		view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		view.scaling_3d_scale = 1.0
 		view.msaa_3d = Viewport.MSAA_4X
 	else:
 		view.msaa_3d = Viewport.MSAA_DISABLED
 		view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
-		view.scaling_3d_scale = [1.0, 0.77, 0.67, 0.5][Settings.upscaling]
+		view.scaling_3d_scale = [1.0, 0.77, 0.67, 0.5, 0.67, 0.67, 0.67, 0.67][Settings.upscaling]     # DLSS missing: FSR 2 balanced
 		view.fsr_sharpness = 0.5
 	view.mesh_lod_threshold = 1.5 / Settings.detail
 	if mood:

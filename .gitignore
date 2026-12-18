@@ -3,3 +3,5 @@
 __pycache__/
 # the song stays on this PC
 music/
+# NVIDIA's DLSS files: fetched on this PC under NVIDIA's licence, never on GitHub
+addons/latency_upscaling/bin/nvidia/
