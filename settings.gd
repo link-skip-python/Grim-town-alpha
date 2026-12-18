@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "ear_ringing", "music", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "ear_ringing", "music", "fullscreen", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -46,6 +46,10 @@ var show_fps := false
 var volume := 0.8
 var screams := 0.8
 var voices := 0.9
+var guns := 0.9
+var steps := 0.8           # footsteps
+var town := 0.8            # birds, wind, rain, the city hum
+var song_volume := 0.9
 var subtitles := true     # what people say, above their heads
 var mouse := 1.0
 var movement := 1.0       # how much the camera moves along with every step
@@ -100,6 +104,9 @@ func _ready() -> void:
 	rough.post_gain = -6.0
 	AudioServer.add_bus_effect(bus + 4, rough)
 	AudioServer.add_bus_effect(bus + 4, thin)
+	AudioServer.add_bus(bus + 5)
+	AudioServer.set_bus_name(bus + 5, "Steps")
+	AudioServer.set_bus_send(bus + 5, &"World")
 	var echo := AudioEffectReverb.new()
 	echo.wet = 0.0
 	AudioServer.add_bus_effect(bus + 2, echo)
@@ -164,6 +171,10 @@ func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Screams"), linear_to_db(maxf(screams, 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Voices"), linear_to_db(maxf(voices, 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Guns"), linear_to_db(maxf(guns, 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Steps"), linear_to_db(maxf(steps, 0.0001)))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Song"), linear_to_db(maxf(song_volume, 0.0001)))
+	# "Outside" (town) is set by look/ambience.gd, which also turns it down indoors
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN) != fullscreen:
 		DisplayServer.window_set_mode(mode)

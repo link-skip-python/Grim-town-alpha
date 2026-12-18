@@ -38,7 +38,8 @@ func _process(delta: float) -> void:
 		return
 	var inside := _inside()                                   # indoors: muffled, and quieter
 	_dull.cutoff_hz = lerpf(_dull.cutoff_hz, lerpf(20000.0, 650.0, inside), 1.0 - exp(-3.0 * delta))
-	AudioServer.set_bus_volume_db(_outside, lerpf(AudioServer.get_bus_volume_db(_outside), -9.0 * inside, 1.0 - exp(-3.0 * delta)))
+	var goal := -9.0 * inside + linear_to_db(maxf(Settings.town, 0.0001))
+	AudioServer.set_bus_volume_db(_outside, lerpf(AudioServer.get_bus_volume_db(_outside), goal, 1.0 - exp(-3.0 * delta)))
 	var rain: float = game.weather.amount if game and game.weather else 0.0
 	for k: String in _next:
 		_next[k] -= delta

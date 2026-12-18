@@ -352,7 +352,7 @@ func _footstep(who: Node3D, at: Vector3, steps: Dictionary) -> void:
 			if floor_ != "grass" and floor_ != "carpet":
 				loud += 3.0
 				pitch *= 1.35
-	var s := sound("sounds/steps/%s_%03d.wav" % [floor_, randi_range(0, 4)], at + Vector3.UP * 0.05, loud, pitch, &"World", 3.0)
+	var s := sound("sounds/steps/%s_%03d.wav" % [floor_, randi_range(0, 4)], at + Vector3.UP * 0.05, loud, pitch, &"Steps", 3.0)
 	_stepping += 1
 	s.finished.connect(func() -> void: _stepping -= 1)
 
