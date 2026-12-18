@@ -54,3 +54,22 @@ for i in range(4):
     parts = [np.zeros(int(R * 0.05)), squelch(rng, 0.09), voice(rng, rng.uniform(1.4, 3.2)), squelch(rng, 0.22), np.zeros(int(R * 0.05))]
     save(f"radio_chatter_{i}.wav", np.concatenate(parts))
 print("ok")
+
+
+def dies(seed):
+    """A radio or TV shot to bits: a burst of static that crackles, stutters and pops out."""
+    rng = np.random.default_rng(seed)
+    n = int(R * 1.1); t = np.arange(n) / R
+    hiss = bp(rng.normal(0, 1, n), 600, 6000, 2)
+    gate = (rng.random(n // 200 + 1) < np.linspace(0.95, 0.15, n // 200 + 1)).repeat(200)[:n]
+    pops = np.zeros(n)
+    for _ in range(14):
+        a = rng.integers(0, n - 400)
+        pops[a:a + 60] += rng.uniform(-1, 1) * np.exp(-np.arange(60) / 10)
+    hum = np.sin(2 * np.pi * 50 * t) * 0.3 * np.exp(-t / 0.4)
+    return (hiss * gate * np.exp(-t / 0.5) + pops * 1.5 + hum)
+
+
+for i in range(2):
+    save(f"radio_dies_{i}.wav", dies(90 + i))
+print("dies ok")

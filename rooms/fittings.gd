@@ -15,7 +15,13 @@ func sound_of(file: String, at: Vector3, volume := 0.0, near := 3.0) -> AudioStr
 	return s
 
 
+static func _was_on(s: AudioStreamPlayer3D) -> bool:
+	return s.get_meta("was", false)          # before it was last switched (a shot switches it off first)
+
+
 static func _run(s: AudioStreamPlayer3D, on: bool) -> void:
+	s.set_meta("was", s.get_meta("on", false))
+	s.set_meta("on", on)
 	if on:
 		s.play()
 	else:
@@ -52,6 +58,7 @@ func television(x: float, d: float, yaw: float, y: float, on := true) -> void:
 	t.breaks = 0.24
 	t.breaking = func() -> void:
 		Gore.here.sound("sounds/glass.wav", global_transform * front, -4.0, 1.4)
+		Gore.here.sound("sounds/radio_dies_%d.wav" % randi_range(0, 1), global_transform * front, -6.0, randf_range(0.9, 1.1))
 		sparks(front)
 	t.position = front
 	add_child(t)
@@ -64,7 +71,14 @@ func radio(x: float, d: float, yaw: float, y: float, on := false) -> void:
 	var tune := sound_of("radio", at, -5.0, 3.0)
 	var t := Thing.new(["Turn the radio on", "Turn the radio off"], func(is_on: bool) -> void: _run(tune, is_on))
 	t.breaks = 0.18
-	t.breaking = func() -> void: sparks(at)
+	t.breaking = func() -> void:
+		sparks(at)
+		Gore.here.sound("sounds/radio_dies_%d.wav" % randi_range(0, 1), global_transform * at, -7.0, randf_range(0.9, 1.1))
+		if _was_on(tune):                # the song slurs down and dies
+			tune.play(randf() * 20.0)
+			var slur := tune.create_tween()
+			slur.tween_property(tune, "pitch_scale", 0.25, 0.7).set_ease(Tween.EASE_IN)
+			slur.tween_callback(tune.stop)
 	t.position = at
 	add_child(t)
 	t.turn.call_deferred(on)
