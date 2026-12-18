@@ -60,6 +60,7 @@ func _ready() -> void:
 	set_process(false)
 	await town.build()
 	add_child(Gore.new())
+	add_child(Casings.new())
 	var acoustics := Acoustics.new()
 	add_child(acoustics)
 	await acoustics.setup(self)

@@ -631,40 +631,13 @@ func _shoot_flames(from: Vector3, dir: Vector3) -> void:
 
 ## An empty case, out of the right side.
 func _throw_case() -> void:
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.amount = 1
-	p.lifetime = 0.7
-	p.explosiveness = 1.0
-	p.local_coords = false
-	p.direction = Vector3(1, 0.7, 0.15)
-	p.spread = 10.0
-	p.initial_velocity_min = 1.8
-	p.initial_velocity_max = 2.6
-	p.gravity = Vector3(0, -9.8, 0)
-	p.particle_flag_rotate_y = true
-	p.angle_max = 360.0
+	if Casings.here == null:
+		return
 	var big := current == SHOTGUN
-	var tube := CylinderMesh.new()
-	tube.top_radius = 0.0095 if big else 0.0045
-	tube.bottom_radius = tube.top_radius
-	tube.height = 0.062 if big else 0.032 if current in [RIFLE, MG, SNIPER] else 0.018
-	tube.radial_segments = 10
-	tube.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.45, 0.03, 0.02) if big else Color(0.72, 0.52, 0.22)
-	mat.metallic = 0.0 if big else 0.9
-	mat.roughness = 0.4
-	tube.material = mat
-	p.mesh = tube
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	p.position = _hip[current] + _guns[current].transform * {PISTOL: Vector3(0.03, 0.075, 0), RIFLE: Vector3(-0.02, 0.06, 0.01), SHOTGUN: Vector3(-0.28, -0.01, -0.13), SMG: Vector3(0.08, 0.07, 0.02), MG: Vector3(-0.05, 0.05, 0.03), SNIPER: Vector3(-0.12, 0.09, 0.02)}[current]
-	p.emitting = true
-	get_tree().create_timer(1.0).timeout.connect(p.queue_free)
-	var ring: AudioStreamPlayer = _sounds.shell_drop if big else _sounds.casing
-	if big or not ring.playing:
-		get_tree().create_timer(0.5).timeout.connect(ring.play)
+	var long := 0.062 if big else 0.032 if current in [RIFLE, MG, SNIPER] else 0.018
+	var port: Vector3 = {PISTOL: Vector3(0.03, 0.075, 0), RIFLE: Vector3(-0.02, 0.06, 0.01), SHOTGUN: Vector3(-0.28, -0.01, -0.13), SMG: Vector3(0.08, 0.07, 0.02), MG: Vector3(-0.05, 0.05, 0.03), SNIPER: Vector3(-0.12, 0.09, 0.02)}.get(current, Vector3(0.03, 0.075, 0))
+	var at: Vector3 = global_transform * (_hip[current] + _guns[current].transform * port)
+	Casings.here.throw(at, (global_basis * Vector3(1, 0.25, 0.15)).normalized(), big, long)
 
 
 ## Let the other PCs see and hear it.
