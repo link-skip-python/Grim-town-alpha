@@ -162,6 +162,18 @@ func _begin(energy: float, reach: float) -> void:
 		_light.set_meta("energy", energy)
 		add_child(_light)
 		_light.position.y = 0.6
+		_all.append(_embers())
+		add_child(_all[-1])
+		var heat := MeshInstance3D.new()         # hot air wavering above it
+		var quad := QuadMesh.new()
+		quad.size = Vector2(1.1, 1.8)
+		heat.mesh = quad
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://gore/heat.gdshader")
+		heat.material_override = mat
+		heat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		heat.position.y = 1.4
+		add_child(heat)
 	if _heard < SOUNDS:
 		_heard += 1
 		_voice = AudioStreamPlayer3D.new()
@@ -203,6 +215,42 @@ func _process(delta: float) -> void:
 			var off := (p.middle_of() if p.body.doll else p.global_position) - global_position
 			if Vector2(off.x, off.z).length() < 0.6 and absf(off.y) < 1.0:
 				p.ignite(by)
+
+
+## Sparks of glowing ash rising and drifting.
+static func _embers() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 10
+	p.lifetime = 2.2
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.3
+	p.direction = Vector3.UP
+	p.spread = 25.0
+	p.initial_velocity_min = 0.7
+	p.initial_velocity_max = 1.6
+	p.gravity = Vector3(0.15, 0.25, 0.0)
+	p.damping_min = 0.2
+	p.damping_max = 0.6
+	var dot := SphereMesh.new()
+	dot.radius = 0.006
+	dot.height = 0.012
+	dot.radial_segments = 6
+	dot.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.55, 0.15)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.45, 0.1)
+	mat.emission_energy_multiplier = 5.0
+	dot.material = mat
+	p.mesh = dot
+	p.scale_amount_curve = Curve.new()
+	p.scale_amount_curve.add_point(Vector2(0, 1))
+	p.scale_amount_curve.add_point(Vector2(0.8, 0.6))
+	p.scale_amount_curve.add_point(Vector2(1, 0))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
 
 
 ## Goes out; the last flames and the smoke may rise first.
