@@ -60,7 +60,7 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-
 
   <h3>4. Playing with others</h3>
   <ul>
-    <li>Multiplayer games connect your PC directly to other players' PCs. Only play with people you trust, and do not share anything private in player names or chat.</li>
+    <li>Multiplayer games connect your PC to the host's PC: directly on the same network, or through Cloudflare when the host lets friends join over the internet. Anyone who has the join code (and the password, if there is one) can try to join, so only share it with people you trust. Only play with people you trust, and do not share anything private in player names or chat.</li>
     <li>Do not use Grimtown, its chat, or its Discord features to harass, threaten or target real people.</li>
     <li>Do not cheat in, attack or disrupt other players' games or PCs.</li>
   </ul>
@@ -91,6 +91,7 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-
       <tr><td>The people in the Discord voice call you are in: their user IDs, names or nicknames, profile pictures, and whether they are talking, muted or deafened</td><td>The call list on the side of the screen</td><td>Read from the Discord app on your PC and shown only on your screen. Kept in memory only, never saved or sent anywhere. Profile pictures are downloaded from Discord's own image servers.</td></tr>
       <tr><td>A Discord sign-in key (an OAuth2 token), after you click Authorize in Discord</td><td>So Discord lets the game read your current call without asking every time</td><td>Saved in Grimtown's settings folder on your PC, and sent only to Discord (discord.com) to sign in and renew the key</td></tr>
       <tr><td>Your player name and character look</td><td>So other players see you in multiplayer</td><td>Shared with the players in your multiplayer game, and with people on your local network who look for open games</td></tr>
+      <tr><td>Game traffic when a game is hosted over the internet: moves, shots, chat and the players' information above, and IP addresses</td><td>So friends on other networks can join with a code</td><td>Passes through Cloudflare's network between the players and the host, only while such a game is open. <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's Privacy Policy</a> covers its part.</td></tr>
       <tr><td>Your settings</td><td>To remember your choices</td><td>Saved in Grimtown's settings folder on your PC only</td></tr>
     </tbody>
   </table>

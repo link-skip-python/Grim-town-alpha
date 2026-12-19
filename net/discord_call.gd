@@ -16,6 +16,10 @@ var _thread: Thread
 var _lock := Mutex.new()
 var _members := {}                 # user id -> {name, avatar, muted, deaf, talking}
 var _channel := ""
+var _quit := false
+var _pinged := false
+var _activity := {}
+var _untold := false
 var _changed := false
 var _given_up := false             # you said no to the question, or the secret is wrong: not again this time
 var _box: VBoxContainer
@@ -39,8 +43,6 @@ func _ready() -> void:
 	_box.add_theme_constant_override("separation", 4)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_box)
-	if _secret == "":
-		return
 	_thread = Thread.new()
 	_thread.start(_listen)
 
@@ -184,25 +186,52 @@ static func _round() -> ShaderMaterial:
 
 # -- talking to Discord, on its own thread (the pipe waits, the game must not) ----------------------------
 
+## One connection for everything: Discord leaves the next ones hanging when a few come within a minute.
 func _listen() -> void:
-	while not _given_up:
-		var pipe := _open()
+	while not _quit:
+		var pipe := _open() if Settings.discord else null
 		if pipe == null:
 			_clear()
-			OS.delay_msec(15000)                   # Discord is not running: look again later
+			_rest(15000 if Settings.discord else 1000)      # Discord is not running: look again later
 			continue
-		if _sign_in(pipe):
+		_lock.lock()
+		_untold = true                            # what you are doing, for this connection too
+		_lock.unlock()
+		var signed := _wants_calls() and _sign_in(pipe)
+		if signed:
 			_send(pipe, 1, {"cmd": "SUBSCRIBE", "evt": "VOICE_CHANNEL_SELECT", "args": {}, "nonce": _nonce()})
 			_send(pipe, 1, {"cmd": "GET_SELECTED_VOICE_CHANNEL", "args": {}, "nonce": _nonce()})
-			while true:                            # what Discord says from now on
-				var got := _read(pipe)
-				if got.is_empty():
-					break
-				_heard(pipe, got)
+		while Settings.discord and (signed or not _wants_calls()):
+			var got := _read(pipe)                # what Discord says from now on
+			if got.is_empty():
+				break
+			_heard(pipe, got)
+		_send(pipe, 2, {})
 		pipe.close()
 		_clear()
-		if not _given_up:
-			OS.delay_msec(5000)
+		_rest(5000)
+
+
+func _wants_calls() -> bool:
+	return Settings.discord_calls and _secret != "" and not _given_up
+
+
+## What your profile should say; sent as soon as the connection is free.
+func tell(activity: Dictionary) -> void:
+	_lock.lock()
+	_activity = activity
+	_untold = true
+	_lock.unlock()
+
+
+func _tell_now(pipe: FileAccess) -> void:
+	_lock.lock()
+	var send := _untold and not _activity.is_empty()
+	var activity := _activity
+	_untold = false
+	_lock.unlock()
+	if send:
+		_send(pipe, 1, {"cmd": "SET_ACTIVITY", "nonce": _nonce(), "args": {"pid": OS.get_process_id(), "activity": activity}})
 
 
 func _heard(pipe: FileAccess, got: Dictionary) -> void:
@@ -285,6 +314,8 @@ func _sign_in(pipe: FileAccess) -> bool:
 	var answer := _read(pipe)
 	while answer.get("cmd") == "DISPATCH":
 		answer = _read(pipe)
+	if _quit or answer.is_empty():
+		return false
 	if answer.get("evt") == "ERROR" or not answer.get("data") is Dictionary or not answer.data.has("code"):
 		_given_up = true                          # you said no: not asked again until the game starts again
 		return false
@@ -322,19 +353,19 @@ func _post(fields: Dictionary) -> Dictionary:
 	if web.connect_to_host("discord.com", 443, TLSOptions.client()) != OK:
 		return {}
 	var waited := 0
-	while web.get_status() in [HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING] and waited < 15000:
+	while web.get_status() in [HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING] and waited < 15000 and not _quit:
 		web.poll()
 		OS.delay_msec(20)
 		waited += 20
 	if web.get_status() != HTTPClient.STATUS_CONNECTED:
 		return {}
 	web.request(HTTPClient.METHOD_POST, "/api/oauth2/token", ["Content-Type: application/x-www-form-urlencoded", "User-Agent: Grimtown"], web.query_string_from_dict(fields))
-	while web.get_status() == HTTPClient.STATUS_REQUESTING and waited < 30000:
+	while web.get_status() == HTTPClient.STATUS_REQUESTING and waited < 30000 and not _quit:
 		web.poll()
 		OS.delay_msec(20)
 		waited += 20
 	var body := PackedByteArray()
-	while web.get_status() == HTTPClient.STATUS_BODY and waited < 30000:
+	while web.get_status() == HTTPClient.STATUS_BODY and waited < 30000 and not _quit:
 		web.poll()
 		var chunk := web.read_response_body_chunk()
 		if chunk.is_empty():
@@ -353,10 +384,12 @@ func _open() -> FileAccess:
 		var pipe := FileAccess.open("\\\\?\\pipe\\discord-ipc-%d" % i, FileAccess.READ_WRITE)
 		if pipe == null:
 			continue
+		_pinged = true                             # no ping before Discord has said hello
 		if _send(pipe, 0, {"v": 1, "client_id": Discord.APP_ID}):
 			var ready := _read(pipe)
 			if ready.get("evt") == "READY":
 				me = str(ready.data.user.id)
+				_pinged = false
 				return pipe
 		pipe.close()
 	return null
@@ -375,12 +408,52 @@ static func _send(pipe: FileAccess, op: int, what: Dictionary) -> bool:
 	return pipe.get_error() == OK
 
 
-static func _read(pipe: FileAccess) -> Dictionary:
-	var op := pipe.get_32()
-	var size := pipe.get_32()
-	if pipe.get_error() != OK or size <= 0 or size > 1048576:
-		return {}
-	var got: Variant = JSON.parse_string(pipe.get_buffer(size).get_string_from_utf8())
-	if op == 2 or not got is Dictionary:
-		return {}
-	return got
+## What Discord says next. A read waits until something comes, and the game could not close meanwhile. So there is
+## always a ping on its way that Discord answers at once, and between two pings the game may stop.
+func _read(pipe: FileAccess) -> Dictionary:
+	while not _quit:
+		if not _pinged:
+			_pinged = _send(pipe, 3, {"n": 1})
+			if not _pinged:
+				return {}
+		var op := pipe.get_32()
+		var size := pipe.get_32()
+		if pipe.get_error() != OK or size <= 0 or size > 1048576:
+			return {}
+		var got: Variant = JSON.parse_string(pipe.get_buffer(size).get_string_from_utf8())
+		if op == 4:                                # the answer: nothing (more) to tell
+			_pinged = false
+			_tell_now(pipe)
+			OS.delay_msec(50)
+		elif op == 3 and got is Dictionary:
+			_send(pipe, 4, got)
+		elif op == 2 or not got is Dictionary:
+			return {}
+		elif got.get("cmd") == "SET_ACTIVITY":
+			if got.get("evt") == "ERROR":
+				push_warning("Discord: " + str(got.get("data")))
+		else:
+			return got
+	return {}
+
+
+func _rest(msec: int) -> void:
+	var until := Time.get_ticks_msec() + msec
+	while not _quit and Time.get_ticks_msec() < until:
+		OS.delay_msec(50)
+
+
+## The game closes. False: the thread still waits for Discord.
+func stop() -> bool:
+	_quit = true
+	for i in 40:
+		if _thread == null or not _thread.is_alive():
+			break
+		OS.delay_msec(25)
+	if _thread == null:
+		return true
+	if _thread.is_alive():
+		return false
+	_thread.wait_to_finish()
+	_thread = null
+	return true

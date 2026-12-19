@@ -53,7 +53,7 @@ func looks() -> Dictionary:
 
 func open() -> void:
 	_open("looks")
-	var sides := _two_sides("Play with friends", "Everybody has to be on the same Wi-Fi or network.")
+	var sides := _two_sides("Play with friends", "On the same Wi-Fi, or anywhere with a join code.")
 	var box: VBoxContainer = sides[0]
 	var go_on: Array[Button] = []
 	var name_ := _field(Settings.player_name, "Your name", 16)
@@ -183,6 +183,11 @@ func _rules() -> void:
 	var password := _field("", "None", 24)
 	password.secret = true
 	ui._row(box, "Password", password)
+	var far := CheckButton.new()
+	far.disabled = Tunnel.program() == ""
+	far.button_pressed = Settings.internet and not far.disabled
+	far.toggled.connect(func(on: bool) -> void: Settings.internet = on)
+	ui._row(box, "Friends can join over the internet" + (" (cloudflared is not installed)" if far.disabled else ""), far)
 	var count := HBoxContainer.new()
 	var number := Label.new()
 	number.add_theme_font_size_override("font_size", 22)
@@ -228,7 +233,8 @@ func _rules() -> void:
 	ui._row(box, "When a player dies", death)
 	var wrong: Label = ui._label(box, "", 18, ui.RED.lightened(0.35))
 	ui._button(box, "Open the lobby", func() -> void:
-		if Net.host(looks(), password.text):
+		Settings.save()
+		if Net.host(looks(), password.text, far.button_pressed):
 			_lobby()
 		else:
 			wrong.text = "Could not open a game. Is another game already being hosted on this PC?")
@@ -249,11 +255,20 @@ func _games(message := "") -> void:
 	_list.add_theme_constant_override("separation", 10)
 	box.add_child(_list)
 	_shown_games = "?"
+	var address := _field("", "some-words-like-these", 100)
+	ui._row(box, "Friend somewhere else? Their join code", address)
 	var by_hand := HBoxContainer.new()
-	var address := _field("", "192.168...", 40)
-	by_hand.add_child(address)
-	ui._button(by_hand, "Join", func() -> void: _join(address.text.strip_edges(), false), 110)
-	ui._row(box, "Not in the list? Type the host's address", by_hand)
+	var password := _field("", "Password, if any", 24)
+	password.custom_minimum_size.x = 180
+	password.secret = true
+	by_hand.add_child(password)
+	var knock := func() -> void:
+		if address.text.strip_edges() != "":
+			_knock(address.text.strip_edges(), password.text)
+	address.text_submitted.connect(func(_t: String) -> void: knock.call())
+	password.text_submitted.connect(func(_t: String) -> void: knock.call())
+	ui._button(by_hand, "Join", knock, 110)
+	ui._row(box, "Its password", by_hand)
 	ui._button(box, "Back", open)
 
 
@@ -320,6 +335,12 @@ func _lobby() -> void:
 	if Net.is_host:
 		var mine := Array(IP.get_local_addresses()).filter(func(a: String) -> bool: return a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.get_slice(".", 1)) in range(16, 32)))
 		ui._label(box, "Friends find this game in their list. If not, your address is %s. If Windows asks, allow the game on private networks." % " or ".join(mine), 18, Color(0.7, 0.67, 0.65))
+		if Net.tunnel:
+			if Net.tunnel.code != "":
+				ui._label(box, "Join code:  " + Net.tunnel.code, 24, Color.WHITE)
+				ui._button(box, "Copy the join code", func() -> void: DisplayServer.clipboard_set(Net.tunnel.code if Net.tunnel else ""))
+			else:
+				ui._label(box, Net.tunnel.trouble if Net.tunnel.trouble != "" else "Making a join code for friends somewhere else...", 20, Color(0.8, 0.77, 0.75))
 		ui._button(box, "Start", Net.start)
 	else:
 		ui._label(box, "Waiting for the host to start...", 22, Color(0.8, 0.77, 0.75))

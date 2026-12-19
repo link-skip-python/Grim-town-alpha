@@ -10,7 +10,7 @@ signal go                             # everybody has loaded it
 signal ended(message: String)
 signal said(who: String, text: String)
 
-const VERSION := 8
+const VERSION := 9
 const PORT := 47624
 const FIND_PORT := 47625
 const ASK := "town-square?"
@@ -44,6 +44,7 @@ var games := {}                       # what find_games() has found: key -> deta
 var last_piece := 0
 var game: Node3D
 
+var tunnel: Tunnel                    # hosting for the internet: its join code
 var _closing := false
 var _password := ""
 var _nonces := {}
@@ -70,7 +71,7 @@ func _ready() -> void:
 	var api := multiplayer as SceneMultiplayer
 	api.server_relay = false
 	api.auth_callback = _on_auth
-	api.auth_timeout = 6.0
+	api.auth_timeout = 10.0
 	api.peer_authenticating.connect(_on_knock)
 	api.peer_authentication_failed.connect(func(id: int) -> void:
 		_nonces.erase(id)
@@ -92,11 +93,22 @@ static func blank_stats() -> Dictionary:
 
 # -- hosting, finding and joining ------------------------------------------------------------------------
 
-func host(looks: Dictionary, password: String) -> bool:
+## `internet`: over web sockets, the only thing a Cloudflare tunnel carries; those on the same network join that way too.
+func host(looks: Dictionary, password: String, internet := false) -> bool:
 	leave()
-	var peer := ENetMultiplayerPeer.new()
-	if peer.create_server(PORT, MAX_PLAYERS - 1 + 2) != OK:       # two more, to be told that it is full
-		return false
+	var peer: MultiplayerPeer
+	if internet:
+		peer = _web_peer()
+		if peer.create_server(PORT) != OK:
+			return false
+		tunnel = Tunnel.new()
+		tunnel.port = PORT
+		tunnel.changed.connect(func() -> void: lobby_changed.emit())
+		add_child(tunnel)
+	else:
+		peer = ENetMultiplayerPeer.new()
+		if peer.create_server(PORT, MAX_PLAYERS - 1 + 2) != OK:       # two more, to be told that it is full
+			return false
 	multiplayer.multiplayer_peer = peer
 	multiplayer.refuse_new_connections = false
 	_password = password
@@ -115,13 +127,56 @@ func host(looks: Dictionary, password: String) -> bool:
 
 func join(address: String, looks: Dictionary, password: String) -> void:
 	leave()
+	var link := web_link(address)
+	if link != "":
+		var web := _web_peer()
+		if web.create_client(link) != OK:
+			_fail("That is not a join code.")
+			return
+		_password = password
+		_me_before = _clean(looks)
+		multiplayer.multiplayer_peer = web
+		return
+	var to := where(address)
+	var ip: String = to[0] if to[0].is_valid_ip_address() else IP.resolve_hostname(to[0], IP.TYPE_IPV4) if to[0] != "" else ""
 	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(address, PORT) != OK:
+	if ip == "" or peer.create_client(ip, to[1]) != OK:
 		_fail("That is not an address.")
 		return
 	_password = password
 	_me_before = _clean(looks)
 	multiplayer.multiplayer_peer = peer
+
+
+static func _web_peer() -> WebSocketMultiplayerPeer:
+	var peer := WebSocketMultiplayerPeer.new()
+	peer.inbound_buffer_size = 1 << 20            # the start of a game is one big message
+	peer.outbound_buffer_size = 1 << 20
+	peer.handshake_timeout = 10.0
+	return peer
+
+
+## The web socket behind a join code ("some-words-like-these"), its whole link, or ws://; "" when it is none of them.
+static func web_link(address: String) -> String:
+	var text := address.strip_edges().to_lower().trim_suffix("/")
+	if text.begins_with("ws://"):
+		return text
+	text = text.trim_prefix("https://").trim_prefix("wss://").trim_suffix(".trycloudflare.com")
+	return "wss://%s.trycloudflare.com" % text if RegEx.create_from_string("^[a-z0-9]+(-[a-z0-9]+)+$").search(text) else ""
+
+
+## "192.168.1.5", or "name.ply.gg:12345" as playit.gg and the like give: [host, port]. ["", 0] when it is neither.
+static func where(address: String) -> Array:
+	var text := address.strip_edges()
+	if "://" in text:
+		text = text.get_slice("://", 1)
+	text = text.trim_suffix("/")
+	if text.count(":") != 1:                # no port, or an IPv6 address
+		return [text, PORT]
+	var port := text.get_slice(":", 1)
+	if not port.is_valid_int() or int(port) < 1 or int(port) > 65535:
+		return ["", 0]
+	return [text.get_slice(":", 0), int(port)]
 
 
 ## Out of the lobby or the game, and back to being alone.
@@ -131,7 +186,11 @@ func leave() -> void:
 	playing = false
 	_closing = false
 	me = 1
-	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+	if tunnel:
+		tunnel.queue_free()
+		tunnel.close()
+		tunnel = null
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if _answerer:
@@ -178,6 +237,8 @@ func _look_for_games(delta: float) -> void:
 			var key := str(found.get("id"))
 			if games.has(key):
 				address = games[key].address
+			elif found.get("web", false):
+				address = "ws://%s:%d" % [address, PORT]
 			games[key] = {"town": _short(found.town, 40), "players": int(found.get("players", 0)), "locked": bool(found.get("locked", false)),
 				"started": bool(found.get("started", false)), "version": int(found.get("version", 0)), "address": address, "seen": Time.get_ticks_msec()}
 	for key: String in games.keys():
@@ -192,12 +253,14 @@ func _answer() -> void:
 			continue
 		_answerer.set_dest_address(_answerer.get_packet_ip(), _answerer.get_packet_port())
 		_answerer.put_packet(JSON.stringify({"town": players[1].name + "'s town", "id": _game_id, "players": players.size(),
-			"locked": _password != "", "started": playing, "version": VERSION}).to_utf8_buffer())
+			"locked": _password != "", "started": playing, "version": VERSION, "web": tunnel != null}).to_utf8_buffer())
 
 
 # Before anybody counts as connected: the host sends a riddle, they answer it with the password.
 
 func _on_knock(id: int) -> void:
+	if multiplayer.multiplayer_peer is WebSocketMultiplayerPeer:
+		multiplayer.multiplayer_peer.get_peer(id).set_no_delay(true)        # small messages go at once
 	if is_host:
 		_nonces[id] = Crypto.new().generate_random_bytes(16).hex_encode()
 		multiplayer.send_auth(id, JSON.stringify({"riddle": _nonces[id], "version": VERSION}).to_utf8_buffer())
@@ -801,7 +864,8 @@ func _process(delta: float) -> void:
 	_since_move += delta
 	if joined and _since_move > 1.0 / 30.0:
 		_since_move = fmod(_since_move, 1.0 / 30.0)
-		_move.rpc_id(1, (game.friends[me] as Friend).write())
+		if _keeps_up(1):
+			_move.rpc_id(1, (game.friends[me] as Friend).write())
 	if hosting and rules.death != "respawn" and not game.friends.is_empty():
 		var alive: bool = game.friends.values().any(func(f: Friend) -> bool: return f.state != Npc.State.DEAD)
 		_all_dead = 0.0 if alive else _all_dead + delta
@@ -850,6 +914,18 @@ func _packet() -> StreamPeerBuffer:
 	return b
 
 
+## Where everybody is, to all. Over the internet not to who is behind: late places would only make them later.
+func _tell_places(bytes: PackedByteArray) -> void:
+	for id: int in multiplayer.get_peers():
+		if _keeps_up(id):
+			_snapshot.rpc_id(id, bytes)
+
+
+func _keeps_up(id: int) -> bool:
+	var web := multiplayer.multiplayer_peer as WebSocketMultiplayerPeer
+	return web == null or web.get_peer(id).get_current_outbound_buffered_amount() < 32768
+
+
 func _send_snapshot() -> void:
 	if players.size() < 2:
 		return
@@ -869,7 +945,7 @@ func _send_snapshot() -> void:
 		b.put_u8(roundi(npc._anim.speed_scale * 100.0))
 		put_place(b, npc.global_position)
 		b.put_16(roundi(wrapf(npc.rotation.y, -PI, PI) * 10000.0))
-	_snapshot.rpc(b.data_array)
+	_tell_places(b.data_array)
 	b = _packet()
 	var lying := []                 # [number, body, state]
 	for npc: Npc in game.everyone():
@@ -901,7 +977,7 @@ func _send_snapshot() -> void:
 		for bone: String in Ragdoll.PARTS:
 			put_turn(b, pose[body.skeleton.find_bone(bone)].basis.get_rotation_quaternion())
 		if b.get_size() > 1100:
-			_snapshot.rpc(b.data_array)
+			_tell_places(b.data_array)
 			b = _packet()
 	for number: int in _pieces.keys():
 		var piece = _pieces[number]
@@ -913,10 +989,10 @@ func _send_snapshot() -> void:
 			put_place(b, piece.global_position)
 			put_turn(b, piece.global_basis.get_rotation_quaternion())
 			if b.get_size() > 1100:
-				_snapshot.rpc(b.data_array)
+				_tell_places(b.data_array)
 				b = _packet()
 	if b.get_size() > 4:
-		_snapshot.rpc(b.data_array)
+		_tell_places(b.data_array)
 
 
 @rpc("authority", "unreliable", "call_remote", 2)

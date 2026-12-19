@@ -43,8 +43,13 @@ func _ready() -> void:
 		Net.rules.death = "respawn" if args[3] in ["guns", "police"] else args[3]
 		await wait(0.2)
 		await snap("02_rules")
-		print("hosting ", Net.host(lobby.looks(), "abc"))
+		var web := OS.has_environment("NET_WEB")           # through Cloudflare, by join code
+		print("hosting ", Net.host(lobby.looks(), "abc", web))
 		lobby._lobby()
+		if web:
+			while Net.tunnel.code == "":
+				await wait(0.1)
+			FileAccess.open(out + "/code.txt", FileAccess.WRITE).store_string(Net.tunnel.code)
 		while Net.players.size() < count:
 			await wait(0.1)
 		await wait(0.7)
@@ -58,6 +63,11 @@ func _ready() -> void:
 		print("found ", Net.games.values())
 		await snap("02_list")
 		var address: String = Net.games.values()[0].address
+		if OS.has_environment("NET_WEB"):
+			while FileAccess.get_file_as_string(out + "/code.txt") == "":
+				await wait(0.2)
+			address = FileAccess.get_file_as_string(out + "/code.txt")
+		print("joining ", address)
 		if role == "ann":
 			lobby._knock(address, "wrong")
 			await Net.refused

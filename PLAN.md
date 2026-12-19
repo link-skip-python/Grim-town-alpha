@@ -246,4 +246,7 @@ SDFGI, volumetric fog and beams, lens flares, skin SSS, scorch marks, bloody han
 Left: parallax on walls, moving clouds, cloth sway, tyre and drag marks, boat wake and underwater fog, sweat and wet
 eyes, scope glint, more small lights with shadows.
 
+Also done (19 Dec): Discord status and call list, stream safe mode (F8), brightness; playing over the internet with a
+join code (net/tunnel.gd: a Cloudflare quick tunnel and web sockets; friends need only the game). VERSION is 9.
+
 Next after that: real animals, then the optimising pass and an .exe.
