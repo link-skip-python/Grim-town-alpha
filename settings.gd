@@ -24,11 +24,30 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "discord", "discord_calls", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
-var blood := true         # sprays, stains and puddles
-var wounds := true        # bullet holes that you can see through
-var brains := true        # headshots
-var limbs := true         # limbs come off, bodies burst open
-var screen_blood := true  # drops on the screen
+## The gore switches as you set them. While `stream_safe` is on (you stream on Discord, or F8) they all
+## read as off, without changing what you chose or what is saved.
+var _gore := {"blood": true, "wounds": true, "brains": true, "limbs": true, "screen_blood": true}
+var stream_safe := false
+var blood: bool:          # sprays, stains and puddles
+	get: return _gore.blood and not stream_safe
+	set(on): _gore.blood = on
+var wounds: bool:         # bullet holes that you can see through
+	get: return _gore.wounds and not stream_safe
+	set(on): _gore.wounds = on
+var brains: bool:         # headshots
+	get: return _gore.brains and not stream_safe
+	set(on): _gore.brains = on
+var limbs: bool:          # limbs come off, bodies burst open
+	get: return _gore.limbs and not stream_safe
+	set(on): _gore.limbs = on
+var screen_blood: bool:   # drops on the screen
+	get: return _gore.screen_blood and not stream_safe
+	set(on): _gore.screen_blood = on
+
+
+## What you chose, even while the gore is hidden for a stream.
+func wanted(key: String) -> Variant:
+	return _gore[key] if _gore.has(key) else get(key)
 var slow_motion := true   # time slows down for the worst hits
 var upscaling := 5        # 0 sharp edges without it, 1 to 3 FSR 2 from fewer and fewer pixels, 4 to 7 NVIDIA DLSS (DLAA, Quality, Balanced, Performance)
 var bounce := 0           # light that bounces: 0 from what is on the screen, 1 everywhere (SDFGI)
@@ -146,7 +165,7 @@ func _to_world(node: Node) -> void:
 
 func level() -> Level:
 	for preset: int in PRESETS:
-		if PRESETS[preset] == [blood, wounds, brains, limbs]:
+		if PRESETS[preset] == [_gore.blood, _gore.wounds, _gore.brains, _gore.limbs]:
 			return preset as Level
 	return Level.CUSTOM
 
@@ -190,5 +209,5 @@ func apply() -> void:
 func save() -> void:
 	var file := ConfigFile.new()
 	for key: String in KEYS:
-		file.set_value("settings", key, get(key))
+		file.set_value("settings", key, wanted(key))
 	file.save(FILE)

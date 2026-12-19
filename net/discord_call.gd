@@ -58,6 +58,14 @@ func _process(delta: float) -> void:
 		_show(members)
 
 
+## You are sharing your screen or camera in the call, as far as Discord tells the game.
+func streaming() -> bool:
+	_lock.lock()
+	var on: bool = _members.has(me) and _members[me].stream
+	_lock.unlock()
+	return on
+
+
 # -- the list --------------------------------------------------------------------------------------------
 
 func _show(members: Dictionary) -> void:
@@ -207,6 +215,8 @@ func _heard(pipe: FileAccess, got: Dictionary) -> void:
 	elif evt in ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"] and data is Dictionary:
 		_lock.lock()
 		_members[str(data.user.id)] = _member(data)
+		if str(data.user.id) == me:
+			print("Discord: your voice state has ", _members[me].keys)      # does Discord say when you stream?
 		_changed = true
 		_lock.unlock()
 	elif evt == "VOICE_STATE_DELETE" and data is Dictionary:
@@ -250,7 +260,8 @@ func _member(state: Dictionary) -> Dictionary:
 	return {"name": str(name_).left(24), "avatar": str(user.get("avatar")) if user.get("avatar") is String else "",
 		"muted": bool(voice.get("mute", false)) or bool(voice.get("self_mute", false)) or bool(state.get("mute", false)),
 		"deaf": bool(voice.get("deaf", false)) or bool(voice.get("self_deaf", false)),
-		"talking": false}
+		"talking": false, "keys": voice.keys() + state.keys(),
+		"stream": bool(voice.get("self_stream", false)) or bool(state.get("self_stream", false)) or bool(voice.get("self_video", false))}
 
 
 func _clear() -> void:

@@ -18,6 +18,7 @@ var call: DiscordCall           # who is in your voice call, down the side
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(StreamSafe.new())            # F8 works without Discord too
 	if APP_ID == "" or OS.get_name() != "Windows" or DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
