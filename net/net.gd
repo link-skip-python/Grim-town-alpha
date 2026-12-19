@@ -305,6 +305,9 @@ func _clean(looks: Dictionary) -> Dictionary:
 	var out := {"name": _short(str(looks.get("name", "")), 16), "head": str(looks.get("head", "")), "clothes": str(looks.get("clothes", ""))}
 	if out.name == "":
 		out.name = "Player"
+	var discord := str(looks.get("discord", ""))
+	if discord.is_valid_int() and discord.length() <= 20:     # their Discord id: the call list knows them
+		out.discord = discord
 	if not Person.info_of(out.head):
 		out.head = "Male_Adult_05"
 	if not out.clothes in Person.wardrobe(out.head):

@@ -13,6 +13,7 @@ var _quit := false
 var _shown := ""                   # what Discord was last told, as JSON
 var _since := 0                    # when this game started, for the time played
 var _wait := 1.0
+var call: DiscordCall           # who is in your voice call, down the side
 
 
 func _ready() -> void:
@@ -22,6 +23,8 @@ func _ready() -> void:
 		return
 	_thread = Thread.new()
 	_thread.start(_talk)
+	call = DiscordCall.new()
+	add_child(call)
 
 
 func _process(delta: float) -> void:
@@ -39,10 +42,14 @@ func _process(delta: float) -> void:
 	_lock.unlock()
 
 
+## The town is there and you are in it (the game runs inside the menu's scene).
+static func in_game() -> bool:
+	return is_instance_valid(Room.game) and Room.game.get("ready_to_play") == true
+
+
 ## What you are doing now, as Discord wants it.
 func _activity() -> Dictionary:
-	var game := get_tree().current_scene
-	var playing: bool = game != null and game.get("ready_to_play") == true
+	var playing := in_game()
 	if not playing:
 		_since = 0
 		return {"details": "In the menu", "assets": {"large_image": "grimtown", "large_text": "Grimtown"}}

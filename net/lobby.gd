@@ -48,7 +48,7 @@ func _open(page: String) -> void:
 # -- how you look ------------------------------------------------------------------------------------------
 
 func looks() -> Dictionary:
-	return {"name": Settings.player_name, "head": Settings.head, "clothes": Settings.clothes}
+	return {"name": Settings.player_name, "head": Settings.head, "clothes": Settings.clothes, "discord": Discord.call.me if Discord.call else ""}
 
 
 func open() -> void:
