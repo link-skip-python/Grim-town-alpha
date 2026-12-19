@@ -1,13 +1,13 @@
 ; Grimtown Setup: one .exe that installs the game for the current user, with shortcuts and an uninstaller.
 ;   ISCC /DSource=<folder with Grimtown.exe> /DOut=<folder> /DName=<file name> grimtown.iss
 ; Never from a folder with music/ or Discord's secret in it: those are left out here as well.
-#define Version "1.0.0"
+#define Version "1.0 alpha"
 [Setup]
 AppId={{6E0B3C52-9A57-4E0F-8F0B-6B1C2D7A41D3}
 AppName=Grimtown
 AppVersion={#Version}
 AppVerName=Grimtown {#Version}
-VersionInfoVersion={#Version}
+VersionInfoVersion=1.0.0
 DefaultDirName={autopf}\Grimtown
 DisableProgramGroupPage=yes
 DisableDirPage=no

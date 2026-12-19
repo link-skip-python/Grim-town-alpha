@@ -54,7 +54,7 @@ end;
 
 procedure InitializeWizard;
 begin
-  Page := CreateDownloadPage('Downloading Grimtown', 'About 740 MB. This can take a while.', nil);
+  Page := CreateDownloadPage('Downloading Grimtown', 'About 950 MB. This can take a while.', nil);
 end;
 
 { Undoes what build_web.py did. }
