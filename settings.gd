@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "player_name", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "discord", "player_name", "head", "clothes"]
 
 var map := "town"         # where to play next
 var blood := true         # sprays, stains and puddles
@@ -44,6 +44,7 @@ var look_v := 0           # 2: the real look has been switched on once
 var cam_text := false     # REC, date and time
 var gray := true          # a cloudy sky instead of a sunny one
 var show_fps := false
+var discord := true        # your Discord profile shows what you are playing
 var volume := 0.8
 var screams := 0.8
 var voices := 0.9

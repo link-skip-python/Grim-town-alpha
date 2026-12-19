@@ -13,6 +13,7 @@ Settings="*res://settings.gd"
 Net="*res://net/net.gd"
 Pad="*res://pad.gd"
 Stream="*res://stream/stream.gd"
+Discord="*res://net/discord.gd"
 
 [display]
 

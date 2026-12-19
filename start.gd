@@ -477,6 +477,7 @@ func _graphics(back: Callable) -> void:
 	_switch(box, "depth_blur", "Blur behind the target when aiming")
 	_switch(box, "fullscreen", "Fullscreen")
 	_switch(box, "show_fps", "Show frames per second")
+	_switch(box, "discord", "Show what you are playing on Discord")
 	_label(box, "The game never lowers these by itself.", 16, Color(0.7, 0.67, 0.65))
 	_space(box, 8)
 	_button(box, "Back", func() -> void:
