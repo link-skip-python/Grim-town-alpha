@@ -9,3 +9,5 @@ addons/latency_upscaling/bin/nvidia/
 net/discord_secret.txt
 # the .exe, made on this PC
 build/
+# the key the small installer downloads the game with
+tools/installer/download_key.txt
