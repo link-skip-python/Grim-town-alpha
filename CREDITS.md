@@ -3,6 +3,7 @@
 - People: Microsoft Rocketbox avatars (MIT), prepared with Easy3D
 - Motion capture: CMU Graphics Lab Motion Capture Database
 - Town models, textures and sky: Poly Haven and ambientCG (CC0; cloudy sky: "Overcast Soil (Pure Sky)")
+- House walls: large_red_bricks, brick_wall_001, red_brick and plaster_brick_pattern, Poly Haven (CC0)
 - Furniture and food in the buildings: Poly Haven (CC0); tiles, wood, marble, carpet, plaster and ceilings: ambientCG (CC0)
 - Maps: models and textures from Poly Haven and ambientCG (CC0); their sounds (trains, machines, rain, hums, music) and the anatomy sheets: made by tools/make_map_sounds.py and tools/make_anatomy.py
 - Product labels and the sounds of glass, doors, taps, fridges, radio and television: made by tools/make_rooms.py

@@ -194,6 +194,7 @@ func use_look(which: int) -> void:
 
 
 func apply() -> void:
+	RenderingServer.global_shader_parameter_set(&"depth_now", 1.0 if detail >= 0.8 else 0.0)      # bricks stick out, from Medium up
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Screams"), linear_to_db(maxf(screams, 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Voices"), linear_to_db(maxf(voices, 0.0001)))

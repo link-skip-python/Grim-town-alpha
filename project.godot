@@ -41,6 +41,10 @@ environment/ssil/half_size=true
 
 [shader_globals]
 
+depth_now={
+"type": "float",
+"value": 1.0
+}
 grass_far={
 "type": "float",
 "value": 18.0

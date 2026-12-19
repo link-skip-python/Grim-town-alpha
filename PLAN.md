@@ -243,8 +243,14 @@ Left: voices through the wall simulation (too many sources for little gain).
 Graphics (§15), done: DLSS (and Reflex); look presets; motion blur option; rain on the lens; rain rings in puddles;
 double vision; casings that stay; sparks and splinters; embers and heat shimmer. Already there before: SSR, SSAO/SSIL,
 SDFGI, volumetric fog and beams, lens flares, skin SSS, scorch marks, bloody hands and guns, shootable lamps.
-Left: parallax on walls, moving clouds, cloth sway, tyre and drag marks, boat wake and underwater fog, sweat and wet
+Left: moving clouds, cloth sway, tyre and drag marks, boat wake and underwater fog, sweat and wet
 eyes, scope glint, more small lights with shadows.
+
+New answers (19 Dec, second round): 60 fps at 1080p; reflections drop first when it gets slow; friends' PCs are mixed; ask
+before choosing graphics settings on the first start; up to 6 GB of graphics memory; photo-real; 2K textures; download up to
+2 GB; **buildings and guns first**; a bit worn; real depth in walls; some graffiti; visible fabric; pores.
+Done: houses of brick and block with real depth (look/wall.gdshader, tools/make_walls.py), lighter frames and ledges.
+Next: sharper guns, then graphics settings suggested on the first start.
 
 Also done (19 Dec): Discord status and call list, stream safe mode (F8), brightness; playing over the internet with a
 join code (net/tunnel.gd: a Cloudflare quick tunnel and web sockets; friends need only the game). VERSION is 9.

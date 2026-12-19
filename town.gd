@@ -12,6 +12,15 @@ const ROWS := [[6, 6, 5, -3, 2], [6, 5, 6, 5], [6, 5, 6, -3, 2], [6, 6, 5, 5]]  
 const CROSSINGS := [-9.0, 9.0]
 const CROSSING_HALF := 1.7
 const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2), Color(1.7, 2.7, 3.1), Color(1.2, 1.9, 2.4)]
+const FRAMES := Color(3.2, 3.1, 2.9)
+const LEDGES := Color(1.25, 1.8, 2.0)      # the kit's are orange: sandstone instead
+## What the houses of each tint are built of: picture, metres per tile, colour, depth of the joints. The rest is plaster.
+const BRICKS := {
+	TINTS[0]: ["large_red_bricks", 1.35, Vector3(1.05, 0.88, 0.84), 0.016],
+	TINTS[2]: ["brick_wall_001", 2.1, Vector3(1.6, 1.55, 1.5), 0.015],
+	TINTS[3]: ["plaster_brick_pattern", 2.4, Vector3(0.95, 0.92, 0.88), 0.016],
+	TINTS[4]: ["red_brick", 1.15, Vector3(1.15, 1.0, 0.92), 0.012],
+}
 const SHOPS := ["BAKERY", "ELM HOUSE", "CAFÉ LUNA", "ROSE COURT", "GROCERY", "KING'S HOUSE", "RECORDS", "MAPLE HOUSE", "MILL FLATS", "PHARMACY", "TOYS", "APARTMENTS", "HILL HOUSE", "PARK FLATS", "LION HOUSE", "ASH COURT"]
 const AWNINGS := [Color(0.55, 0.12, 0.12), Color(0.1, 0.3, 0.22), Color(0.13, 0.2, 0.38), Color(0.7, 0.5, 0.16)]
 
@@ -579,10 +588,17 @@ func _panel(parent: Node3D, cell: Array, from: Vector3, to: Vector3, tint: Color
 func _draw_batches() -> void:
 	for key: Array in _batches:
 		var mesh: Mesh = key[1]
-		if key[2] != Color.WHITE:
+		if key[2] == Color.WHITE:                   # frames, doors and ledges: painted dark, not black
 			mesh = mesh.duplicate()
 			for s in mesh.get_surface_count():
-				mesh.surface_set_material(s, _tint(mesh.surface_get_material(s), key[2]))
+				var was := mesh.surface_get_material(s)
+				if not was.resource_name.ends_with("glass"):
+					mesh.surface_set_material(s, _tint(was, LEDGES if was.resource_name.ends_with("trim_01") else FRAMES))
+		else:
+			mesh = mesh.duplicate()
+			for s in mesh.get_surface_count():
+				var was := mesh.surface_get_material(s)
+				mesh.surface_set_material(s, _brick(key[2]) if was.resource_name.ends_with("plaster") and BRICKS.has(key[2]) else _tint(was, key[2]))
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.mesh = mesh
@@ -592,6 +608,22 @@ func _draw_batches() -> void:
 		var m := MultiMeshInstance3D.new()
 		m.multimesh = many
 		key[0].add_child(m)
+
+
+## Walls with depth, see look/wall.gdshader.
+func _brick(tint: Color) -> Material:
+	if not _tinted.has(tint):
+		var b: Array = BRICKS[tint]
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://look/wall.gdshader")
+		mat.set_shader_parameter("colour", load("res://textures/%s_0.jpg" % b[0]))
+		mat.set_shader_parameter("map", load("res://textures/%s_map.jpg" % b[0]))
+		mat.set_shader_parameter("bumps", load("res://textures/%s_2.jpg" % b[0]))
+		mat.set_shader_parameter("size", b[1])
+		mat.set_shader_parameter("tint", b[2])
+		mat.set_shader_parameter("depth", b[3])
+		_tinted[tint] = mat
+	return _tinted[tint]
 
 
 func _tint(mat: Material, tint: Color) -> Material:
