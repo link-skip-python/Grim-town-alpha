@@ -11,9 +11,9 @@ const STOREY := 3.2
 const ROWS := [[6, 6, 5, -3, 2], [6, 5, 6, 5], [6, 5, 6, -3, 2], [6, 6, 5, 5]]     # houses round the square, 3 m columns; < 0 a side street
 const CROSSINGS := [-9.0, 9.0]
 const CROSSING_HALF := 1.7
-const TINTS := [Color(1.3, 1.3, 1.3), Color(1.7, 2.6, 2.6), Color(0.8, 1.0, 1.2), Color(1.7, 2.7, 3.1), Color(1.2, 1.9, 2.4)]
-const FRAMES := Color(3.2, 3.1, 2.9)
-const LEDGES := Color(1.25, 1.8, 2.0)      # the kit's are orange: sandstone instead
+const TINTS := [Color(1.1, 1.12, 1.14), Color(1.12, 1.36, 1.40), Color(1.0, 1.05, 1.1), Color(1.15, 1.35, 1.45), Color(1.1, 1.2, 1.25)]
+const FRAMES := Color(1.45, 1.42, 1.35)
+const LEDGES := Color(1.2, 1.36, 1.42)      # the kit's are orange: sandstone instead
 ## What the houses of each tint are built of: picture, metres per tile, colour, depth of the joints. The rest is plaster.
 const BRICKS := {
 	TINTS[0]: ["large_red_bricks", 1.35, Vector3(1.05, 0.88, 0.84), 0.016],
@@ -446,7 +446,7 @@ func _prop(file: String, at: Vector3, yaw := 0.0, size := 1.0, keep := Callable(
 	return holder
 
 
-## The scanned leaves are very dark and let no light through.
+## The scanned leaves let no light through.
 func _brighten_leaves(p: Node3D) -> void:
 	for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
 		for s in m.mesh.get_surface_count():
@@ -459,7 +459,7 @@ func _brighten_leaves(p: Node3D) -> void:
 					new.set_shader_parameter("bumps", mat.normal_texture)
 					new.set_shader_parameter("scale", mat.uv1_scale)
 					new.set_shader_parameter("offset", mat.uv1_offset)
-					new.set_shader_parameter("tint", Vector3(3.4, 3.5, 2.6))
+					new.set_shader_parameter("tint", Vector3(1.0, 1.05, 0.85))
 					_leaves[mat] = new
 				m.set_surface_override_material(s, _leaves[mat])
 

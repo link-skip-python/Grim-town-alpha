@@ -152,7 +152,30 @@ static func _make_tube(which: int) -> Node3D:
 
 
 static func _make(which: int) -> Node3D:
-	return _make_pistol() if which == PISTOL else load("res://weapon/%s.glb" % FILES[which]).instantiate()
+	return _sharpened(_make_pistol() if which == PISTOL else load("res://weapon/%s.glb" % FILES[which]).instantiate())
+
+
+## The models hold pictures of 1024 pixels. Sharper ones with grain, scratches and worn edges lie in weapon/fine
+## (tools/make_guns.py), by the name of the material.
+static func _sharpened(gun: Node3D) -> Node3D:
+	for m: MeshInstance3D in gun.find_children("*", "MeshInstance3D", true, false):
+		for s in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(s) as BaseMaterial3D
+			if mat == null or mat.has_meta("fine"):
+				continue
+			mat.set_meta("fine", true)
+			var file := "res://weapon/fine/%s_" % mat.resource_name
+			if not ResourceLoader.exists(file + "0.jpg"):
+				continue
+			mat.albedo_texture = load(file + "0.jpg")
+			var orm: Texture2D = load(file + "orm.jpg")
+			mat.roughness_texture = orm
+			mat.metallic_texture = orm
+			if mat.ao_texture:
+				mat.ao_texture = orm
+			mat.normal_texture = load(file + "n.jpg")
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return gun
 
 
 ## A weapon to put in somebody else's hands.
