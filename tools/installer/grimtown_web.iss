@@ -1,14 +1,14 @@
 ; The small Grimtown Setup: fetches the game from the private repo grimtown-download while it installs.
 ; Build it with build_web.py, which scrambles the key (download_key.txt, ignored by git) and passes it in.
 ; The key is a GitHub token that can only READ that one repo; see build_web.py for why it must stay that way.
-#define Version "1.0.0"
+#define Version "1.0 alpha"
 #define Repo "link-skip-python/grimtown-download"
 [Setup]
 AppId={{6E0B3C52-9A57-4E0F-8F0B-6B1C2D7A41D3}
 AppName=Grimtown
 AppVersion={#Version}
 AppVerName=Grimtown {#Version}
-VersionInfoVersion={#Version}
+VersionInfoVersion=1.0.0
 DefaultDirName={autopf}\Grimtown
 DisableProgramGroupPage=yes
 DisableDirPage=no
