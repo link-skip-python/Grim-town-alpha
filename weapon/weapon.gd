@@ -472,17 +472,39 @@ func shoot() -> void:
 			_heat = minf(_heat + float(kind.burst), 1.0)
 			if current == SNIPER and _aim > 0.9:
 				ahead = _glass.ahead()
-			_shoot_bullet(from, _off(ahead, spread))
-		SHOTGUN: _shoot_pellets(from, ahead)
-		TASER: _shoot_taser(from, ahead)
+			var way := _barrel(from, ahead)
+			_shoot_bullet(way[0], _off(way[1], spread))
+		SHOTGUN:
+			var way := _barrel(from, ahead)
+			_shoot_pellets(way[0], way[1])
+		TASER:
+			var way := _barrel(from, ahead)
+			_shoot_taser(way[0], way[1])
 		RPG: _shoot_rocket(from, ahead)
 		FLAMER:
-			_shoot_flames(from, ahead)
+			var way := _barrel(from, ahead)
+			_shoot_flames(way[0], way[1])
 			_told -= FIRE_INTERVAL[FLAMER]
 			if _told > 0.0:
 				return
 			_told = 0.6             # the roar, not every drop
 	fired.emit(from, loudness())
+
+
+## A shot leaves the barrel, not the eye, and goes to what the eye aims at: [from, direction].
+func _barrel(eye: Vector3, ahead: Vector3) -> Array[Vector3]:
+	var mouth: Vector3 = _rigs[current].global_transform * (_muzzles[current] + Vector3(0, 0, -0.17 if silenced else 0.0))
+	if _wall(eye, (mouth - eye).normalized(), eye.distance_to(mouth)):        # the barrel sticks into something
+		return [eye, ahead]
+	var wall := _wall(eye, ahead, RANGE)
+	var reach: float = eye.distance_to(wall.position) if wall else RANGE
+	var hurt := _exactly_along(eye, ahead, reach, 0.0)
+	if hurt:
+		reach = minf(reach, hurt[0][1][0].distance)
+	var target := eye + ahead * reach
+	if (target - mouth).dot(ahead) < 0.25:                # right in front of the gun
+		return [eye, ahead]
+	return [mouth, (target - mouth).normalized()]
 
 
 ## How far away people hear what is in your hands.

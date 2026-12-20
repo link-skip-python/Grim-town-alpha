@@ -5,10 +5,12 @@ extends Node
 
 const APP_ID := "1583637517629001910"   # Grimtown on discord.com/developers/applications
 const EVERY := 5.0                 # seconds between looks at what you are doing
+const AGAIN := 6                   # after so many looks Discord is told again, also without news: it drops one sometimes
 
 var _shown := ""                   # what Discord was last told, as JSON
 var _since := 0                    # when this game started, for the time played
 var _wait := 1.0
+var _looks := 0                    # since Discord was last told
 var call: DiscordCall           # who is in your voice call, down the side
 
 
@@ -30,8 +32,10 @@ func _process(delta: float) -> void:
 	_wait = EVERY
 	var activity := _activity() if Settings.discord else {}
 	var said := JSON.stringify(activity)
-	if said == _shown:
+	_looks += 1
+	if said == _shown and _looks < AGAIN:
 		return
+	_looks = 0
 	_shown = said
 	call.tell(activity)
 
