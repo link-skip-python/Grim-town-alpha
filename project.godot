@@ -5,6 +5,8 @@ config_version=5
 
 config/name="Grimtown"
 run/main_scene="res://start.tscn"
+config/icon="res://grimtown_icon.png"
+config/windows_native_icon="res://tools/installer/grimtown.ico"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]

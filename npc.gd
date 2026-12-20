@@ -1298,10 +1298,9 @@ func _wound(hit: Dictionary, dir: Vector3) -> void:
 			body.pepper(hit.more, hit.bones)
 			if pellets > 3:
 				gore.chunks("meat", pellets / 2, hit.from, -dir, 3.0, 0.8, 0.6)
-		elif hit.get("power", 1.0) > 1.2:
-			body.pierce(hit, 0.0075, 0.024)
-		else:
-			body.pierce(hit, 0.0065, 0.0125)
+		else:                           # every gun its own hole: small and neat, or torn wide open at the back
+			var power: float = hit.get("power", 1.0)
+			body.pierce(hit, 0.0046 + 0.0013 * power, 0.0105 * power if power <= 1.2 else minf(0.0115 + 0.0155 * pow(power - 1.0, 0.7), 0.032 if hit.group == -1 else 0.026))
 		gore.spray(hit.to, dir, 0.8 * hit.get("power", 1.0))
 		gore.spray(hit.from, -dir, 0.35 + 0.1 * pellets, 1.0 + 0.1 * pellets)
 		if state != State.DEAD:
@@ -1322,7 +1321,7 @@ func _struck(hit: Dictionary, dir: Vector3) -> void:
 			gore.spray(hit.from, -dir, 0.28, 0.8)
 			gore.sound("weapon/hit_person.wav", hit.from, -6.0, randf_range(1.1, 1.3))
 		Weapon.AXE:
-			body.gash(hit, 0.048, 0.0105, 0.05, 1.8)
+			body.gash(hit, 0.048, 0.0105, 0.05, 1.8, 0.011, 0.6)
 			gore.spray(hit.from, -dir, 0.9, 1.4)
 			gore.sound("weapon/hit_person.wav", hit.from, 4.0, randf_range(0.75, 0.9))
 			if hit.group >= 0:
@@ -1330,18 +1329,22 @@ func _struck(hit: Dictionary, dir: Vector3) -> void:
 			gore.chunks("meat", 3, hit.from, -dir, 2.6, 0.8, 0.6)
 		Weapon.SAW:
 			if randf() < 0.34:
-				body.gash(hit, randf_range(0.025, 0.05), 0.0085, 0.045, 1.2)
+				body.gash(hit, randf_range(0.025, 0.05), 0.0085, 0.045, 1.2, 0.030, 1.0)
 			gore.spray(hit.from, (-dir + Vector3(randfn(0, 0.5), 0.6, randfn(0, 0.5))).normalized(), 0.55, 1.6)
 			if randf() < 0.4:
 				gore.chunks("meat", 1, hit.from, -dir, 3.4, 0.9, 0.5)
 		Weapon.FIST:
 			gore.sound("weapon/hit_person.wav", hit.from, -2.0, randf_range(1.0, 1.2))
+			body.bruise(hit, randf_range(0.028, 0.038), 0.6)
 			if hit.group == 0 and randf() < 0.45:
 				_leaks("nose", randf_range(0.1, 0.5))
 				gore.spray(hit.from, dir, 0.12, 0.6)
 		_:
 			gore.sound("weapon/hit_person.wav", hit.from, 4.0, randf_range(0.8, 1.0))
+			body.bruise(hit, randf_range(0.045, 0.06), 1.0)
 			if hit.group == 0:
+				if which == Weapon.BAT:                # the skin splits over the bone
+					body.gash(hit, randf_range(0.008, 0.015), 0.0013, 0.004, 0.35, 0.0)
 				gore.sound("sounds/bone.wav", hit.from, 0.0, randf_range(0.8, 1.0))
 				_leaks("nose", randf_range(0.1, 0.4))
 				gore.spray(hit.from, dir, 0.45, 1.0)
@@ -1359,7 +1362,7 @@ func _struck(hit: Dictionary, dir: Vector3) -> void:
 						var one := hit.duplicate()
 						one.a = on.position
 						one.na = on.normal
-						body.gash(one, 0.004, 0.0026, 0.02, 0.35)
+						body.gash(one, 0.004, 0.0026, 0.02, 0.35, 0.007, 1.0)
 				gore.spray(hit.from, -dir, 0.4, 1.0)
 	if state != State.DEAD:
 		body.splash(0.015)

@@ -36,6 +36,10 @@ var _wound_a := PackedVector4Array()
 var _wound_b := PackedVector4Array()
 var _flow := PackedVector4Array()       # down (at rest), seconds of bleeding
 var _wound_bone: Array[int] = []
+var _torn := PackedVector4Array()       # the cloth around it: torn in front, behind, burnt powder, how ragged
+var _bruises := PackedVector4Array()    # where something blunt hit, and how wide
+var _bruise_is := PackedVector4Array()  # seconds ago, how hard
+var _close := 0.0                       # how close by the shot being handled was fired
 var _since := 0.0
 var _quickly := true
 var _planes := PackedVector4Array()
@@ -74,6 +78,9 @@ func _reset() -> void:
 	_wound_b.clear()
 	_flow.clear()
 	_wound_bone.clear()
+	_torn.clear()
+	_bruises.clear()
+	_bruise_is.clear()
 	_planes.clear()
 	for i in 5:
 		_planes.append(Vector4(0, 0, 0, 1000))
@@ -300,6 +307,7 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 		splash(0.12)
 		return
 	var torso: bool = hit.group == -1
+	_close = smoothstep(0.9, 0.15, float(hit.get("distance", 9.0))) if not hit.has("melee") else 0.0
 	var head: bool = hit.group == 0 and size_out > 0.02
 	if head:
 		var face: Vector3 = hit.a - rest_of("head")
@@ -312,6 +320,7 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 	else:                           # in and out on either side of a bent joint
 		_add_wound(hit.a, size_in, hit.a, size_in, hit.bone_in)
 		_add_wound(hit.b, size_out, hit.b, size_out, hit.bone_out)
+	_close = 0.0
 	if head:
 		_show_head()
 	var through: Vector3 = (hit.b - hit.a).normalized()
@@ -324,7 +333,7 @@ func pierce(hit: Dictionary, size_in: float, size_out: float) -> void:
 
 
 ## A cut along `line` (in the world) where something sharp went in: half as long, half as wide and as deep as this.
-func gash(hit: Dictionary, half: float, wide: float, deep: float, strength := 1.0) -> void:
+func gash(hit: Dictionary, half: float, wide: float, deep: float, strength := 1.0, rip := 0.003, ragged := 0.3) -> void:
 	if not Settings.wounds:
 		splash(0.10)
 		return
@@ -352,7 +361,7 @@ func gash(hit: Dictionary, half: float, wide: float, deep: float, strength := 1.
 				break
 			long *= 0.7
 		ends.append(at)
-	_add_wound(ends[0], wide, ends[1], wide, b)
+	_add_wound(ends[0], wide, ends[1], wide, b, Vector4(rip, rip, 0.0, -ragged))
 	var life := _lives
 	Gore.here.soon(func() -> void:
 		if life == _lives:
@@ -389,7 +398,9 @@ func _trench(b: int, from: Vector3, to: Vector3, normal: Vector3, wide: float, d
 			var d := deep * open * pow(1.0 - absf(u), 0.6) * rough
 			var lips := 0.0007 * smoothstep(0.6, 0.9, absf(u)) * open
 			at += normal * (lips - d)
-			st.set_color(Flesh.at(self, at, maxf(d, 0.0006), bone))
+			var color := Flesh.at(self, at, maxf(d, 0.0006), bone).lerp(Color(0.34, 0.03, 0.025, 1.0), 0.25 + 0.5 * smoothstep(0.001, 0.014, d))
+			color *= 1.0 - 0.7 * smoothstep(0.004, 0.030, d)
+			st.set_color(Color(color.r, color.g, color.b, 1.0))
 			st.add_vertex(at)
 	for i in LONG - 1:
 		for k in ROUND - 1:
@@ -399,14 +410,15 @@ func _trench(b: int, from: Vector3, to: Vector3, normal: Vector3, wide: float, d
 	st.generate_normals()
 	var m := MeshInstance3D.new()
 	m.mesh = st.commit()
-	var wet := Gore.wet(0.72)
+	var wet := Gore.wet(0.85)
 	wet.set_shader_parameter("both", true)
 	m.material_override = wet
 	m.layers = 2
 	_attach(bone).add_child(m)
 
 
-func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void:
+## `torn`: how far the clothes come apart there. Left out, it follows from the size of the holes.
+func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int, torn := Vector4.ZERO) -> void:
 	if _wound_a.size() >= MAX_WOUNDS:     # forget the oldest small one
 		for i in _wound_a.size():
 			if maxf(_wound_a[i].w, _wound_b[i].w) < 0.03:
@@ -414,6 +426,7 @@ func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void
 				_wound_b.remove_at(i)
 				_flow.remove_at(i)
 				_wound_bone.remove_at(i)
+				_torn.remove_at(i)
 				break
 		if _wound_a.size() >= MAX_WOUNDS:
 			return
@@ -421,7 +434,31 @@ func _add_wound(a: Vector3, ra: float, b: Vector3, rb: float, bone: int) -> void
 	_wound_b.append(Vector4(b.x, b.y, b.z, rb))
 	_flow.append(Vector4(0, -1, 0, 0))
 	_wound_bone.append(bone)
+	if torn == Vector4.ZERO and ra > 0.0:
+		torn = Vector4(0.002 + ra * 0.45 + 0.012 * _close, 0.002 + rb * 0.65, _close, clampf(rb * 40.0 + _close, 0.35, 1.0))
+	_torn.append(torn)
 	_quickly = true
+
+
+## Something blunt: no hole, but the skin goes red, swells and turns blue.
+func bruise(hit: Dictionary, wide: float, hard: float) -> void:
+	if not Settings.wounds:
+		return
+	var at: Vector3 = hit.a
+	for i in _bruises.size():                 # the same place again
+		var b := _bruises[i]
+		if Vector3(b.x, b.y, b.z).distance_to(at) < b.w * 0.5:
+			_bruises[i].w = minf(b.w * 1.12, 0.10)
+			_bruise_is[i].y = minf(_bruise_is[i].y + hard * 0.4, 1.0)
+			_update()
+			return
+	if _bruises.size() >= 8:
+		_bruises.remove_at(0)
+		_bruise_is.remove_at(0)
+	_bruises.append(Vector4(at.x, at.y, at.z, wide))
+	_bruise_is.append(Vector4(0.0, hard, 0.0, 0.0))
+	_quickly = true
+	_update()
 
 
 ## Blood runs out at a place on the body at rest, towards `out`.
@@ -500,6 +537,9 @@ func _process(delta: float) -> void:
 	for f in _flow:
 		fresh = fresh or f.w < 110.0
 		quick = quick or f.w < 16.0
+	for b in _bruise_is:
+		fresh = fresh or b.x < 70.0
+		quick = quick or b.x < 2.0
 	_quickly = quick
 	if not fresh or not is_marked():
 		return
@@ -510,9 +550,16 @@ func _process(delta: float) -> void:
 		var down := Vector3(f.x, f.y, f.z).lerp(want, 1.0 - exp(-1.5 * delta)) if f.w > 0.0 else want
 		down = down.normalized() if down.length() > 0.01 else want
 		_flow[i] = Vector4(down.x, down.y, down.z, f.w + delta)
+	for i in _bruise_is.size():
+		_bruise_is[i].x += delta
 	var copy := _flow.duplicate()
+	var sore := _bruise_is.duplicate()
 	for s in mesh.mesh.get_surface_count():
-		mesh.get_surface_override_material(s).set_shader_parameter("flow", copy)
+		var m: ShaderMaterial = mesh.get_surface_override_material(s)
+		if copy:
+			m.set_shader_parameter("flow", copy)
+		if sore:
+			m.set_shader_parameter("bruise_is", sore)
 
 
 func splash(amount: float) -> void:
@@ -618,7 +665,7 @@ func _hole(bone_: int, a: Vector3, end: Vector3, normal: Vector3, size: float, s
 	var up := side.cross(along)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const SIDES := 24
+	const SIDES := 36
 	var deep := a.distance_to(end)
 	# [how deep, how wide]: the skin curls up around the hole, out of a wound that it leaves
 	var curl := 0.0016 if exit else 0.0005
@@ -645,7 +692,7 @@ func _hole(bone_: int, a: Vector3, end: Vector3, normal: Vector3, size: float, s
 		for k in SIDES:
 			var angle := TAU * k / SIDES
 			var out := side * cos(angle) + up * sin(angle)
-			var tear := Flesh.noise(Vector3(cos(angle), sin(angle), 0) * 1.5 + a * 40.0, 1.0) - 0.5        # torn the same all the way
+			var tear := (Flesh.noise(Vector3(cos(angle), sin(angle), 0) * 1.5 + a * 40.0, 1.0) - 0.5) * 0.8 + (Flesh.noise(Vector3(cos(angle), sin(angle), 0) * 4.5 + a * 70.0, 1.0) - 0.5) * 0.45        # torn the same all the way
 			var radius := wide * (1.0 + tear * (0.5 if exit else 0.28)) + (Flesh.noise(a + along * depth + out * wide, 330.0) - 0.5) * minf(0.006, wide * 0.35) * smoothstep(0.0, 0.004, depth)
 			if depth < 0.0 and row[1] < 1.3:          # a few flaps stand up higher
 				depth = row[0] * (1.0 + 1.1 * maxf(0.0, sin(angle * 3.0 + flaps)))
@@ -661,6 +708,10 @@ func _hole(bone_: int, a: Vector3, end: Vector3, normal: Vector3, size: float, s
 			var color := Flesh.at(self, at, maxf(depth, 0.0) if depth > 0.0004 else 0.0, bone)
 			if depth <= 0.0:
 				color = Color(0.50, 0.20, 0.17, 0.55).lerp(Color(0.30, 0.06, 0.05, 0.9), Flesh.noise(at, 500.0))       # scraped and bruised
+			if not brain:                               # it fills with blood, and no light gets far down
+				color = color.lerp(Color(0.34, 0.03, 0.025, 1.0), 0.30 + 0.55 * smoothstep(0.001, 0.016, depth))
+				color = Color(color.r, color.g, color.b, 1.0) * (1.0 - 0.8 * smoothstep(0.003, 0.028, depth))
+				color.a = 1.0
 			if kind == "brain":
 				color = Color(0.80, 0.50, 0.45).lerp(Color(0.50, 0.12, 0.11), randf() * 0.8)
 			st.set_color(color)
@@ -676,7 +727,7 @@ func _hole(bone_: int, a: Vector3, end: Vector3, normal: Vector3, size: float, s
 	st.generate_normals()
 	var tube := MeshInstance3D.new()
 	tube.mesh = st.commit()
-	var wet := Gore.wet(0.5 if brain else 0.72)
+	var wet := Gore.wet(0.5 if brain else 0.9)
 	wet.set_shader_parameter("both", true)
 	if brain:
 		wet.set_shader_parameter("shine", 0.15)
@@ -786,7 +837,32 @@ func _skin(surface: Dictionary) -> ShaderMaterial:
 	m.set_shader_parameter("albedo", surface.material.albedo_texture)
 	var tint: Color = surface.material.albedo_color
 	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	var hand := _hand_on(surface)
+	m.set_shader_parameter("under", hand[0])
+	m.set_shader_parameter("under_tint", hand[1])
 	return m
+
+
+## Where on the texture the skin of a hand is, so that torn clothes show the right colour underneath.
+func _hand_on(surface: Dictionary) -> Array:
+	if surface.has("hand"):
+		return surface.hand
+	surface.hand = [Vector4.ZERO, Vector3.ONE]
+	if surface.hair:
+		return surface.hand
+	var bone := skeleton.find_bone("hand_L")
+	var want := rest_of("hand_L") + (rest_of("hand_L") - rest_of("forearm_L")).normalized() * 0.05
+	var bones: PackedInt32Array = surface.arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = surface.arrays[Mesh.ARRAY_WEIGHTS]
+	var verts: PackedVector3Array = surface.arrays[Mesh.ARRAY_VERTEX]
+	var best := 0.06
+	for v in verts.size():
+		if bones[v * 4] == bone and weights[v * 4] > 0.6 and verts[v].distance_to(want) < best:
+			best = verts[v].distance_to(want)
+			var uv: Vector2 = surface.arrays[Mesh.ARRAY_TEX_UV][v]
+			var tone: Color = surface.arrays[Mesh.ARRAY_COLOR][v] if surface.arrays[Mesh.ARRAY_COLOR] else Color.WHITE
+			surface.hand = [Vector4(uv.x, uv.y, 1.0, 0.0), Vector3(tone.r, tone.g, tone.b)]
+	return surface.hand
 
 
 func _set_wounds(m: ShaderMaterial) -> void:
@@ -799,6 +875,11 @@ func _set_wounds(m: ShaderMaterial) -> void:
 	if not m in _organs:
 		if not _flow.is_empty():
 			m.set_shader_parameter("flow", _flow.duplicate())
+			m.set_shader_parameter("torn", _torn.duplicate())
+		m.set_shader_parameter("bruise_count", _bruises.size())
+		if not _bruises.is_empty():
+			m.set_shader_parameter("bruises", _bruises.duplicate())
+			m.set_shader_parameter("bruise_is", _bruise_is.duplicate())
 		if _head_open:                     # the avatar's own mouth gives way to the real one
 			var woman := _is_woman()
 			var mouth := rest_of("head") + (Vector3(0, 0.0185, 0.0455) if woman else Vector3(0, 0.0235, 0.050))

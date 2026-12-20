@@ -11,6 +11,12 @@ uniform int wound_count = 0;
 uniform vec4 wound_a[16];                  // where a shot went in, and the size of the hole
 uniform vec4 wound_b[16];                  // where it came out
 uniform vec4 flow[16];                    // which way is down for it, and how long it has been bleeding
+uniform vec4 torn[16];                     // how far the cloth is torn where it went in and out, burnt powder, how ragged
+uniform int bruise_count = 0;
+uniform vec4 bruises[8];                   // where they were hit with something blunt, and how big
+uniform vec4 bruise_is[8];                 // seconds ago, how hard
+uniform vec4 under = vec4(0.0);            // where on the texture their own skin is (a hand), for under torn clothes
+uniform vec3 under_tint = vec3(1.0);
 uniform vec4 cuts[5];                      // head, arms, legs: everything beyond this plane is gone
 uniform vec4 waist = vec4(0.0);             // torn in half: beyond this plane only the arms are left
 uniform vec4 keep = vec4(0.0, 0.0, 0.0, -1.0);   // a severed limb: only what is beyond this plane
@@ -57,6 +63,10 @@ void vertex() {
 		eyeball = COLOR.a;
 		VERTEX += face_moves(rest, COLOR);
 		COLOR = vec4(1.0);
+	}
+	for (int i = 0; i < bruise_count; i++) {          // it swells
+		float far = distance(rest, bruises[i].xyz) / bruises[i].w;
+		VERTEX += NORMAL * 0.005 * bruise_is[i].y * (1.0 - smoothstep(0.0, 1.0, far)) * smoothstep(0.0, 25.0, bruise_is[i].x);
 	}
 }
 
@@ -119,6 +129,16 @@ void fragment() {
 	// bare skin does not soak it up: it stays near the wound and runs
 	vec3 tone = texture(albedo, UV).rgb;
 	float bare = head > 0.3 ? 1.0 : smoothstep(0.3, 0.6, limbs.x + limbs.y + limbs.z + limbs.w) * step(tone.b, tone.g * 1.2) * smoothstep(0.02, 0.10, tone.r - tone.g) * smoothstep(0.10, 0.2, tone.r) * smoothstep(0.75, 0.55, (tone.r - tone.b) / max(tone.r, 0.01));
+	vec3 own = vec3(0.40, 0.225, 0.155);
+	if (under.z > 0.0) {
+		vec3 there = textureLod(albedo, under.xy, 3.0).rgb * tint * under_tint;
+		own = mix(own, there, smoothstep(0.01, 0.05, there.r - there.g) * smoothstep(0.04, 0.10, there.r));
+	}
+	float threads = max(noise(p * vec3(900.0, 70.0, 900.0)), noise(p * vec3(70.0, 900.0, 300.0)));      // cloth comes apart along its threads
+	float open = 0.0;                       // no cloth left: skin shows
+	float fray = 0.0;                       // loose threads along the edge of it
+	float shade = 0.0;                      // under the edge of the cloth
+	float powder = 0.0;
 	for (int i = 0; i < wound_count; i++) {
 		vec3 a = wound_a[i].xyz;
 		vec3 ab = wound_b[i].xyz - a;
@@ -133,14 +153,30 @@ void fragment() {
 		if (d < r) {
 			discard;
 		}
+		float bared = bare;
+		float rip = mix(torn[i].x, torn[i].y, t);
+		if (rip > 0.0 && bare < 0.5 && !cutout) {
+			float star = noise(normalize(rest - a - ab * t + 1e-5) * 2.6 + float(i) * 7.3);          // it rips further to some sides
+			float until = r + rip * (0.35 + 1.5 * star * abs(torn[i].w) + 0.35 * wide) + (threads - 0.6) * min(rip * 0.9, 0.012);
+			float gone = 1.0 - smoothstep(until - 0.0006, until + 0.0006, d);
+			open = max(open, gone);
+			shade = max(shade, gone * smoothstep(until - 0.004, until - 0.0004, d));
+			fray = max(fray, (1.0 - gone) * (1.0 - smoothstep(until, until + 0.0025 + rip * 0.12, d)));
+			bared = max(bared, gone);
+		}
+		if (torn[i].z > 0.0 && t < 0.5) {              // fired from close by: soot, and grains of powder further out
+			float from = distance(rest, a);
+			powder = max(powder, torn[i].z * (1.0 - smoothstep(r, r + 0.028, from + (wide - 0.5) * 0.02)));
+			powder = max(powder, torn[i].z * step(0.70, noise(p * 520.0)) * (1.0 - smoothstep(0.02, 0.075, from + (wide - 0.5) * 0.03)) * 0.8);
+		}
 		raw = max(raw, 1.0 - smoothstep(r, r + 0.0012 + size * 0.10, d));
 		lip = max(lip, 1.0 - smoothstep(r, r + 0.004 + size * 0.35, d));
 		bruise = max(bruise, 1.0 - smoothstep(r, r + 0.004 + size * 0.9, d + (wide - 0.5) * 0.006));
 		thick = max(thick, (1.0 - smoothstep(r + size * 0.3, r + min(size * 1.5, 0.03) + 0.005, d + (wide - 0.5) * 0.03)) * smoothstep(0.0, 1.5, age));
 		float soaked = 1.0 - exp(-age * 0.45);          // the stain creeps outwards
-		float edge = r + mix(size * 2.2 + 0.045, size * 0.9 + 0.006, bare) * soaked;
-		edge += (0.03 + size * 2.0) * (1.0 - exp(-age * 0.022)) * (1.0 - bare);      // and goes on creeping through the cloth
-		float creep = d + ((wide - 0.5) * 0.045 + (noise(p * 13.0) - 0.5) * 0.05 + (fine - 0.5) * 0.012) * soaked * mix(1.0, 0.22, bare);
+		float edge = r + mix(size * 2.2 + 0.045, size * 0.9 + 0.006, bared) * soaked;
+		edge += (0.03 + size * 2.0) * (1.0 - exp(-age * 0.022)) * (1.0 - bared);      // and goes on creeping through the cloth
+		float creep = d + ((wide - 0.5) * 0.045 + (noise(p * 13.0) - 0.5) * 0.05 + (fine - 0.5) * 0.012) * soaked * mix(1.0, 0.22, bared);
 		wet = max(wet, (1.0 - smoothstep(edge * 0.80, edge, creep)) * smoothstep(0.0, 0.15, age));
 		}
 		// runs down from the hole in a few winding trickles, each at its own pace
@@ -148,7 +184,15 @@ void fragment() {
 		vec3 off = rest - (t > 0.5 ? wound_b[i].xyz : a);
 		float down = dot(off, fall);
 		if (down > 0.0 && down < 0.8) {
-			vec3 across = cross(fall, dot(ab, ab) > 1e-6 ? ab : vec3(0.0, 0.0, 1.0));
+			bool slit = torn[i].w < 0.0;                   // a cut lies along the skin, a shot goes through it
+			if (slit) {
+				off = rest - mix(a, wound_b[i].xyz, 0.5);
+				down = dot(off, fall);
+			}
+			vec3 across = slit ? ab - fall * dot(ab, fall) : cross(fall, dot(ab, ab) > 1e-6 ? ab : vec3(0.0, 0.0, 1.0));
+			if (slit && dot(across, across) < 0.12 * dot(ab, ab)) {
+				across = cross(fall, vec3(0.0, 0.0, 1.0));
+			}
 			across = dot(across, across) > 1e-8 ? normalize(across) : vec3(1.0, 0.0, 0.0);
 			float x = dot(off, across);
 			float deep = length(off - fall * down - across * x);
@@ -161,7 +205,7 @@ void fragment() {
 				}
 				float reach = (leak ? 0.05 + 0.05 * own : 0.16 + 0.55 * own) * (1.0 - exp(-age * (0.2 + 0.25 * own)));
 				float tip = smoothstep(reach - 0.03, reach - 0.008, down);      // a heavier drop leads
-				float width = 0.0026 + 0.0022 * own + 0.0018 * tip;
+				float width = (0.0026 + 0.0022 * own + 0.0018 * tip) * (0.55 + 0.9 * noise(vec3(down * 60.0, own * 30.0, float(i)))) + (wide - 0.5) * 0.0022 * (1.0 - bare);
 				float far = length(vec2(x - middle, max(0.0, down - reach + width)));
 				ran = max(ran, (1.0 - smoothstep(width * 0.65, width * 1.15, far)) * (1.0 - smoothstep(0.10, 0.14, deep)));
 			}
@@ -194,7 +238,26 @@ void fragment() {
 		float grey = dot(tex.rgb, vec3(0.30, 0.55, 0.15));
 		tex.rgb = mix(tex.rgb, vec3(0.94, 0.97, 1.0) * (grey * 1.06 + 0.012), pale * bare * 0.62);
 	}
-	vec3 color = tex.rgb * (1.0 - soot * (0.55 + 0.4 * wide));
+	vec3 cover = tex.rgb;
+	if (open > 0.0 || fray > 0.0) {
+		float left = open;
+		vec3 pores = own * (0.86 + 0.28 * wide) * mix(vec3(1.0), vec3(1.0, 0.62, 0.58), 0.55 * wide);      // red and sore
+		cover = mix(cover * (1.0 + fray * (threads - 0.35) * 1.3), pores * (1.0 - 0.6 * shade), left);
+		wet = max(wet, 0.5 * left);
+		wet *= 1.0 - 0.5 * left * smoothstep(0.45, 0.7, noise(p * 75.0));          // smeared, not soaked
+	}
+	if (bruise_count > 0 && !cutout) {
+		for (int i = 0; i < bruise_count; i++) {
+			float far = distance(rest, bruises[i].xyz) / bruises[i].w + (noise(p * 45.0) - 0.5) * 0.7 + (wide - 0.5) * 0.35;
+			float ripe = smoothstep(4.0, 60.0, bruise_is[i].x);             // red at first, then it goes blue
+			float full = (1.0 - smoothstep(0.35, 1.15, far)) * bruise_is[i].y * max(bare, open) * smoothstep(0.0, 1.5, bruise_is[i].x);
+			vec3 hue = mix(vec3(0.80, 0.34, 0.32), mix(vec3(0.62, 0.36, 0.46), vec3(0.40, 0.27, 0.42), 1.0 - smoothstep(0.0, 0.6, far)), ripe);
+			float dots = smoothstep(0.62, 0.75, noise(p * 260.0)) * 0.35;             // burst little veins
+			cover *= mix(vec3(1.0), hue * (1.0 - dots * vec3(0.2, 0.9, 0.8)), full);
+		}
+	}
+	cover = mix(cover, vec3(0.012, 0.010, 0.009), min(1.0, powder * 1.25) * 0.93);
+	vec3 color = cover * (1.0 - soot * (0.55 + 0.4 * wide));
 	float eye = step(0.6, eyeball);
 	float rough = mix(0.75, 0.10 + 0.4 * pale, eye);         // dead eyes are dull
 	float shine = mix(0.4, 0.5, eye);
@@ -232,7 +295,7 @@ void fragment() {
 		rough = 0.45;
 	}
 	// wet blood is uneven: small bumps break up the light on it
-	float bump = (wide * 0.7 + fine * 0.3) * max(thick * (show_blood ? 1.0 : 0.0), raw) * 0.0020 + lip * 0.0016 + ran * (show_blood ? 0.0009 : 0.0);
+	float bump = (wide * 0.7 + fine * 0.3) * max(thick * (show_blood ? 1.0 : 0.0), raw) * 0.0020 + (1.0 - open) * step(0.001, open + fray) * 0.0011 + fray * threads * 0.0012 + lip * 0.0016 + ran * (show_blood ? 0.0009 : 0.0);
 	vec3 sx = dFdx(VERTEX);
 	vec3 sy = dFdy(VERTEX);
 	vec3 rx = cross(sy, NORMAL);
