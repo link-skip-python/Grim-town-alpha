@@ -258,3 +258,15 @@ Also done (19 Dec): Discord status and call list, stream safe mode (F8), brightn
 join code (net/tunnel.gd: a Cloudflare quick tunnel and web sockets; friends need only the game). VERSION is 9.
 
 Next after that: real animals, then the optimising pass and an .exe.
+
+## 16. The road to 3.0: a MUCH bigger city (asked for on 20 December 2026)
+
+1.0 alpha is out. The goal for 3.0 is a much bigger city. How big, and what is in it, is still open, apart from the wishes
+for a bigger town in §10 and §11. Suggested order (not agreed yet):
+
+1. A real online match between two homes. It has never been tested, and a bigger city sends more over the line.
+2. Load the city in pieces: streets near you in full, far ones simple, insides only when near. The same for people,
+   sounds and online play. Keep 60 fps at 1080p and at most 6 GB of graphics memory.
+3. One new district as a test of that, measured, before building more.
+4. The other districts, one at a time, each one playable when it is done.
+5. Ways to get around that fit the size, and people, traffic and police spread over the whole city.
