@@ -302,3 +302,9 @@ only when asked.
 Done (20 December 2026): the picture no longer goes dark when the sun stands in a puddle (auto_exposure_max_sensitivity is how far it
 may go down, min how far up; no sun reflections under clouds); shop windows no longer zigzag far away; far bricks calmer; the game
 starts again by itself when the graphics card refuses Vulkan. Tried and dropped: hidden people in even bigger steps (saved nothing).
+
+**Done so far (20 December 2026):** the new street (lane/): six modern houses you can walk into, gardens with grass, cars, and
+houses and trees beyond the fences. Its light is worked out ahead in Blender: run tools/lane_test.tscn without a window, then
+tools/bake_lane.py and tools/smooth_lane.py. After moving a wall or changing a house it has to be done again. The eye gets used
+to dark rooms in every look now, and the town's houses have brick backs with windows.
+Still to do on the street: plants that sway when you pass, and more clutter.

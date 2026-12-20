@@ -700,6 +700,7 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 	else:
 		_box(Vector3(x0 + w / 2, (low + top + 0.6) / 2, -2.4), Vector3(w - 0.02, top + 0.6 - low, 4.0), dark, row)
 		_hide_behind(Vector3(x0 + w / 2, (low + top) / 2, -2.4), Vector3(w, top - low, 3.8), row)
+		_back(row, x0, width, low, top, floors, number)
 	_solid(row.transform * Vector3(x0 + w / 2, (low + 16.4) / 2, -1), Vector3(w, 16.4 - low, 2), row.rotation.y)
 	if inside:
 		var room: Room = inside.new()
@@ -729,6 +730,31 @@ func _building(row: Node3D, x0: float, width: int, floors: int, tint: Color, sho
 	text.shaded = true
 	text.position = Vector3(sign_x, CURB + 3.1, 0.17)
 	row.add_child(text)
+
+
+var _backs: Room          # all back walls, merged
+
+## The back and the sides of a house: bricks, and small windows.
+func _back(row: Node3D, x0: float, width: int, low: float, top: float, floors: int, number: int) -> void:
+	if not _backs:
+		_backs = Lane.Far.new()
+		_backs.town = self
+		add_child(_backs)
+	var w := width * 3.0
+	var keys := BRICKS.keys()
+	_backs.box(Vector3(x0 + w / 2, (low + top + 0.62) / 2, -2.47), Vector3(w + 0.02, top + 0.62 - low, 3.96), _brick(keys[number % keys.size()]), row)
+	var frame := Room.plain(Color(0.62, 0.60, 0.55), 0.6)
+	var pane := Room.plain(Color(0.03, 0.035, 0.04), 0.1)
+	for f in floors + 1:
+		var y := CURB + 1.9 + f * 3.2
+		for i in width:
+			if (i * 7 + f * 3 + number) % 5 == 0:
+				continue
+			var x := x0 + i * 3.0 + 1.5
+			_backs.box(Vector3(x, y, -4.46), Vector3(1.16, 1.5, 0.05), frame, row)
+			_backs.box(Vector3(x, y, -4.48), Vector3(1.0, 1.34, 0.04), pane, row)
+			_backs.box(Vector3(x, y, -4.50), Vector3(1.0, 0.05, 0.04), frame, row)
+			_backs.box(Vector3(x, y - 0.8, -4.50), Vector3(1.3, 0.1, 0.16), frame, row)
 
 
 # -- side streets --------------------------------------------------------------------------------
@@ -781,6 +807,8 @@ func _side_streets(dark: Material) -> void:
 	var paint := _bare(Vector3(0.28, 0.28, 0.27), 0.85)    # old paint, grey with dirt
 	_north(dark, asphalt, pavers, curb, paint)
 	_south(dark, asphalt, pavers, curb)
+	Lane.build(self, asphalt, curb)
+	_backs.merge()
 	# cars along the square
 	for s: float in [-1.0, 1.0]:
 		park(Vector3(s * 23.9, 0, s * 18.0), 0.0 if s > 0.0 else PI)

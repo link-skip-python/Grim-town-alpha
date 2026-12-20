@@ -54,6 +54,12 @@ func _init(wide: float, high: float) -> void:
 	add_child(_body)
 
 
+## New glass: flat and clean.
+func new_one() -> void:
+	set_instance_shader_parameter("grime", 0.12)
+	set_instance_shader_parameter("wavy", 0.12)
+
+
 ## Does this line (in the world) go through it?
 func crossed(from: Vector3, to: Vector3) -> bool:
 	if not whole:

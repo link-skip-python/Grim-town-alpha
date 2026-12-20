@@ -7,6 +7,7 @@ render_mode cull_disabled, specular_schlick_ggx;
 uniform sampler2D behind : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 instance uniform vec2 size = vec2(1.0);
 instance uniform float grime = 0.5;          // how dirty this one is
+instance uniform float wavy = 1.0;           // old glass is, new glass hardly
 uniform vec4 hits[8];            // where, own number, how far it is crushed
 uniform int hit_count = 0;
 uniform vec4 stains[6];          // where, how wide, when
@@ -106,7 +107,7 @@ void fragment() {
 	float facing = abs(dot(n, VIEW));
 	float slant = pow(1.0 - facing, 4.0);
 	// what is behind, bent by the wave in the glass and by the tilt of each piece
-	vec2 wave = vec2(noise(at * vec2(0.8, 6.0)) - 0.5, noise(at * vec2(6.0, 0.8) + 3.0) - 0.5) * 0.0045;
+	vec2 wave = vec2(noise(at * vec2(0.8, 6.0)) - 0.5, noise(at * vec2(6.0, 0.8) + 3.0) - 0.5) * 0.0045 * wavy;
 	float away = min(1.0, 2.0 / length(VERTEX));         // the same bend is a smaller piece of the screen further off
 	vec2 bend = (wave + lean.xy * 0.035 * (1.0 - crack)) * away;
 	vec3 seen = textureLod(behind, SCREEN_UV + bend, 0.0).rgb;

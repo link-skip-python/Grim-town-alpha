@@ -123,6 +123,7 @@ func merge() -> void:
 				bars[key][i][1].looks.append([many, i])
 		var all_ := MultiMeshInstance3D.new()
 		all_.multimesh = many
+		all_.set_meta("at", bars[key].map(func(one: Array) -> Transform3D: return one[0]))     # without a window a MultiMesh forgets them
 		_add_merged(all_, key)
 	for key: Array in tools:
 		var all_ := MeshInstance3D.new()
@@ -386,13 +387,15 @@ func _pane(size: Vector2, at: Vector3, parent: Node3D = self) -> Pane:
 
 ## A door that opens for whoever comes close, away from them. `turn` 0: in a wall along x, PI / 2: along d.
 ## The wide ones have two leaves.
+var door_color := Color(0.42, 0.40, 0.36)
+
 func swing(x: float, d: float, width: float, turn: float, glass := false, flat: Flat = null) -> void:
 	var leaves := []
 	var locked: AnimatableBody3D
 	var stops: Array[PhysicsBody3D] = []        # what is in the way while the door is shut
 	var two := width > 1.5
 	var w := width / 2 if two else width - 0.1
-	var mat := plain(paint.darkened(0.25), 0.45) if glass else plain(Color(0.42, 0.40, 0.36), 0.5)
+	var mat := plain(paint.darkened(0.25), 0.45) if glass else plain(door_color, 0.5)
 	var brass := plain(Color(0.70, 0.55, 0.28), 0.3, 1.0)
 	var at := Node3D.new()
 	at.position = p(x, d)
@@ -417,7 +420,7 @@ func swing(x: float, d: float, width: float, turn: float, glass := false, flat: 
 			box(Vector3(0, high / 2, 0), Vector3(w, high, 0.045), mat, leaf)
 			for y: float in [0.55, 1.45]:
 				for f: float in [-1.0, 1.0]:
-					box(Vector3(0, y, f * 0.024), Vector3(w - 0.28, 0.62, 0.012), plain(Color(0.36, 0.345, 0.31), 0.5), leaf)
+					box(Vector3(0, y, f * 0.024), Vector3(w - 0.28, 0.62, 0.012), plain(door_color.darkened(0.14), 0.5), leaf)
 			var body := AnimatableBody3D.new()            # only bullets and blood care
 			body.collision_layer = 8
 			body.sync_to_physics = false

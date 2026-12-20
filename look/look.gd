@@ -218,6 +218,19 @@ func cloudy(amount: float) -> void:
 	_real()
 
 
+## How bright the light is that was worked out ahead for the new street (lane/light.gd).
+func _tell_lane() -> void:
+	const BLUE := Vector3(0.38, 0.45, 0.66)         # what both skies give on average, from above
+	const GREY := Vector3(1.49, 1.49, 1.49)
+	var sky := (GREY / BLUE if Settings.gray else Vector3.ONE) * env.ambient_light_energy * env.background_energy_multiplier
+	var light := Vector3(sun.light_color.r, sun.light_color.g, sun.light_color.b) * sun.light_energy
+	if mood:
+		sky = Vector3(mood.light.r, mood.light.g, mood.light.b) * float(mood.power) / BLUE
+		light = Vector3.ZERO
+	RenderingServer.global_shader_parameter_set("sky_now", sky)
+	RenderingServer.global_shader_parameter_set("sun_now", light)
+
+
 ## Through a real body camera: less light from all around, more glow, harder contrast, washed colours.
 func _real() -> void:
 	var real: bool = Settings.gray or not mood.is_empty()     # a grey, dark day, with or without the body camera
@@ -233,6 +246,7 @@ func _real() -> void:
 			sun.light_energy *= 0.6                 # no sunshine: a low grey sky
 			env.background_energy_multiplier *= 0.5
 			env.tonemap_exposure *= 1.05
+	_tell_lane()
 
 
 ## Is the sun in the picture, and does anything stand in front of it?

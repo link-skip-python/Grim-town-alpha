@@ -41,6 +41,15 @@ environment/ssil/half_size=true
 
 [shader_globals]
 
+sky_now={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+sun_now={
+"type": "vec3",
+"value": Vector3(1.7, 1.6, 1.5)
+}
+
 depth_now={
 "type": "float",
 "value": 1.0
