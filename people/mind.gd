@@ -333,6 +333,17 @@ func let_go() -> void:
 
 # -- hiding ------------------------------------------------------------------------------------------------
 
+## Somebody already hides there, or is on the way to it.
+func _taken(place: Vector3) -> bool:
+	for other: Npc in me.game.people:
+		if other == me or other.state == Npc.State.DEAD:
+			continue
+		var there := other._agent.target_position if other._hiding else other.global_position
+		if (other._hiding or other.state == Npc.State.COWER) and there.distance_squared_to(place) < 1.0:
+			return true
+	return false
+
+
 ## Behind something that the gun cannot see through.
 func hide() -> bool:
 	var from: Vector3 = me.game.nearest_player(me.global_position)
@@ -356,6 +367,8 @@ func hide() -> bool:
 			var other := PhysicsRayQueryParameters3D.create(from + Vector3(0, 1.6, 0), Vector3(close.x, place.y + 0.7, close.z), Ragdoll.WORLD)
 			if not space.intersect_ray(other).is_empty() and close.distance_to(me.global_position) < least:
 				place = close            # right behind it
+		if _taken(place):
+			continue
 		least = place.distance_to(me.global_position)
 		best = place
 	if best == Vector3.INF:

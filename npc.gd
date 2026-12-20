@@ -513,6 +513,34 @@ func _around(wish: Vector3) -> Vector3:
 	return wish
 
 
+const CROUCH_ROOM := 0.8
+const STAND_ROOM := 0.55
+var _apart := Vector3.ZERO       # the way out of somebody who sits or stands in the same place
+var _apart_check := 0.0
+
+## Avoidance only works while walking: people who stay put have to make room themselves.
+func _make_room() -> Vector3:
+	if self is Friend or _mourning or _helping or _tending or _tended > 0.0 or _fighting > 0.0 or not state in [State.COWER, State.IDLE]:
+		return Vector3.ZERO
+	var out := Vector3.ZERO
+	for other: Npc in game.people:
+		if other == self or other.body.doll or other.state == State.DEAD or other._helping == self or other._tending == self:
+			continue
+		var off := global_position - other.global_position
+		if absf(off.y) > 1.0:
+			continue
+		off.y = 0.0
+		var room := CROUCH_ROOM if State.COWER in [state, other.state] else STAND_ROOM
+		var gap := off.length()
+		if gap >= room:
+			continue
+		if gap < 0.02:                       # exactly the same place: each their own way
+			off = Vector3.RIGHT.rotated(Vector3.UP, get_index() * 2.4)
+			gap = 1.0
+		out += off / gap * (room - off.length() if gap < 1.0 else room)
+	return out.limit_length(0.5)
+
+
 func _move(wish: Vector3, delta: float) -> void:
 	# avoidance steers walkers around each other; people standing still hold their ground
 	_pushing -= delta
@@ -546,6 +574,15 @@ func _move(wish: Vector3, delta: float) -> void:
 		_pull -= step
 		if not test_move(global_transform, step):
 			pos += step
+	_apart_check -= delta
+	if _apart_check < 0.0:
+		_apart_check = randf_range(0.12, 0.2)
+		_apart = _make_room() if wish == Vector3.ZERO else Vector3.ZERO
+	if _apart != Vector3.ZERO and _leave == Vector3.ZERO:
+		var aside := _apart * (1.0 - exp(-3.0 * delta))
+		_apart -= aside
+		if not test_move(global_transform, pos - global_position + aside):
+			pos += aside
 	pos.y = lerpf(global_position.y, game.ground_height(pos), 1.0 - exp(-14.0 * delta))
 	global_position = pos
 	Gore.here.walk(self, rotation.y)
