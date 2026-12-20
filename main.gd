@@ -153,6 +153,7 @@ func _ready() -> void:
 	if not OS.get_cmdline_user_args():
 		player.weapon.away = true        # a quiet day, so far
 		player.weapon._gone = 1.0
+		_as_last_time()
 	for p in people:              # the insides of everybody, made now: later each one costs a stutter
 		p.body.get_ready()
 	await Gore.here.drain(func(left: float) -> void: town.progress = lerpf(0.95, 1.0, 1.0 - left))
@@ -271,7 +272,23 @@ func _keep_time() -> void:
 	AudioServer.playback_speed_scale = lerpf(0.45, 1.0, inverse_lerp(0.2, 1.0, Engine.time_scale))
 
 
+## The weapon of last time, put away, and hints for whoever is new.
+func _as_last_time() -> void:
+	if Settings.weapon in range(Weapon.COUNT) and player.weapon.allowed(Settings.weapon):      # the one you had last time, put away
+		player.weapon._rigs[player.weapon.current].visible = false
+		player.weapon.current = Settings.weapon
+		player.weapon._next = Settings.weapon
+	if Settings.hints:
+		_help_for = 0.0              # one at a time instead of all the keys; F1 still shows them
+	var hints := Hints.new()
+	hints.game = self
+	hud.add_child(hints)
+
+
 func _exit_tree() -> void:
+	if ready_to_play and not OS.get_cmdline_user_args():
+		Settings.weapon = player.weapon.current
+		Settings.save()
 	Engine.time_scale = 1.0
 	AudioServer.playback_speed_scale = 1.0
 

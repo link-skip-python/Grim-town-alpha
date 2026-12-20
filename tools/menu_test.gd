@@ -5,6 +5,9 @@ func _ready() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	var before := [Settings.blood, Settings.wounds, Settings.brains, Settings.limbs]
 	var map := Settings.map
+	Settings.intro_seen = true
+	Settings.setup_done = true
+	Settings.keep_file = true
 	var start: Node = load("res://start.tscn").instantiate()
 	add_child(start)
 	get_window().mode = Window.MODE_WINDOWED       # the clicks are aimed at a window
@@ -22,10 +25,11 @@ func _ready() -> void:
 	await wait(0.1)
 	print("off: ", Settings.blood, Settings.wounds, Settings.brains, Settings.limbs, " level ", Settings.level())
 	await snap("4_off")
+	level = start._page.find_children("*", "OptionButton", true, false)[0]
 	level.item_selected.emit(2)
+	await wait(0.1)
 	await press(start, "Graphics")
 	await snap("4b_graphics")
-	await press(start, "Back")
 	await press(start, "Back")
 	var chosen: String = OS.get_cmdline_user_args()[1] if OS.get_cmdline_user_args().size() > 1 else "town"
 	await choose(start, chosen)
@@ -59,7 +63,6 @@ func _ready() -> void:
 	await snap("8_second")
 	Settings.map = map
 	Settings.blood = before[0]; Settings.wounds = before[1]; Settings.brains = before[2]; Settings.limbs = before[3]
-	Settings.save()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().quit()
 

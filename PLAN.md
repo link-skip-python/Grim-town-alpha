@@ -308,3 +308,27 @@ houses and trees beyond the fences. Its light is worked out ahead in Blender: ru
 tools/bake_lane.py and tools/smooth_lane.py. After moving a wall or changing a house it has to be done again. The eye gets used
 to dark rooms in every look now, and the town's houses have brick backs with windows.
 Plants and grass make way for whoever walks through them, and there are shrubs and things lying about in the gardens.
+
+## 18. Online, comfort and bugs (30 answers, 20 December 2026)
+
+Order: first launch and settings, then the build, the gore that is left (17), and the rest of this list.
+
+**First launch and settings** (done, 20 December 2026)
+- An intro on the first launch: just the logo, 10 seconds: Grimtown carved in stone, blood runs over it.
+- Then: an 18+ check, brightness, gore level, and graphics picked by itself by testing the PC.
+- Settings screen: a search box, what each setting does in a small picture, how much fps it costs, rare ones under Advanced.
+- Remember the last setup (map, weapon). Hints while playing, the first time something is possible.
+
+**Online**
+- 4 players. Join at any time. A list of open games in the menu: all games are in it. The game ends with a message when the host leaves.
+- Host: kick, ban, change the rules during the game. Text chat; Discord for talking. Name tags above heads.
+- Respawn stays the default. Ride in one car together. No trading of weapons.
+- With lag, smooth movement matters most.
+- An older version: one button in the game downloads the new one.
+- A friend can help test from another home.
+
+**Bugs**
+- A key opens a bug report to type in. It goes to GitHub through a small web helper, so that no key is inside the game. Reports
+  are public: the game log (without names and folders), PC parts and settings. No screenshot, no place. The game asks every time.
+- After a crash it asks too.
+- People get stuck; walking through things. No stutters.

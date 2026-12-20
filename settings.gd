@@ -21,7 +21,7 @@ const LOOKS := [          # Potato, Low, Medium, High, Ultra
 	[1, 1, 2.0, 3, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "discord", "discord_calls", "player_name", "internet", "head", "clothes"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "discord", "discord_calls", "player_name", "internet", "head", "clothes", "weapon", "hints", "hints_seen", "intro_seen", "setup_done"]
 
 var map := "town"         # where to play next
 ## The gore switches as you set them. While `stream_safe` is on (you stream on Discord, or F8) they all
@@ -94,6 +94,13 @@ var player_name := ""     # in games with others
 var internet := false     # the games I host can be joined from anywhere, with a code
 var head := "Male_Adult_05"
 var clothes := "Male_Adult_05"
+var weapon := 0           # what you held last
+var hints := true         # a key, the first time you can use it
+var hints_seen := ""      # which ones you have had
+var intro_seen := false
+var setup_done := false   # the questions after the intro
+var had_file := false     # played before
+var keep_file := false    # tests: nothing is written
 
 
 func _ready() -> void:
@@ -151,6 +158,7 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(0, top)
 	var file := ConfigFile.new()
 	if file.load(FILE) == OK or file.load(OS.get_user_data_dir().get_base_dir() + "/Town Square/settings.cfg") == OK:       # its name until December 2026
+		had_file = true
 		for key: String in KEYS:
 			set(key, file.get_value("settings", key, get(key)))
 	if look_v < 3:            # December 2026: the body camera is off unless they switch it on
@@ -198,7 +206,7 @@ func use_preset(preset: Level) -> void:
 ## 0 Potato to 4 Ultra, 5: mixed by hand.
 func look_level() -> int:
 	for i in LOOKS.size():
-		if LOOKS[i] == LOOK.map(func(key: String) -> Variant: return get(key)):
+		if _look(i) == LOOK.map(func(key: String) -> Variant: return get(key)):
 			return i
 	return LOOKS.size()
 
@@ -206,7 +214,15 @@ func look_level() -> int:
 func use_look(which: int) -> void:
 	if which < LOOKS.size():
 		for i in LOOK.size():
-			set(LOOK[i], LOOKS[which][i])
+			set(LOOK[i], _look(which)[i])
+
+
+## An RTX card gets DLSS where the others get FSR.
+func _look(which: int) -> Array:
+	var out: Array = LOOKS[which].duplicate()
+	if Look.has_dlss():
+		out[0] = {3: 7, 2: 6, 1: 5}[out[0]]
+	return out
 
 
 func apply() -> void:
@@ -225,6 +241,8 @@ func apply() -> void:
 
 
 func save() -> void:
+	if keep_file:
+		return
 	var file := ConfigFile.new()
 	for key: String in KEYS:
 		file.set_value("settings", key, wanted(key))

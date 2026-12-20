@@ -38,6 +38,12 @@ func _ready() -> void:
 	_lobby = Lobby.new(self)
 	add_child(_lobby)
 	_read_ahead(Settings.map)
+	if not Settings.intro_seen and DisplayServer.get_name() != "headless":
+		var intro := Intro.new()
+		_layer.add_child(intro)
+		await intro.done
+		Settings.intro_seen = true
+		Settings.save()
 	_warning()
 
 
@@ -111,8 +117,15 @@ func _warning() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 24)
 	box.add_child(row)
-	_button(row, "I am 18 or older and I agree", main_menu, 430)
+	_button(row, "I am 18 or older and I agree", _agreed, 430)
 	_button(row, "Leave", get_tree().quit, 200)
+
+
+func _agreed() -> void:
+	if Settings.setup_done:
+		main_menu()
+	else:
+		FirstTime.new().open(self)
 
 
 ## Back to the room: whatever was played is over.
@@ -334,67 +347,7 @@ func _resume() -> void:
 
 
 func _settings(back: Callable) -> void:
-	var box := _new_page(Color(0, 0, 0, 0.72), 700, true)
-	_label(box, "Settings", 52, Color.WHITE)
-	_space(box, 8)
-	var cam := CheckButton.new()
-	cam.button_pressed = Settings.body_cam > 0
-	cam.toggled.connect(func(on: bool) -> void:
-		Settings.body_cam = 2 if on else 0
-		Settings.apply())
-	_row(box, "Body camera look (fisheye)", cam)
-	var checks := {}
-	var level := OptionButton.new()
-	for item: String in ["Off", "Reduced", "Full", "Custom"]:
-		level.add_item(item)
-	level.set_item_disabled(3, true)
-	_style(level, 22)
-	_row(box, "Gore", level)
-	var refresh := func() -> void:
-		level.select(Settings.level())
-		for key: String in checks:
-			checks[key].set_pressed_no_signal(Settings.wanted(key))
-	for item: Array in [["blood", "Blood and puddles"], ["wounds", "See-through bullet holes"], ["brains", "Brains fly out"], ["limbs", "Limbs come off, insides show"], ["screen_blood", "Blood on the screen"]]:
-		var check := CheckButton.new()
-		checks[item[0]] = check
-		_row(box, "     " + item[1], check)
-		check.toggled.connect(func(on: bool) -> void:
-			Settings.set(item[0], on)
-			refresh.call())
-	level.item_selected.connect(func(i: int) -> void:
-		Settings.use_preset(i)
-		refresh.call())
-	refresh.call()
-	_space(box, 8)
-	_switch(box, "slow_motion", "Slow motion for special kills")
-	_slider(box, "volume", "Volume", 0.0, 1.0)
-	_slider(box, "screams", "Screams", 0.0, 1.0)
-	_slider(box, "voices", "Voices", 0.0, 1.0)
-	_slider(box, "guns", "Guns and bangs", 0.0, 1.0)
-	_slider(box, "steps", "Footsteps", 0.0, 1.0)
-	_slider(box, "town", "Town: birds, wind, rain, city", 0.0, 1.0)
-	_slider(box, "song_volume", "Song", 0.0, 1.0)
-	_switch(box, "sound_sim", "Real sound: walls muffle, rooms echo (next map)")
-	_switch(box, "hrtf", "3D sound for headphones (next map)")
-	_switch(box, "ear_ringing", "Ears ring after loud bangs")
-	_switch(box, "sound_arrows", "Arrows that point to loud sounds")
-	_switch(box, "subtitles", "Subtitles above heads")
-	_slider(box, "mouse", "Mouse speed", 0.2, 3.0)
-	_slider(box, "movement", "Camera moves with every step", 0.0, 1.5)
-	_switch(box, "police", "Police come when somebody calls them")
-	_switch(box, "cant_die", "You cannot die (when playing alone)")
-	_switch(box, "endless", "Endless ammo")
-	_switch(box, "big_magazines", "Bigger magazines")
-	_switch(box, "dot", "Dot in the middle of the screen")
-	_switch(box, "crosshair", "Keep the dot while aiming")
-	_switch(box, "sniper_assist", "Aim assist for the sniper")
-	_choice(box, "music", "Song from the first kill", ["None"] + Song.choices().map(func(c: Array) -> String: return c[0]))
-	_label(box, "Changes to gore apply to what happens from now on.", 16, Color(0.7, 0.67, 0.65))
-	_space(box, 8)
-	_button(box, "Graphics", _graphics.bind(_settings.bind(back)))
-	_button(box, "Back", func() -> void:
-		Settings.save()
-		back.call())
+	Options.new().open(self, back)
 
 
 ## The game, streamed to a web page on somebody's phone: they play with touch buttons, you watch.
@@ -444,46 +397,6 @@ func _tunnel_ready() -> bool:
 	return FileAccess.file_exists(OS.get_environment("LOCALAPPDATA") + "/Microsoft/WinGet/Links/cloudflared.exe") \
 		or FileAccess.file_exists(OS.get_environment("ProgramFiles") + "/cloudflared/cloudflared.exe") \
 		or FileAccess.file_exists(OS.get_environment("ProgramFiles(x86)") + "/cloudflared/cloudflared.exe")
-
-
-func _graphics(back: Callable) -> void:
-	var box := _new_page(Color(0, 0, 0, 0.45), 700, true)
-	_label(box, "Graphics", 52, Color.WHITE)
-	_space(box, 8)
-	var look := OptionButton.new()
-	for item: String in ["Potato", "Low", "Medium", "High", "Ultra", "Custom"]:
-		look.add_item(item)
-	look.set_item_disabled(5, true)
-	look.select(Settings.look_level())
-	_style(look, 22)
-	_row(box, "Everything", look)
-	look.item_selected.connect(func(i: int) -> void:
-		Settings.use_look(i)
-		Settings.apply()
-		_graphics(back))
-	_choice(box, "film", "Look", ["Realistic", "CCTV", "Old film", "Night vision"])
-	_slider(box, "brightness", "Brightness", 0.6, 3.0)
-	_switch(box, "motion_blur", "Motion blur")
-	_choice(box, "upscaling", "Upscaling", ["Off (MSAA)", "FSR 2 sharp", "FSR 2 balanced", "FSR 2 fast", "NVIDIA DLSS: DLAA", "NVIDIA DLSS: Quality", "NVIDIA DLSS: Balanced", "NVIDIA DLSS: Performance"])
-	_choice(box, "bounce", "Bounce light", ["What is on the screen", "Everywhere (SDFGI, slow)"])
-	_slider(box, "detail", "Detail far away", 0.4, 2.5)
-	_choice(box, "shadows", "Sun shadows", ["Off", "Simple", "Good", "Sharp"])
-	_switch(box, "mirrors", "Reflections and dark corners")
-	_switch(box, "beams", "Sunbeams")
-	_switch(box, "lens", "Glare and dirt on the lens")
-	_switch(box, "gray", "Cloudy sky")
-	_choice(box, "body_cam", "Body camera look", ["Off", "Light", "Full"])
-	_switch(box, "cam_text", "Body camera: date and REC")
-	_switch(box, "depth_blur", "Blur behind the target when aiming")
-	_switch(box, "fullscreen", "Fullscreen")
-	_switch(box, "show_fps", "Show frames per second")
-	_switch(box, "discord", "Show what you are playing on Discord")
-	_switch(box, "discord_calls", "Show who is in your Discord call")
-	_label(box, "The game never lowers these by itself.", 16, Color(0.7, 0.67, 0.65))
-	_space(box, 8)
-	_button(box, "Back", func() -> void:
-		Settings.save()
-		back.call())
 
 
 ## Worn letters.
@@ -572,41 +485,6 @@ func _row(parent: Control, text: String, control: Control) -> void:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(control)
-
-
-func _switch(parent: Control, key: String, text: String) -> void:
-	var check := CheckButton.new()
-	check.button_pressed = Settings.get(key)
-	check.toggled.connect(func(on: bool) -> void:
-		Settings.set(key, on)
-		Settings.apply())
-	_row(parent, text, check)
-
-
-func _slider(parent: Control, key: String, text: String, low: float, high: float) -> void:
-	var slider := HSlider.new()
-	slider.min_value = low
-	slider.max_value = high
-	slider.step = 0.05
-	slider.value = Settings.get(key)
-	slider.custom_minimum_size = Vector2(280, 30)
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_row(parent, text, slider)
-	slider.value_changed.connect(func(value: float) -> void:
-		Settings.set(key, value)
-		Settings.apply())
-
-
-func _choice(parent: Control, key: String, text: String, names: Array) -> void:
-	var list := OptionButton.new()
-	for item: String in names:
-		list.add_item(item)
-	list.select(Settings.get(key))
-	_style(list, 20)
-	_row(parent, text, list)
-	list.item_selected.connect(func(i: int) -> void:
-		Settings.set(key, i)
-		Settings.apply())
 
 
 func _button(parent: Control, text: String, action: Callable, width := 0.0) -> Button:
