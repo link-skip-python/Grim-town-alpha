@@ -24,3 +24,4 @@
 - Voices: made on this PC by tools/make_voices.py with Kokoro-82M by hexgrad (Apache 2.0)
 - Cars: seven models by Daniel Zhabotinsky, sketchfab.com (CC Attribution), parts taken apart by tools/make_cars.py: "Fairheaven LT '80 Cop Cruiser" (61766c1e6e1e4b2b803c174f33433a74), "Shvan '92 Ambulance" (2856dd3c61f940909dced9a5c0379484), "Canyon '75 Taxi" (9e8f92a215784f3d8aaaaeab1bef54c4), "Negotiator '80" (892b2684fb37442299bfad9222cf331c), "Conquer '89 Pickup" (6c48c94be8974dc7a5932f697c0ba68f), "Shvan '92" (09d718c9cf72401b8534d265a06a803f), "Fairheaven SW '84" (aa0becb6e854422596cac6b21bf79787)
 - Car sounds (alarm, siren, engine, doors, tires, metal): made by tools/make_car_sounds.py
+- Strands of hair: TressFX for Godot by Ismail Ivanov (MIT), github.com/ismailivanov/TressFX-Godot, after AMD TressFX (MIT, Advanced Micro Devices); its licence is in addons/tressfx/LICENSE.md. The hairstyles: made by tools/grow_hair.py from the heads of the Rocketbox avatars

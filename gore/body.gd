@@ -100,6 +100,7 @@ func heal() -> void:
 	_lies = Vector4.ZERO
 	_organs.clear()
 	_head_inside = null
+	_head_open = false
 	_torso_open = false
 	waist = Vector4.ZERO
 	_blood = 0.0

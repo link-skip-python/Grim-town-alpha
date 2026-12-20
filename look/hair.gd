@@ -61,7 +61,7 @@ func _choose() -> void:
 	for who: Npc in game.people:
 		if who.pooled or not who.is_visible_in_tree() or not fit(who.body):
 			continue
-		var head := who.body.skeleton.get_global_transform_interpolated() * who.body.skeleton.get_bone_global_pose(who.body.skeleton.find_bone("head")).origin
+		var head := _head_of(who.body)
 		var far := head.distance_to(cam.global_position)
 		if far < NEAR * (1.15 if on.has(who) else 1.0) and cam.is_position_in_frustum(head):
 			near.append([far * (0.8 if on.has(who) else 1.0), who])       # whoever has it keeps it a bit longer
@@ -73,6 +73,13 @@ func _choose() -> void:
 	for who: Npc in near:
 		if not on.has(who) and _give(who):
 			break                                 # one at a time
+
+
+static func _head_of(body: Body) -> Vector3:
+	var limp: Node3D = body.doll.get_node_or_null(^"head") if body.doll else null
+	if limp:                                      # fallen: not where the skeleton thinks it is
+		return limp.global_position
+	return body.skeleton.get_global_transform_interpolated() * body.skeleton.get_bone_global_pose(body.skeleton.find_bone("head")).origin
 
 
 ## True when it had to be made.
@@ -111,22 +118,24 @@ func _make(avatar: String, body: Body) -> Strands:
 	s.avatar = avatar
 	s.mat = ShaderMaterial.new()
 	if _shader == null:
-		_shader = load("res://addons/tressfx/shaders/tressfx_strand.gdshader")
+		var own: Shader = load("res://addons/tressfx/shaders/tressfx_strand.gdshader")
+		_shader = Shader.new()                     # the sky does not shine on every hair, or black hair turns grey
+		_shader.code = own.code.replace("ALBEDO = v_color;", "ALBEDO = v_color;\n\tSPECULAR = 0.08;\n\tROUGHNESS = 0.9;")
 	s.mat.shader = _shader
 	for m in body.mesh.mesh.get_surface_count():
 		var from := body.mesh.mesh.surface_get_material(m) as BaseMaterial3D
 		if from and from.resource_name.ends_with("_head"):
 			s.mat.set_shader_parameter("base_albedo", from.albedo_texture)
-	var looks := {"fiber_radius": 0.00035, "fiber_ratio": 0.3, "k_diffuse": 0.8, "k_spec1": 0.025, "spec_exp1": 40.0,
-		"k_spec2": 0.35, "spec_exp2": 14.0, "root_shadow": 0.45, "color_variation": 0.3, "tip_fade": 0.3}
+	var looks := {"fiber_radius": 0.00035, "fiber_ratio": 0.3, "k_diffuse": 0.8, "k_spec1": 0.01, "spec_exp1": 40.0,
+		"k_spec2": 0.15, "spec_exp2": 14.0, "root_shadow": 0.3, "color_variation": 0.3, "tip_fade": 0.3}
 	for key: String in looks:
 		s.mat.set_shader_parameter(key, looks[key])
 	s.hair = ClassDB.instantiate(&"TressFXHair")
 	var long := avatar.contains("Female")
 	var moves := {"num_follow_hairs": 4, "follow_radius": 0.0022, "tip_separation": 0.6, "material": s.mat, "cast_hair_shadows": false,
 		"lod_enabled": true, "lod_start_distance": NEAR * 0.4, "lod_end_distance": NEAR, "lod_percent": 0.25, "lod_width_multiplier": 2.5,
-		"local_stiffness": 0.4 if long else 0.8, "global_stiffness": 0.25 if long else 0.5, "global_range": 0.5 if long else 0.8,
-		"vsp_coeff": 0.7, "damping": 0.15, "gravity": 0.8 if long else 0.3, "length_iterations": 3, "wind_direction": Vector3(0.8, 0.05, 0.6)}
+		"local_stiffness": 0.6 if long else 0.85, "global_stiffness": 0.5 if long else 0.75, "global_range": 0.75 if long else 0.95,
+		"vsp_coeff": 0.7, "damping": 0.15, "gravity": 0.25 if long else 0.1, "length_iterations": 3, "wind_direction": Vector3(0.8, 0.05, 0.6)}
 	for key: String in moves:
 		s.hair.set(key, moves[key])
 	s.hair.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF       # it already sits where the head is drawn
@@ -151,4 +160,4 @@ func _wind() -> float:
 	var out: float = 1.0 - game.player.weapon._ears.indoors()
 	var t := Time.get_ticks_msec() / 1000.0
 	var gust := 0.5 + 0.5 * sin(t * 0.7) * sin(t * 0.31 + 1.0)
-	return out * gust * (1.5 + (3.0 * game.weather.amount if game.weather else 0.0))
+	return out * gust * (0.6 + (3.0 * game.weather.amount if game.weather else 0.0))

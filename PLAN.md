@@ -344,7 +344,7 @@ No limit on the download. NVIDIA-only is fine, other cards get a simpler version
 - Upscalers to add: FSR 3 (before XeSS), XeSS, NIS, SMAA, FXAA, TAA. For everybody later, not for the RTX 5060.
 - Measured (tools/sharp_test, moving people at 1680x1050, RTX 5060): every mode takes the same time (the processor is the limit);
   DLAA is the cleanest, then DLSS Quality; FSR 2 breaks up into blocks. DLAA is now what High and Ultra give an RTX card up to 1920x1200.
-- Hair: tools/grow_hair.py makes the strands for 29 heads, look/hair.gd puts them on the nearest 4. Waiting for a first run with the add-on.
+- Hair: tools/grow_hair.py makes the strands for 29 heads, look/hair.gd puts them on the nearest 4. TressFX runs on Godot 4.8; four heads cost up to 1 ms (RTX 5060). Open: curly hair is a bit big, ponytails stringy up close.
 - DLSS: Frame Generation up to 4x, off at first; Reflex on, with a switch; the AI model under Advanced; new versions with game updates.
 - Sharpening slider, starts low. Resolution that drops in fights, and less detail at the screen's edges: both as switches, off.
 - TressFX hair on the nearest 3 to 5 people; reacts to wind, moving and falling.

@@ -108,7 +108,6 @@ def hair_mask(img, loose, short):
     if short:
         score[(v > 0.55) & (v < 0.70)] = -1
     score[(v > 0.60) & (u < 0.38)] = -1                                     # mouth and eyes
-    score[img.max(2) < 0.012] = -1                                          # nothing painted
     return score
 
 
@@ -224,6 +223,7 @@ def grow(name):
         tip = my_lift * (0.25 + 0.75 * np.sin(min(t * 1.3, 1.0) * np.pi / 2))
         if style != SHORT:
             tip = my_lift * np.sin(t * np.pi * 0.85)
+        tip = tip + 0.0035 * min(t * 4, 1)                     # clear of the painted hair, also when it sags a little
         wave = np.cross(go, up)
         turn = phase + t * (9.0 if curl > 0.002 else 5.0)
         line.append(at + up * tip[:, None] + (wave * np.cos(turn)[:, None] + up * np.abs(np.sin(turn))[:, None]) * (curl * min(1, t * 2)))
