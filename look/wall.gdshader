@@ -76,6 +76,7 @@ void fragment() {
 	float low = 1.0 - smoothstep(0.1, 0.5 + 0.7 * noise(p * 1.1 + 3.0), world.y);    // splashes from the street
 	c *= 1.0 - 0.38 * low * a.x - 0.38 * low * a.z;
 	vec3 n = textureGrad(bumps, uv, dx, dy).xyz * 2.0 - 1.0;
+	n.xy *= 1.0 - 0.75 * smoothstep(12.0, 40.0, far);       // bumps smaller than a pixel only flicker
 	n.z = sqrt(max(1.0 - dot(n.xy, n.xy), 0.05));
 	ALBEDO = c;
 	ROUGHNESS = clamp(m.g, 0.45, 1.0);

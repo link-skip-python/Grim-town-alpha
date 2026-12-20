@@ -448,7 +448,7 @@ func _process(delta: float) -> void:
 	_eye.auto_exposure_enabled = Settings.body_cam == 2 or Settings.gray       # dark inside, the windows burn white; the camera needs a moment
 	_eye.exposure_multiplier = Settings.brightness
 	_eye.auto_exposure_scale = 0.22 * Settings.brightness             # the camera that sets itself aims brighter too
-	_eye.auto_exposure_max_sensitivity = 420.0 * Settings.brightness
+	_eye.auto_exposure_max_sensitivity = 240.0         # how bright a view may count as, so how far the picture may go down: a sun in a puddle must not turn it all dark
 	_sharpen(delta)
 
 

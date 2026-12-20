@@ -270,3 +270,35 @@ for a bigger town in §10 and §11. Suggested order (not agreed yet):
 3. One new district as a test of that, measured, before building more.
 4. The other districts, one at a time, each one playable when it is done.
 5. Ways to get around that fit the size, and people, traffic and police spread over the whole city.
+
+Also a goal for later, not now (20 December 2026): so photo-real that you cannot tell whether it is real, with really realistic
+gore. Suggested: after the city loads in pieces, and tried on one street and one person first, before doing everything.
+Squelchy gore sounds stay out.
+
+## 17. Photoreal (50 answers, 20 December 2026)
+
+Order: today's fixes, then the new street, then the gore. A build to play after each finished part; the friends' installer
+only when asked.
+
+- Light: worked out ahead (baked), one fixed time, bright midday, clear blue sky; clouds move slowly when it is cloudy. Indoors a
+  bit brighter than real. Where a wall or window breaks: a soft live light comes in at the hole.
+- Mostly dry, a few puddles. Reflections cheap and steady (probes and what is on screen).
+- Picture: the human eye, clean, by default. It sets its own brightness only a little (own choice, not answered). DLSS Quality
+  on RTX cards. Frame generation as an option, off; first check that it works.
+- Faces blurred like in released body cam footage: soft, everybody, never slips; its own switch, off at first.
+- New street, joined to the town at once: quiet, 6 modern houses (white walls, flat roofs, big windows), about 60 m, very
+  good, all can be entered. Gardens with real 3D grass. Some clutter. Plants sway near you. About 6 people. The ground stays the mix
+  it is. Windows of houses that cannot be entered: fake rooms with depth.
+- Cars: better paint, glass, dirt and reflections near you.
+- People: improve the ones there are (faces, hair, clothes, movement); loose clothes move near you.
+- Gore, most wanted: blood, how bodies fall, what is inside. Wounds like real ones; every weapon very different; clothes tear and soak.
+  Blood runs downhill, finer spray, spreads by touch. Falling like in real footage. The wounded crawl for help. Very detailed organs.
+  No new squelchy sounds.
+- Free add-ons and models with a fitting licence are fine (read the code first, credit them). Download up to 4 GB. Only good PCs need to run
+  it. First loading may take a few minutes to avoid stutter. A more interesting loading screen.
+- Too slow for 60 fps: resolution, grass and clutter go first (replaces "reflections first").
+- When all of this is done: version 1.1 and a release trailer filmed in the game. Not with the copyrighted songs.
+
+Done (20 December 2026): the picture no longer goes dark when the sun stands in a puddle (auto_exposure_max_sensitivity is how far it
+may go down, min how far up; no sun reflections under clouds); shop windows no longer zigzag far away; far bricks calmer; the game
+starts again by itself when the graphics card refuses Vulkan. Tried and dropped: hidden people in even bigger steps (saved nothing).

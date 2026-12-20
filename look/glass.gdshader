@@ -107,7 +107,8 @@ void fragment() {
 	float slant = pow(1.0 - facing, 4.0);
 	// what is behind, bent by the wave in the glass and by the tilt of each piece
 	vec2 wave = vec2(noise(at * vec2(0.8, 6.0)) - 0.5, noise(at * vec2(6.0, 0.8) + 3.0) - 0.5) * 0.0045;
-	vec2 bend = wave + lean.xy * 0.035 * (1.0 - crack);
+	float away = min(1.0, 2.0 / length(VERTEX));         // the same bend is a smaller piece of the screen further off
+	vec2 bend = (wave + lean.xy * 0.035 * (1.0 - crack)) * away;
 	vec3 seen = textureLod(behind, SCREEN_UV + bend, 0.0).rgb;
 	seen = mix(seen, textureLod(behind, SCREEN_UV + bend, 2.5).rgb, clamp(dust * 0.5 + crack * 0.6, 0.0, 1.0));   // dirt makes it hazy
 	vec3 tint = mix(vec3(0.95, 0.99, 0.97), vec3(0.70, 0.86, 0.81), clamp(slant * 1.6 + 0.08, 0.0, 1.0));

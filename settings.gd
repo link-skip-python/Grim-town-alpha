@@ -98,6 +98,8 @@ var clothes := "Male_Adult_05"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if _poor_start():
+		return
 	# everything in the world goes through "World", so that your song (look/song.gd) can be heard over it
 	var world := AudioServer.bus_count
 	AudioServer.add_bus(world)
@@ -155,6 +157,20 @@ func _ready() -> void:
 		body_cam = 0
 		look_v = 3
 	apply()
+
+
+## Now and then the graphics card refuses Vulkan when the game starts, and Godot falls back to its simplest renderer: jagged,
+## flat and noisy. Start once more by itself; if that does not help, say so. True: this one is closing.
+func _poor_start() -> bool:
+	if not OS.has_feature("template") or DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return false
+	if not "--again" in OS.get_cmdline_user_args():
+		print("poor graphics: starting again")
+		if OS.create_process(OS.get_executable_path(), ["--", "--again"]) > 0:
+			get_tree().quit()
+			return true
+	OS.alert("Your graphics card did not start properly, so Grimtown will look much worse than it should.\n\nRestart your PC. If that does not help, update your graphics driver.", "Grimtown")
+	return false
 
 
 ## A sound that would go straight out goes through "World" instead.

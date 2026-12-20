@@ -202,6 +202,7 @@ func cloudy(amount: float) -> void:
 	sun.light_color = (Color(1.0, 0.97, 0.93) if gray else Color(1.0, 0.95, 0.87)).lerp(Color(0.80, 0.87, 1.0), amount)
 	sun.light_angular_distance = 2.5 if gray else 0.5
 	sun.shadow_blur = 2.6 if gray else 1.2
+	sun.light_specular = lerpf(0.0 if gray else 0.5, 0.0, amount)       # behind clouds there is no sun to see in a puddle
 	env.background_energy_multiplier = lerpf(0.62 if gray else 1.0, 0.45 if gray else 0.8, amount)
 	env.ambient_light_energy = lerpf(1.5 if gray else 1.0, 1.9 if gray else 1.7, amount)
 	env.volumetric_fog_density = lerpf(0.0024, 0.0085, amount)
