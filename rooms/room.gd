@@ -177,6 +177,8 @@ func put(file: String, x: float, d: float, yaw := 0.0, y := 0.0, scale_ := 1.0, 
 			m.free()
 			continue
 		m.visibility_range_end = 60.0 if size != Vector3.ZERO else 26.0
+		if file.begins_with("potted_plant"):
+			town._brighten_leaves(n)
 		if size == Vector3.ZERO:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var holder := Node3D.new()

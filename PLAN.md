@@ -307,4 +307,4 @@ starts again by itself when the graphics card refuses Vulkan. Tried and dropped:
 houses and trees beyond the fences. Its light is worked out ahead in Blender: run tools/lane_test.tscn without a window, then
 tools/bake_lane.py and tools/smooth_lane.py. After moving a wall or changing a house it has to be done again. The eye gets used
 to dark rooms in every look now, and the town's houses have brick backs with windows.
-Still to do on the street: plants that sway when you pass, and more clutter.
+Plants and grass make way for whoever walks through them, and there are shrubs and things lying about in the gardens.

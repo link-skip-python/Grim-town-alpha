@@ -249,9 +249,34 @@ func _real() -> void:
 	_tell_lane()
 
 
+## Tells the plants who is near: you, and the people closest to you.
+func _walkers(camera: Camera3D) -> void:
+	if not camera or not is_instance_valid(Room.game) or not Room.game.get("player"):
+		return
+	var me: CharacterBody3D = Room.game.player
+	var eye := camera.global_position
+	var near := []
+	for p: Npc in Room.game.people:
+		var far := p.global_position.distance_squared_to(eye)
+		if far < 400.0 and p.visible:
+			near.append([far, p])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in 4:
+		var one: CharacterBody3D = me if i == 0 else near[i - 1][1] if near.size() >= i else null
+		var v := Vector4(0, -1000, 0, 0)
+		if one:
+			var at := one.get_global_transform_interpolated().origin
+			v = Vector4(at.x, at.y, at.z, one.velocity.length())
+		RenderingServer.global_shader_parameter_set(WALKERS[i], v)
+
+
+const WALKERS := [&"walker_0", &"walker_1", &"walker_2", &"walker_3"]
+
+
 ## Is the sun in the picture, and does anything stand in front of it?
 func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
+	_walkers(camera)
 	if not camera or not Settings.lens or mood or sun.light_energy < 1.0:
 		_flare.visible = false
 		_glare = 0.0

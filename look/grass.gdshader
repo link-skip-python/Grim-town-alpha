@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 // Blades of grass. They bend with the wind, and shrink into the lawn far away.
 
+#include "res://look/near.gdshaderinc"
 global uniform float grass_far;
 varying float tip;
 varying float own;
@@ -15,6 +16,9 @@ void vertex() {
 	VERTEX *= vec3(1.0, size, 1.0);
 	float wind = sin(TIME * 1.7 + root.x * 0.9 + root.z * 0.7) * 0.6 + sin(TIME * 4.3 + root.x * 3.1) * 0.25;
 	vec3 push = vec3(0.016, 0.0, 0.010) * wind * tip * tip * size;
+	if (size > 0.02) {
+		push += made_way(root + vec3(0.0, 0.02, 0.0), 0.42) * 0.055 * tip;
+	}
 	VERTEX += (inverse(mat3(MODEL_MATRIX)) * push);
 	NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * vec3(0.0, 1.0, 0.0) + NORMAL * 0.35);
 	if (size < 0.02) {

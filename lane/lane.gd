@@ -6,10 +6,13 @@ const EAST := -3.0
 const WEST := -63.0
 const MIDDLE := -94.5             # z of the middle of the road
 const LOT := 20.0
+const SHRUB_DOWN := 0.34          # how high the pot of a plant is
 const BACK := 15.2                # how far from the curb line the back fences are
 
 static var town: Town
+static var shrubs: Array[Vector3] = []
 static var _rng := RandomNumberGenerator.new()
+static var _rng2 := RandomNumberGenerator.new()        # for plants and the like: the boxes must not move, or the light has to be worked out again
 
 
 ## `side` 1: the houses on the north side look south, -1: the others look north. `x`: from the left end of a plot, seen
@@ -28,6 +31,8 @@ static func area(plot: int, side: float, x0: float, d0: float, x1: float, d1: fl
 static func build(t: Town, asphalt: Material, curb: Material) -> void:
 	town = t
 	_rng.seed = 515
+	_rng2.seed = 77
+	shrubs.clear()
 	LaneLight.forget()
 	var stage := Stage.new()                  # what stands outside and gets its light worked out ahead too
 	stage.town = t
@@ -143,6 +148,15 @@ static func _plot(stage: Stage, plot: int, side: float, number: int, pavers: Mat
 		3: t._prop("plastic_monobloc_chair_01", at(plot, side, gate - 3.4, 2.4, y + 0.02), yaw + 0.5)
 		4: t._prop("old_tyre", at(plot, side, drive - 1.2, FRONT + 8.0, y), 0.2)
 		5: t._prop("wooden_crate_01", at(plot, side, gate + 2.0, FRONT - 0.5, y), 0.3)
+	# shrubs under the windows and along the wall; their pots are in the ground
+	for spot: Array in [[gate + 2.6, FRONT - 0.55], [gate + 3.5, FRONT - 0.45], [gate + 4.5, FRONT - 0.6]] if not flip else [[gate - 2.6, FRONT - 0.55], [gate - 3.5, FRONT - 0.45], [gate - 4.5, FRONT - 0.6]]:
+		_shrub(at(plot, side, spot[0], spot[1], y))
+	for i in 3:
+		_shrub(at(plot, side, 1.0 + i * 1.1 + _rng2.randf() * 0.4 if flip else LOT - 1.0 - i * 1.1, 0.75 + _rng2.randf() * 0.3, y) if absf((1.0 + i * 1.1 if flip else LOT - 1.0 - i * 1.1) - drive) > 2.2 else at(plot, side, left + 6.6 + i * 0.9, BACK - 0.8, y))
+	# what is lying about in the garden and under the roof for the car
+	var house := left if flip else left + 12.0
+	for thing: Array in CLUTTER[number]:
+		t._prop(thing[0], at(plot, side, {"drive": drive, "deck": left + 3.4, "gate": gate, "house": house}[thing[1]] + thing[2] * (-1.0 if flip and thing[1] != "deck" else 1.0), thing[3], y + thing[4]), yaw + thing[5], thing[6])
 	# a letter box at the path
 	var post := at(plot, side, gate + 0.95, 0.25, y)
 	stage.add(post + Vector3(0, 0.5, 0), Vector3(0.07, 1.0, 0.07), dark)
@@ -186,6 +200,22 @@ static func _beyond(white: Material) -> void:
 	for i in 5:
 		town._prop("tree_small_02", Vector3(WEST - 5.0 - _rng.randf() * 2.5, 0.05, MIDDLE - 11.0 + i * 5.2), _rng.randf() * TAU, _rng.randf_range(1.3, 1.8))
 	far.merge()
+
+
+const CLUTTER := [
+	[["cardboard_box_01", "drive", 1.35, 11.6, 0.0, 0.3, 1.1], ["cardboard_box_01", "drive", 1.2, 11.5, 0.42, 0.9, 0.8], ["metal_toolbox", "drive", -1.2, 11.9, 0.0, 0.2, 1.0], ["trashbag", "drive", 1.4, 12.6, 0.0, 1.2, 0.9], ["wine_bottles_01", "deck", 0.2, 14.6, 0.73, 0.3, 0.8]],
+	[["old_tyre", "drive", -1.25, 12.0, 0.0, 0.3, 1.0], ["plastic_crate_01", "drive", 1.3, 11.2, 0.0, 0.4, 1.0], ["plastic_crate_02", "drive", 1.3, 11.2, 0.27, 0.1, 1.0], ["boombox", "deck", -0.2, 14.6, 0.73, 0.4, 0.9], ["plastic_monobloc_chair_01", "gate", 2.6, 2.2, 0.0, 2.4, 1.0]],
+	[["tool_cart", "drive", 1.2, 9.5, 0.0, 1.4, 1.0], ["small_lpg_tank", "drive", -1.3, 11.8, 0.0, 0.0, 1.0], ["cement_bag", "drive", -1.1, 10.9, 0.0, 1.4, 1.0], ["tea_set_01", "deck", 0.1, 14.6, 0.73, 0.8, 1.0]],
+	[["trashbag", "drive", 1.35, 12.4, 0.0, 0.4, 1.0], ["trashbag", "drive", 0.9, 12.7, 0.0, 2.4, 0.85], ["food_apple_01", "deck", 0.15, 14.6, 0.73, 0.4, 1.0], ["wooden_crate_01", "drive", -1.3, 11.5, 0.0, 0.2, 0.9]],
+	[["plastic_crate_01", "gate", -1.5, 4.0, 0.0, 0.3, 1.0], ["bleach_bottle", "gate", -1.5, 4.0, 0.12, 0.8, 1.0], ["metal_tool_chest", "drive", 1.25, 11.9, 0.0, 1.57, 1.0], ["wine_bottles_01", "deck", -0.3, 14.7, 0.73, 1.0, 0.8]],
+	[["cardboard_box_01", "gate", 1.9, 4.0, 0.0, 0.5, 1.0], ["old_tyre", "drive", 1.2, 12.3, 0.0, 0.6, 1.0], ["portable_generator", "drive", -1.2, 11.9, 0.0, 0.3, 1.0]],
+]
+
+
+static func _shrub(where_: Vector3) -> void:
+	var size := _rng2.randf_range(1.25, 1.7)
+	shrubs.append(where_)
+	town._prop("potted_plant_02", where_ - Vector3(0, SHRUB_DOWN * size, 0), _rng2.randf() * TAU, size)
 
 
 static func _tree(where_: Vector3, size: float) -> void:

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 // Leaves that move in the wind and let the sun through.
 
+#include "res://look/near.gdshaderinc"
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 scale = vec3(1.0);
@@ -16,6 +17,9 @@ void vertex() {
 	float sway = sin(TIME * 1.3 + world.x * 0.6 + world.y * 0.8) * 0.018 * gust;
 	float flutter = sin(TIME * 7.0 + dot(world, vec3(23.0, 31.0, 19.0))) * 0.011 * gust;
 	VERTEX += vec3(sway + flutter * 0.6, flutter, sway * 0.7 - flutter * 0.5);
+	vec3 root = MODEL_MATRIX[3].xyz;
+	vec3 way = made_way(vec3(mix(world.xz, root.xz, 0.8), world.y).xzy, 0.7) * 0.30 * smoothstep(0.05, 0.6, world.y - root.y);
+	VERTEX += inverse(mat3(MODEL_MATRIX)) * way;
 	own = fract(sin(dot(floor(world * 3.0), vec3(12.9, 78.2, 37.7))) * 4375.5);
 	UV = UV * scale.xy + offset.xy;
 }

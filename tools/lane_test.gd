@@ -37,6 +37,13 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	var views := [["street", Vector3(-5, 1.75, -94), Vector3(-60, 1.6, -95)], ["front", Vector3(-31, 1.7, -93), Vector3(-34, 1.6, -104)], ["drive", Vector3(-44, 1.7, -92.5), Vector3(-52, 1.5, -104)],
 		["south", Vector3(-20, 1.7, -96.5), Vector3(-12, 1.6, -85)], ["above", Vector3(-8, 14, -78), Vector3(-40, 0, -100)], ["garden", Vector3(-26, 1.7, -113.6), Vector3(-38, 1.5, -112)]]
+	var bush: Vector3 = Lane.shrubs[1]
+	for name_: String in ["shrubs", "pushed"]:
+		views.append([name_, bush + Vector3(0.9, 1.1, 1.7 if bush.z < -94.5 else -1.7), bush + Vector3(0, 0.3, 0)])
+	var pot := Town.model("potted_plant_02")
+	for m: MeshInstance3D in pot.find_children("*", "MeshInstance3D", true, false):
+		print("plant ", m.name, " ", m.transform * m.get_aabb())
+	views.append(["carport", Vector3(-38.6, 1.7, -105.0), Vector3(-39.9, 0.3, -112)])
 	var v: Villa = null
 	for r in Room.all:
 		if r is Villa and (v == null or r.number == 1):
@@ -44,12 +51,18 @@ func _ready() -> void:
 	for one: Array in [["living", 0.7, 0.7, 5.0, 5.0], ["kitchen", 5.4, 4.6, 11.0, 0.6], ["window", 4.6, 4.9, 1.6, 0.0], ["bed", 4.6, 5.7, 1.2, 8.8], ["bath", 5.4, 5.7, 7.5, 8.8], ["study", 8.4, 5.7, 11.0, 8.6]]:
 		views.append([one[0], v.global_transform * v.p(v._x(one[1]), one[2], 1.6), v.global_transform * v.p(v._x(one[3]), one[4], 1.2)])
 	if Settings.gray:
-		views = [views[0], views[1], views[6], views[9]]
+		views = views.filter(func(one_: Array) -> bool: return one_[0] in ["street", "front", "living", "bed"])
+	elif OS.has_environment("LANE_VIEWS"):              # only these
+		views = views.filter(func(one_: Array) -> bool: return one_[0] in OS.get_environment("LANE_VIEWS").split(","))
 	else:
 		await _walk_in(v)
 		cam.make_current()
 	for view: Array in views:
 		cam.look_at_from_position(view[1], view[2])
+		if view[0] == "pushed":
+			pl.set_physics_process(false)
+			pl.global_position = bush + Vector3(0.12, 0, 0.1)
+			pl.reset_physics_interpolation()
 		await wait(0.9)
 		var gpu := 0.0
 		for i in 20:
