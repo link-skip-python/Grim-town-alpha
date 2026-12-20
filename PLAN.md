@@ -332,3 +332,26 @@ Order: first launch and settings, then the build, the gore that is left (17), an
   are public: the game log (without names and folders), PC parts and settings. No screenshot, no place. The game asks every time.
 - After a crash it asks too.
 - People get stuck; walking through things. No stutters.
+
+## 19. Graphics packages (58 answers, 20 December 2026)
+
+Order: **hair (TressFX) first**, then liquid, then the rest. The pixelated picture and the bug reporter are still open.
+A package that does not work well: drop it and say so. Pictures before and after, with the fps, before one goes in. Free ones only.
+No limit on the download. NVIDIA-only is fine, other cards get a simpler version. Own switches only for the heavy ones.
+
+- Picture: the sharpest, never below 60 fps in a fight. Still upscaled. People, blood and far things looked blocky; jagged edges
+  bother most. Upscaling in the settings as two choices: first the kind, then how sharp.
+- Upscalers to add: FSR 3 (before XeSS), XeSS, NIS, SMAA, FXAA, TAA. For everybody later, not for the RTX 5060.
+- Measured (tools/sharp_test, moving people at 1680x1050, RTX 5060): every mode takes the same time (the processor is the limit);
+  DLAA is the cleanest, then DLSS Quality; FSR 2 breaks up into blocks. DLAA is now what High and Ultra give an RTX card up to 1920x1200.
+- Hair: tools/grow_hair.py makes the strands for 29 heads, look/hair.gd puts them on the nearest 4. Waiting for a first run with the add-on.
+- DLSS: Frame Generation up to 4x, off at first; Reflex on, with a switch; the AI model under Advanced; new versions with game updates.
+- Sharpening slider, starts low. Resolution that drops in fights, and less detail at the screen's edges: both as switches, off.
+- TressFX hair on the nearest 3 to 5 people; reacts to wind, moving and falling.
+- Liquid: the SPH fluid add-on first. For blood, pipes and hydrants, puddles and rain. Hair and liquid may use whatever stays at 60 fps.
+- Cloth package for the nearest few. NVIDIA Flow for smoke and fire: test it. Breaking: improve our own (walls, glass, furniture, cars).
+- Look for packages for sky and clouds, trees and grass, ground for the big city. Bodies that stumble: build it ourselves.
+- NVIDIA's own ray-traced Godot: never. Our own build of Godot only if it is worth it. Ray-traced reflections as an option once Godot can.
+- Light worked out ahead for the whole town. Small touch shadows only near you. Natural colours. Simple stand-ins only very far away.
+- Blood: flying blood differs per weapon; pools on smooth floors, soaks into rough ones; dries slowly and realistically.
+- People: hair first; should look great from about 5 m.

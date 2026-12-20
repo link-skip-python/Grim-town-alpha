@@ -12,16 +12,16 @@ const PRESETS := {        # blood, wounds, brains, limbs
 	Level.FULL: [true, true, true, true],
 }
 
-const LOOK := ["upscaling", "bounce", "detail", "shadows", "mirrors", "beams", "lens", "depth_blur"]
+const LOOK := ["upscaling", "bounce", "detail", "shadows", "mirrors", "beams", "lens", "depth_blur", "hair"]
 const LOOKS := [          # Potato, Low, Medium, High, Ultra
-	[3, 0, 0.4, 0, false, false, false, false],
-	[3, 0, 0.6, 1, false, false, true, false],
-	[2, 0, 0.8, 2, true, false, true, true],
-	[1, 0, 1.0, 3, true, true, true, true],
-	[1, 1, 2.0, 3, true, true, true, true],
+	[3, 0, 0.4, 0, false, false, false, false, false],
+	[3, 0, 0.6, 1, false, false, true, false, false],
+	[2, 0, 0.8, 2, true, false, true, true, false],
+	[1, 0, 1.0, 3, true, true, true, true, true],
+	[1, 1, 2.0, 3, true, true, true, true, true],
 ]
 
-const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "discord", "discord_calls", "player_name", "internet", "head", "clothes", "weapon", "hints", "hints_seen", "intro_seen", "setup_done"]
+const KEYS := ["map", "shadows", "mirrors", "blood", "wounds", "brains", "limbs", "screen_blood", "slow_motion", "upscaling", "bounce", "detail", "brightness", "beams", "lens", "depth_blur", "hair", "body_cam", "look_v", "cam_text", "gray", "show_fps", "volume", "screams", "voices", "guns", "steps", "town", "song_volume", "subtitles", "mouse", "movement", "police", "cant_die", "endless", "big_magazines", "crosshair", "dot", "sniper_assist", "sound_sim", "hrtf", "film", "motion_blur", "sound_arrows", "ear_ringing", "music", "fullscreen", "discord", "discord_calls", "player_name", "internet", "head", "clothes", "weapon", "hints", "hints_seen", "intro_seen", "setup_done"]
 
 var map := "town"         # where to play next
 ## The gore switches as you set them. While `stream_safe` is on (you stream on Discord, or F8) they all
@@ -57,6 +57,7 @@ var shadows := 3          # 0 none, 1 to 3 sharper
 var mirrors := true       # wet ground and blood reflect, corners are darker
 var beams := true         # sunbeams in the air
 var lens := true          # glare and dirt on the lens
+var hair := true          # real strands of hair on the nearest people (TressFX)
 var depth_blur := true    # the background blurs when you aim
 var body_cam := 0         # 0 off, 1 light, 2 real (like a police body camera): fisheye, dark round edges, grain
 var look_v := 0           # 2: the real look has been switched on once
@@ -221,7 +222,9 @@ func use_look(which: int) -> void:
 func _look(which: int) -> Array:
 	var out: Array = LOOKS[which].duplicate()
 	if Look.has_dlss():
-		out[0] = {3: 7, 2: 6, 1: 5}[out[0]]
+		var screen := DisplayServer.screen_get_size()
+		# DLSS from fewer pixels gets blocky on a small screen, and full resolution hardly costs anything there
+		out[0] = {3: 7, 2: 6, 1: 4 if screen.x * screen.y <= 1920 * 1200 else 5}[out[0]]
 	return out
 
 

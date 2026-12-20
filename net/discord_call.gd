@@ -48,7 +48,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_box.visible = Settings.discord and Settings.discord_calls and not _members.is_empty()
+	var page: Control = get_tree().get_first_node_in_group("wide_page")      # the settings need the whole screen
+	_box.visible = Settings.discord and Settings.discord_calls and not _members.is_empty() and not (page and page.is_visible_in_tree())
 	_look_again -= delta
 	_lock.lock()
 	var changed := _changed
@@ -127,6 +128,8 @@ func _row() -> Control:
 	mic.add_theme_font_size_override("font_size", 11)
 	mic.add_theme_color_override("font_color", Color(0.95, 0.35, 0.32))
 	line.add_child(mic)
+	for part: Control in back.find_children("*", "Control", true, false):
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE        # clicks go to whatever lies under the list
 	return back
 
 

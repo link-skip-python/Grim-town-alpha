@@ -1,0 +1,14 @@
+{
+	// the web helper for bug reports (worker.js). The GitHub key is not here: npx wrangler secret put GITHUB_TOKEN
+	"name": "grimtown-bugs",
+	"main": "worker.js",
+	"compatibility_date": "2026-11-01",
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": { "enabled": false },
+	"vars": { "REPO": "link-skip-python/Grim-town-alpha" },
+	"ratelimits": [
+		{ "name": "EACH", "namespace_id": "7101", "simple": { "limit": 3, "period": 60 } },
+		{ "name": "ALL", "namespace_id": "7102", "simple": { "limit": 20, "period": 60 } }
+	]
+}

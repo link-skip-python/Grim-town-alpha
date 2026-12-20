@@ -11,3 +11,7 @@ net/discord_secret.txt
 build/
 # the key the small installer downloads the game with
 tools/installer/download_key.txt
+# the web helper: its sign-in and keys never go along
+.wrangler/
+.dev.vars*
+node_modules/

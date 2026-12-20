@@ -40,9 +40,9 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-
 <body>
 <header>
   <h1>Grimtown <b>terms and privacy</b></h1>
-  <p class="when">Effective 19 December 2026. Covers the Grimtown game and its Discord app.</p>
+  <p class="when">Effective 20 December 2026. Covers the Grimtown game and its Discord app.</p>
   <nav><a href="#terms">Terms of Service</a><a href="#privacy">Privacy Policy</a></nav>
-  <p class="sum">Grimtown is a game for adults (18+) with graphic, fictional violence. It runs on your PC. It has no accounts, no ads and no tracking, and it has no servers of its own. Discord information it reads stays on your PC, apart from what Discord itself shows on your profile and the Discord ID it shares with players in your own multiplayer game.</p>
+  <p class="sum">Grimtown is a game for adults (18+) with graphic, fictional violence. It runs on your PC. It has no accounts, no ads and no tracking, and the only thing it can send us is a bug report that you choose to send. Discord information it reads stays on your PC, apart from what Discord itself shows on your profile and the Discord ID it shares with players in your own multiplayer game.</p>
 </header>
 
 <main>
@@ -80,7 +80,7 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-
 
 <section id="privacy">
   <h2>Privacy Policy</h2>
-  <p>This explains what information Grimtown and its Discord app use, where that information goes, and how to stop it. Grimtown has no servers of its own and does not collect, sell or share your data for advertising or analytics.</p>
+  <p>This explains what information Grimtown and its Discord app use, where that information goes, and how to stop it. Grimtown sends nothing to us unless you press Send on a bug report, and it does not collect, sell or share your data for advertising or analytics.</p>
 
   <h3>What is used, and where it goes</h3>
   <table class="data stack">
@@ -92,7 +92,8 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-
       <tr><td>A Discord sign-in key (an OAuth2 token), after you click Authorize in Discord</td><td>So Discord lets the game read your current call without asking every time</td><td>Saved in Grimtown's settings folder on your PC, and sent only to Discord (discord.com) to sign in and renew the key</td></tr>
       <tr><td>Your player name and character look</td><td>So other players see you in multiplayer</td><td>Shared with the players in your multiplayer game, and with people on your local network who look for open games</td></tr>
       <tr><td>Game traffic when a game is hosted over the internet: moves, shots, chat and the players' information above, and IP addresses</td><td>So friends on other networks can join with a code</td><td>Passes through Cloudflare's network between the players and the host, only while such a game is open. <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's Privacy Policy</a> covers its part.</td></tr>
-      <tr><td>Your settings</td><td>To remember your choices</td><td>Saved in Grimtown's settings folder on your PC only</td></tr>
+      <tr><td>A bug or crash report, only when you press Send: what you typed, your PC's parts (processor, memory, graphics card, driver, Windows version, screen size), your game settings, and the end of the game's log</td><td>So bugs can be found and fixed</td><td>Sent through a small helper on Cloudflare to the game's public page on GitHub, where <strong>anyone can read it</strong>. Your Windows name, PC name, player names, folders, links and addresses are taken out of it first. The helper uses your IP address only to stop spam, and does not put it in the report. <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's Privacy Statement</a> covers its part.</td></tr>
+      <tr><td>Your settings</td><td>To remember your choices</td><td>Saved in Grimtown's settings folder on your PC. They are sent only as part of a bug report</td></tr>
     </tbody>
   </table>
 
@@ -100,7 +101,7 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line);margin-
   <ul>
     <li>It does not read your messages, servers, friends list, email address or anything else in Discord.</li>
     <li>It does not record or listen to anyone's voice. The call list only shows who is talking.</li>
-    <li>It has no analytics, crash reporting, ads or tracking, and it sells nothing about you.</li>
+    <li>It has no analytics, ads or tracking, and it sells nothing about you. It never sends a bug or crash report by itself: you see everything in it, and you choose.</li>
   </ul>
 
   <h3>Discord's permissions</h3>

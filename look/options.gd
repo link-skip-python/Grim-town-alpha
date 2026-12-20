@@ -28,6 +28,7 @@ const LIST := [
 	{"group": "Graphics", "kind": "switch", "key": "cam_text", "text": "Date and REC", "help": "The text of a body camera in the corner.", "rare": true},
 	{"group": "Graphics", "kind": "choice", "key": "bounce", "text": "Bounce light", "names": ["What is on the screen", "Everywhere (slow)"], "help": "Light that bounces off walls and colours what is near.", "rare": true, "words": "sdfgi global illumination"},
 	{"group": "Graphics", "kind": "switch", "key": "beams", "text": "Sunbeams", "help": "Sunlight shows in the air.", "rare": true},
+	{"group": "Graphics", "kind": "switch", "key": "hair", "text": "Real hair", "help": "Every hair of the people closest to you is real and moves with their head and the wind. Heavy.", "words": "tressfx strands people"},
 	{"group": "Graphics", "kind": "switch", "key": "lens", "text": "Dirty lens", "help": "Glare and dirt when you look at something bright.", "rare": true, "words": "glare"},
 	{"group": "Graphics", "kind": "switch", "key": "depth_blur", "text": "Blur when aiming", "help": "What is behind your target goes out of focus.", "rare": true},
 	{"group": "Graphics", "kind": "switch", "key": "motion_blur", "text": "Motion blur", "help": "The picture smears when you turn fast.", "rare": true},
@@ -87,6 +88,7 @@ func open(p_start: Node, p_back: Callable) -> void:
 		_costs = JSON.parse_string(FileAccess.get_file_as_string("res://look/options/costs.json"))
 	var box: VBoxContainer = start._new_page(Color(0, 0, 0, 0.66), 1440)
 	box.set_meta("page", self)
+	box.add_to_group("wide_page")
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 24)
 	box.add_child(top)
@@ -169,6 +171,8 @@ func _fill() -> void:
 	var first := {}
 	var hidden := 0
 	for item: Dictionary in LIST:
+		if item.key == "hair" and not HairLook.here():
+			continue
 		if words.is_empty():
 			if item.group != _group:
 				continue

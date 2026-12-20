@@ -4,6 +4,8 @@ config_version=5
 [application]
 
 config/name="Grimtown"
+config/version="1.1"
+run/flush_stdout_on_print=true
 run/main_scene="res://start.tscn"
 config/icon="res://grimtown_icon.png"
 config/windows_native_icon="res://tools/installer/grimtown.ico"
@@ -16,6 +18,7 @@ Net="*res://net/net.gd"
 Pad="*res://pad.gd"
 Stream="*res://stream/stream.gd"
 Discord="*res://net/discord.gd"
+Bugs="*res://net/bugs.gd"
 
 [display]
 

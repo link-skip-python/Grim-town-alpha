@@ -52,7 +52,7 @@ func _list() -> Array:
 		["jump", _walked > 60.0, "Space   jump, or climb over benches and counters"],
 		["crouch", _walked > 120.0, "C   crouch: nobody sees you behind a wall"],
 		["away", not bare and _time > 60.0, "Press Q   put your weapon away"],
-		["help", _time > 90.0, "F1   all the keys"],
+		["help", _time > 90.0, "F1   all the keys     F2   report a bug"],
 	]
 
 

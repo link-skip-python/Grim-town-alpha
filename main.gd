@@ -52,6 +52,7 @@ var _looked: Thing
 
 
 func _ready() -> void:
+	add_to_group("game")
 	town = Town.make(Net.rules.get("map", "town") if Net.online else Settings.map)
 	look = Look.new()
 	add_child(look)
@@ -721,7 +722,7 @@ func _hud() -> void:
 	var help := _text(layer, Control.PRESET_BOTTOM_LEFT, 18)
 	_help = help
 	var together := "T chat   H hands up   G dance   " if Net.online else ""
-	help.text = "WASD walk   Shift run   C crouch   Space jump or climb over   E say hi or use   F drag a body   L torch   " + together + "Esc menu   F1 help\nHold Q for all weapons, press it for empty hands   1 to 0 or mouse wheel also switch   R reload   X silencer   V red dot   B laser   Right mouse: aim, or throw the knife"
+	help.text = "WASD walk   Shift run   C crouch   Space jump or climb over   E say hi or use   F drag a body   L torch   " + together + "Esc menu   F1 help   F2 report a bug\nHold Q for all weapons, press it for empty hands   1 to 0 or mouse wheel also switch   R reload   X silencer   V red dot   B laser   Right mouse: aim, or throw the knife"
 	help.modulate.a = 0.75
 	_ammo = _text(layer, Control.PRESET_BOTTOM_RIGHT, 34)
 	_ammo.position.y -= 34
@@ -741,6 +742,9 @@ func _hud() -> void:
 	var screen := ScreenLook.new()
 	screen.game = self
 	add_child(screen)
+	var hair := HairLook.new()
+	hair.game = self
+	add_child(hair)
 	Gore.here.splashed.connect(drops.splash)
 	_state = _text(layer, Control.PRESET_CENTER_BOTTOM, 30)
 	_state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

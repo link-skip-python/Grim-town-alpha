@@ -290,8 +290,9 @@ func _main_menu() -> void:
 	_scratched(_label(box, "18+   EXTREME GORE", 22, Color(0.80, 0.76, 0.62)), 0.30)
 	_space(box, 44)
 	Butcher.on = false
-	for item: Array in [["Play", _maps], ["The Grimtown Butcher", _butcher], ["Play with friends", _lobby.open], ["Let a friend play on a phone", _phone.bind(_main_menu)], ["Settings", _settings.bind(_main_menu)], ["Quit", get_tree().quit]]:
+	for item: Array in [["Play", _maps], ["The Grimtown Butcher", _butcher], ["Play with friends", _lobby.open], ["Let a friend play on a phone", _phone.bind(_main_menu)], ["Settings", _settings.bind(_main_menu)], ["Report a bug", Bugs.open], ["Quit", get_tree().quit]]:
 		_carved(_button(box, item[0], item[1]))
+	Bugs.ask_about_crash()
 
 
 func _play() -> void:
@@ -319,6 +320,7 @@ func _pause_menu() -> void:
 	_button(box, "Keep playing", _resume)
 	_button(box, "Settings", _settings.bind(_pause_menu))
 	_button(box, "Let a friend play on a phone", _phone.bind(_pause_menu))
+	_button(box, "Report a bug", Bugs.open)
 	if Net.online:
 		if Net.hosting:
 			_button(box, "Clean town", func() -> void:
