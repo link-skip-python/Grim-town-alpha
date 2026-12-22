@@ -1,6 +1,6 @@
 class_name Butcher
 extends Node
-## The Grimtown Butcher: you look like anybody else in town. A syringe from behind, your lockup by the harbour
+## The Butcher: you look like anybody else in town. A syringe from behind, your lockup by the harbour
 ## wrapped in plastic, heavy bin bags, and a boat out into the bay where nobody looks. Only when playing alone.
 ## The harbour is built by Butcher.build() into the town; the rest happens here, in the game.
 
@@ -234,7 +234,7 @@ func _ready() -> void:
 	_motor.max_distance = 80.0
 	_boat_node.add_child(_motor)
 	_splash = load("res://sounds/fall_road.wav")
-	game.tell("You are the Grimtown Butcher. Nobody knows. Keep it that way.", 7.0)
+	game.tell("You are the Butcher. Nobody knows. Keep it that way.", 7.0)
 
 
 func _label(preset: Control.LayoutPreset, size: int) -> Label:

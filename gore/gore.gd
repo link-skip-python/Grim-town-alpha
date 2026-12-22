@@ -117,7 +117,7 @@ func warm_up(camera: Camera3D, person: Npc) -> void:
 	var ready: Array[Resource] = []
 	for file: String in ["scream_m0", "scream_m1", "scream_m2", "scream_m3", "scream_f0", "scream_f1", "scream_f2", "scream_f3", "shock_m", "shock_f", "motor"]:
 		ready.append(load("res://sounds/%s.wav" % file))
-	for n in 12:              # each voice is one long file: loading it in the middle of a fight stalls the game
+	for n in Voice.COUNT:     # each voice is one long file: loading it in the middle of a fight stalls the game
 		if not Voice._streams.has(n):
 			Voice._streams[n] = load("res://voices/%d.ogg" % n)
 	ready.append(load("res://weapon/fall.wav"))

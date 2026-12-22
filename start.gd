@@ -187,7 +187,7 @@ func _maps() -> void:
 ## The Butcher: a story mode of our own. Alone only.
 func _butcher() -> void:
 	var box := _new_page(Color(0, 0, 0, 0.6), 760, true)
-	_scratched(_label(box, "The Grimtown Butcher", 54, Color(0.72, 0.05, 0.05)), 0.4).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scratched(_label(box, "The Butcher", 54, Color(0.72, 0.05, 0.05)), 0.4).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var text := _label(box, "By day you are nobody: a quiet neighbour with a lockup by the harbour. Pick someone alone, come up behind them with the syringe, "
 		+ "and get them to Unit 7 before anyone notices. Plastic on the walls, heavy-duty bags, and the boat out past the last lights. Nobody can know.", 19, Color(0.82, 0.78, 0.72))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -283,14 +283,14 @@ func _hold_player(held: bool) -> void:
 
 func _main_menu() -> void:
 	var box := _new_page(Color(0, 0, 0, 0.0), 560, true)
-	var title := _scratched(_label(box, "GRIMTOWN", 104, Color(0.62, 0.02, 0.02)), 0.45)
+	var title := _scratched(_label(box, "HUMAN\nBRUTALISING\nSIMULATOR", 60, Color(0.62, 0.02, 0.02)), 0.45)
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.add_theme_constant_override("outline_size", 10)
 	title.add_theme_color_override("font_outline_color", Color(0.10, 0.0, 0.0, 0.8))
 	_scratched(_label(box, "18+   EXTREME GORE", 22, Color(0.80, 0.76, 0.62)), 0.30)
 	_space(box, 44)
 	Butcher.on = false
-	for item: Array in [["Play", _maps], ["The Grimtown Butcher", _butcher], ["Play with friends", _lobby.open], ["Let a friend play on a phone", _phone.bind(_main_menu)], ["Settings", _settings.bind(_main_menu)], ["Report a bug", Bugs.open], ["Quit", get_tree().quit]]:
+	for item: Array in [["Play", _maps], ["The Butcher", _butcher], ["Play with friends", _lobby.open], ["Let a friend play on a phone", _phone.bind(_main_menu)], ["Settings", _settings.bind(_main_menu)], ["Report a bug", Bugs.open], ["Quit", get_tree().quit]]:
 		_carved(_button(box, item[0], item[1]))
 	Bugs.ask_about_crash()
 

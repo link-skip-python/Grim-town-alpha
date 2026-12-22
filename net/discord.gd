@@ -1,9 +1,9 @@
 extends Node
-## Discord Rich Presence: your Discord profile says you are playing Grimtown, on which map, alone or with
+## Discord Rich Presence: your Discord profile says you are playing Human Brutalising Simulator, on which map, alone or with
 ## how many, and for how long. DiscordCall talks to the Discord app on this PC; when Discord is not running, or the
 ## setting is off, nothing happens and the game does not notice.
 
-const APP_ID := "1583637517629001910"   # Grimtown on discord.com/developers/applications
+const APP_ID := "1583637517629001910"   # the game on discord.com/developers/applications
 const EVERY := 5.0                 # seconds between looks at what you are doing
 const AGAIN := 6                   # after so many looks Discord is told again, also without news: it drops one sometimes
 
@@ -50,13 +50,13 @@ func _activity() -> Dictionary:
 	var playing := in_game()
 	if not playing:
 		_since = 0
-		return {"details": "In the menu", "assets": {"large_image": "grimtown", "large_text": "Grimtown"}}
+		return {"details": "In the menu", "assets": {"large_image": "grimtown", "large_text": "Human Brutalising Simulator"}}
 	if _since == 0:
 		_since = int(Time.get_unix_time_from_system())
-	var place: String = "The Grimtown Butcher" if Butcher.on and not Net.online else Town.MAPS.get(Town.kind, ["Grimtown"])[0]
+	var place: String = "The Butcher" if Butcher.on and not Net.online else Town.MAPS.get(Town.kind, ["Human Brutalising Simulator"])[0]
 	var who := "Multiplayer" if Net.online else "Alone"
 	var out := {"details": place, "state": who, "timestamps": {"start": _since},
-		"assets": {"large_image": "grimtown", "large_text": "Grimtown"}}
+		"assets": {"large_image": "grimtown", "large_text": "Human Brutalising Simulator"}}
 	if Net.online:
 		out.party = {"size": [Net.players.size(), Net.MAX_PLAYERS]}
 	return out

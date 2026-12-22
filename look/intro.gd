@@ -1,6 +1,6 @@
 class_name Intro
 extends Control
-## The first thing anybody ever sees: ten seconds in which GRIMTOWN is cut into stone and blood runs over it.
+## The first thing anybody ever sees: ten seconds in which HUMAN BRUTALISING SIMULATOR is cut into stone and blood runs over it.
 ## Any key skips it.
 
 signal done

@@ -24,6 +24,16 @@ var _ticks := 0
 var _called := false
 var _throw_in := 0.0
 var reacted := ""                          # what they did last time it went wrong
+var reacted_at := -100.0
+var shaken := 0.0                          # s: still shaken by what they went through
+var rigid_until := -100.0                  # frozen stiff: cannot move or answer
+var _bangs: Array[float] = []              # when they last heard shots
+var _bang_from := Vector3.ZERO
+var _unsure_until := -100.0                # was that a gun? they look and wait to see what the others do
+var _later_in := randf_range(1.5, 3.0)     # now and then: is it over, who needs help, what happened there
+var _texting := 0.0
+var _glow: OmniLight3D
+var _visited := {}                         # memorials they went to
 
 
 func _init(p_me: Npc) -> void:
@@ -71,6 +81,15 @@ func think(delta: float) -> void:
 		_on_edge()
 	if me.state == Npc.State.COWER and not me._begging:
 		_in_hiding()
+	elif _glow:
+		_phone_off()
+	if shaken > 0.0:
+		shaken -= step
+	_later_in -= step
+	if _later_in < 0.0:
+		_later_in = randf_range(1.5, 3.0)
+		_others_run()
+		_later()
 	if me.state < Npc.State.FLEE and not me.cleaner and _ticks % 3 == 0:
 		_look_for_bodies()
 		if _ticks % 12 == 0:
@@ -85,7 +104,11 @@ func sees(place: Vector3, near := 2.0) -> bool:
 	var eyes := me.global_position + Vector3(0, 1.55, 0)
 	var to := place - eyes
 	var flat := Vector3(to.x, 0, to.z)
-	if flat.length() > near and flat.normalized().dot(-me.global_basis.z) < -0.05:
+	# running scared, they see only what is straight ahead, and not far
+	var tunnel := fear > 0.6 and me.state == Npc.State.FLEE
+	if flat.length() > near and flat.normalized().dot(-me.global_basis.z) < (0.55 if tunnel else -0.05):
+		return false
+	if tunnel and flat.length() > 9.0:
 		return false
 	var ray := PhysicsRayQueryParameters3D.create(eyes, place, Ragdoll.WORLD)
 	return me.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -142,7 +165,9 @@ func _frightened(far: float, at_me: bool) -> void:
 	for other: Npc in me.game.people:              # it goes round
 		if other != me and other.state < Npc.State.FLEE and other.global_position.distance_to(me.global_position) < 6.0:
 			other.mind._noticed += 0.8
-	if at_me and far < 8.0:
+	if (at_me and far < 8.0 or randf() < 0.25 and far < 5.0) and randf() < 0.3 * (1.0 - me.nature.brave) * (1.3 - me.nature.calm):
+		_do("rigid", me.game.nearest_player(me.global_position))     # no way out: the body locks up
+	elif at_me and far < 8.0:
 		beg()
 	elif randf() < 0.25 and far < 5.0:
 		beg()
@@ -176,7 +201,7 @@ func react() -> void:
 		w.shout = 0.6 * n.temper if far > 5.0 and far < 22.0 else 0.0
 		w.beg = 0.4 * (1.0 - n.brave) if far < 6.0 else 0.0
 		if _hurt_near():
-			w.help = 2.0 * n.kind * (0.4 + n.brave)
+			w.help = 3.0 * n.kind * (0.4 + n.brave) * (1.6 if far > 12.0 else 1.0)
 		if me.inside():
 			w.run *= 1.4                  # out of the flat and into the street
 			w.hide = 0.6 * (1.0 - n.brave)
@@ -189,6 +214,11 @@ func react() -> void:
 			w.gawk = 0.6 * n.nosy if far > 12.0 else 0.0
 			w.call = 0.5 * n.calm if far > 12.0 and not _called else 0.0
 			w.home = 0.6 * n.homebody if me.home and not me.pooled and not me.home.open else 0.0
+	if not (me.wounded or me.bleeding > 0.0 or me.alight):
+		_stages(w, far)
+		_with_friend(w)
+		_bodies_near(w, far)
+	_copy(w)
 	var total := 0.0
 	for k: String in w:
 		total += w[k]
@@ -204,7 +234,19 @@ func react() -> void:
 
 func _do(pick: String, from: Vector3) -> void:
 	reacted = pick
+	reacted_at = now()
+	shaken = maxf(shaken, randf_range(150.0, 420.0) * (1.3 - me.nature.calm * 0.6))
 	match pick:
+		"rigid":
+			rigid_until = now() + randf_range(6.0, 14.0)
+			me.act_out("freeze", rigid_until - now(), "flee", false)
+			if randf() < 0.6:
+				me.speak("rigid", -4.0, true)
+		"help_mate":
+			if me.mate and me.mate.state != Npc.State.DEAD:
+				me._come_to(me.mate)
+			if me._tending == null:
+				me._run_away()
 		"cower":
 			me.state = Npc.State.COWER
 			me._hiding = false
@@ -270,15 +312,17 @@ func _do(pick: String, from: Vector3) -> void:
 
 
 ## Somebody bleeding close by, who could use a hand.
-func _hurt_near() -> Npc:
+func _hurt_near(reach := 15.0) -> Npc:
 	for p: Npc in me.game.people:
-		if p != me and p.visible and p.bleeding > 0.0 and p.state != Npc.State.DEAD and not p.officer and p.global_position.distance_to(me.global_position) < 15.0:
+		if p != me and p.visible and (p.bleeding > 0.0 or p.wounded != "") and p.state != Npc.State.DEAD and not p.officer and p.global_position.distance_to(me.global_position) < reach:
 			return p
 	return null
 
 
 ## Filming, staring, shouting, throwing: until it gets too close.
 func _on_edge() -> void:
+	if now() < rigid_until:
+		return                           # they cannot
 	var from: Vector3 = me.game.nearest_player(me.global_position)
 	var far := from.distance_to(me.global_position)
 	if me._act == "throw":
@@ -398,6 +442,15 @@ func _in_hiding() -> void:
 	elif randf() < 0.02 and far > 5.0:
 		_peek = randf_range(1.2, 2.5)
 		me._peeking = true
+	if far < 7.0:                        # it is close: not a sound, no light
+		_phone_off()
+		_whisper_in = maxf(_whisper_in, 3.0)
+	elif _texting > 0.0:
+		_texting -= PERIOD
+		if _texting <= 0.0:
+			_phone_off()
+	elif randf() < 0.035 and not me._mourning:
+		_phone_on()                      # a message home: I'm hiding, I'm OK, I love you
 	if _whisper_in < 0.0 and me.cowers_quietly():
 		_whisper_in = randf_range(5.0, 11.0)
 		me.speak("hiding", -5.0)
@@ -569,8 +622,186 @@ func _small_talk() -> void:
 	elif leader and randf() < 0.8 and leader.global_position.distance_to(me.global_position) < 4.0:
 		me.speak("chat_ask")
 		var other := leader
+		var about: String = me.said_about if me.said_about else "@none"
 		me._react(2.4, func() -> void:
 			if is_instance_valid(other) and other.state < Npc.State.FLEE:
-				other.speak("chat_answer"))
+				other.speak("chat_answer", 0.0, false, null, about))
 	elif Memorial.all.any(func(m: Memorial) -> bool: return m.global_position.distance_to(me.global_position) < 3.5) and randf() < 0.7:
 		me.speak("after")
+
+
+# -- what people really do (see PLAN.md, people) ----------------------------------------------------------
+
+## A shot far off, the first one: was that even a gun? Then they wait to see. A second one, close or soon after, settles it.
+func first_bang(from: Vector3) -> bool:
+	var t := now()
+	var lately := _bangs.any(func(b: float) -> bool: return t - b < 10.0)
+	_bangs = _bangs.filter(func(b: float) -> bool: return t - b < 30.0)
+	_bangs.append(t)
+	_bang_from = from
+	var far := from.distance_to(me.global_position)
+	if lately or fear > 0.3 or me.state >= Npc.State.FLEE or me.officer or far < 15.0 + me.nature.calm * 8.0:
+		return false
+	_unsure_until = t + randf_range(4.0, 7.0)
+	return true
+
+
+## When people around them run, they run too: most of all the ones who did not know what to make of it.
+func _others_run() -> void:
+	if me.state >= Npc.State.FLEE or me.officer or me.cleaner or me._act == "film" or me._fighting > 0.0:
+		return
+	var unsure := now() < _unsure_until
+	var lately: bool = not _bangs.is_empty() and now() - float(_bangs.back()) < 25.0
+	if not unsure and not lately:
+		return
+	var running := 0
+	var from := Vector3.ZERO
+	for other: Npc in me.game.people:
+		if other != me and other.visible and other.state == Npc.State.FLEE and other.mind.fear > 0.8 and other.global_position.distance_to(me.global_position) < 12.0:
+			running += 1
+			from = other.global_position
+	if running >= (1 if me.nature.calm < 0.35 else 2):
+		me._heard = _bang_from if _bang_from != Vector3.ZERO else from
+		me._react(0.35, func() -> void:
+			me.speak("copy", 3.0, true)
+			me.panic())
+
+
+## Fear depends on how close it is: far off they stop and look; close by they run or hide; with no way out
+## some go stiff and cannot move at all.
+func _stages(w: Dictionary, far: float) -> void:
+	if far > 20.0:
+		w.freeze *= 2.5
+		w.run *= 0.85
+	elif far < 6.0:
+		w.freeze *= 0.3
+		w.rigid = 0.5 * (1.0 - me.nature.brave) * (1.2 - me.nature.calm)
+
+
+## Their friend first: run where the friend runs, go to them when they are hurt, and go for whoever hurt them.
+func _with_friend(w: Dictionary) -> void:
+	var mate := me.mate
+	if mate == null or not is_instance_valid(mate) or not mate.visible or mate.global_position.distance_to(me.global_position) > 25.0:
+		return
+	if mate.state == Npc.State.DEAD:
+		w.fight = w.get("fight", 0.0) * 2.5
+		return
+	if mate.wounded or mate.bleeding > 0.0 or mate.state == Npc.State.STUNNED:
+		w.help_mate = 3.0 * (0.4 + me.nature.kind)
+		w.fight = w.get("fight", 0.0) * 2.5
+		w.beg = w.get("beg", 0.0) * 0.4
+	elif mate.state == Npc.State.FLEE and not mate._hiding:
+		w.run += 1.5
+
+
+## Dead people close by: lying down among them and keeping still is what some do.
+func _bodies_near(w: Dictionary, far: float) -> void:
+	if far > 20.0:
+		return
+	var dead := 0
+	for p: Npc in _knows:
+		if is_instance_valid(p) and p.state == Npc.State.DEAD and p.global_position.distance_to(me.global_position) < 6.0:
+			dead += 1
+	if dead > 0:
+		w.play_dead = w.get("play_dead", 0.0) + 0.35 * minf(dead, 3.0) * (1.0 - me.nature.brave)
+
+
+## Unsure what to do, they do what they see the others do.
+func _copy(w: Dictionary) -> void:
+	var seen := {}
+	for other: Npc in me.game.people:
+		if other == me or not other.visible or now() - other.mind.reacted_at > 12.0 or other.global_position.distance_to(me.global_position) > 12.0:
+			continue
+		seen[other.mind.reacted] = seen.get(other.mind.reacted, 0) + 1
+	for k: String in seen:
+		if w.has(k) and w[k] > 0.0:
+			w[k] += 0.9 * minf(seen[k], 4) * (1.4 - me.nature.calm)
+
+
+## Once it is quiet: they go to whoever is hurt (strangers too, more as time goes on), come to look at the
+## scene while the police are there, visit where a friend died, and are not over it yet.
+func _later() -> void:
+	if me.state >= Npc.State.FLEE and me.state != Npc.State.COWER or me.officer or me.cleaner or me._tending or me._helping or me.home and me.inside():
+		return
+	var quiet: float = me.game.quiet_for()
+	var shooter: Vector3 = me.game.nearest_player(me.global_position)
+	var far := shooter.distance_to(me.global_position)
+	if me.state == Npc.State.COWER and (me._begging or quiet < 12.0 or far < 15.0):
+		return
+	if quiet > 8.0 and far > 18.0:
+		var hurt := _hurt_near(30.0)
+		if me.mate and is_instance_valid(me.mate) and me.mate.visible and (me.mate.bleeding > 0.0 or me.mate.wounded != "") and me.mate.state != Npc.State.DEAD and me.mate.global_position.distance_to(me.global_position) < 30.0:
+			hurt = me.mate
+		if hurt and randf() < 0.12 * me.nature.kind * (1.0 + minf(quiet / 30.0, 2.0)) * (3.0 if hurt == me.mate else 1.0):
+			if me.state == Npc.State.COWER:
+				me._stroll()
+			me._come_to(hurt)
+			return
+	if me.state != Npc.State.WALK or leader:
+		return
+	if quiet > 25.0 and far > 15.0:
+		if _crowd():
+			return
+		if _visit():
+			return
+		if shaken > 0.0 and randf() < 0.06:
+			var how: String = ["cry", "cry_b", "sad", "stand", "look"][randi() % 5] if me.nature.calm < 0.6 else ["sad", "stand", "look"][randi() % 3]
+			me.act_out(how, randf_range(6.0, 15.0))
+			if how == "look" and _bang_from != Vector3.ZERO:
+				me._face = _bang_from
+			if randf() < 0.3:
+				me.speak("shaken", -3.0)
+
+
+## While the police and the ambulance are there, the curious come to stand and look from a little way off.
+func _crowd() -> bool:
+	var police: Node = me.game.police
+	if police == null or (police.cops.is_empty() and police.medics.is_empty()) or me.nature.nosy < 0.45 or shaken > 200.0 or randf() > 0.08:
+		return false
+	for p: Npc in me.game.people:
+		if p.state != Npc.State.DEAD or p.stashed or not p.visible:
+			continue
+		var off := me.global_position - p.global_position
+		off.y = 0.0
+		if off.length() > 60.0 or off.length() < 6.0:
+			continue
+		var spot: Vector3 = p.global_position + off.normalized().rotated(Vector3.UP, randf_range(-0.5, 0.5)) * randf_range(8.0, 12.0)
+		me._agent.target_position = spot
+		me._act_then = ""
+		me._crowd_at = p.global_position
+		return true
+	return false
+
+
+## Where their friend died there are flowers now: they go there, and it gets to them.
+func _visit() -> bool:
+	var mate := me.mate
+	if mate == null or not is_instance_valid(mate) or randf() > 0.15:
+		return false
+	for m: Memorial in Memorial.all:
+		if m.who == mate.person_name and not _visited.has(m) and m.global_position.distance_to(me.global_position) < 80.0:
+			_visited[m] = true
+			me._agent.target_position = m.global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 1.1
+			me._crowd_at = m.global_position
+			me._crowd_cry = true
+			return true
+	return false
+
+
+func _phone_on() -> void:
+	_texting = randf_range(5.0, 12.0)
+	if _glow == null:
+		_glow = OmniLight3D.new()
+		_glow.light_color = Color(0.72, 0.82, 1.0)
+		_glow.omni_range = 0.8
+		_glow.light_energy = 0.5
+		_glow.shadow_enabled = false
+		me.add_child(_glow)
+		_glow.position = Vector3(0, 0.75, -0.28)
+
+
+func _phone_off() -> void:
+	_texting = 0.0
+	if _glow:
+		_glow.queue_free()
+		_glow = null

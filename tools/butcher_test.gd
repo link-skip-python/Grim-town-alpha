@@ -1,5 +1,5 @@
 extends Node
-# Test: the Grimtown Butcher from the syringe to the bay, headless.
+# Test: the Butcher from the syringe to the bay, headless.
 #   godot --headless --path . res://tools/butcher_test.tscn
 
 var game: Node3D

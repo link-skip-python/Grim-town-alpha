@@ -1,8 +1,8 @@
 class_name DiscordCall
 extends CanvasLayer
 ## Who is in your Discord voice call, down the right side of the screen: their picture, their name, who is
-## talking, who is muted, and for the people playing Grimtown with you whether they are in the lobby or playing.
-## Discord asks you once ("Grimtown wants to ...", Authorize); after that the game remembers. Needs the app's
+## talking, who is muted, and for the people playing the game with you whether they are in the lobby or playing.
+## Discord asks you once ("Human Brutalising Simulator wants to ...", Authorize); after that the game remembers. Needs the app's
 ## secret in net/discord_secret.txt, which never goes on GitHub; without it, or with Discord closed, no list.
 
 const SCOPES := ["rpc", "rpc.voice.read"]
@@ -145,15 +145,15 @@ func _fill(row: Control, id: String, m: Dictionary) -> void:
 	(row.find_child("Face", true, false) as TextureRect).texture = _face(id, m.avatar)
 
 
-## In the menu, in the lobby or playing: known for you, and for those in your Grimtown game.
+## In the menu, in the lobby or playing: known for you, and for those in your game.
 func _doing(id: String) -> String:
 	var playing: bool = Discord.in_game()
 	if id == me:
-		return "Playing Grimtown" if playing else "In the Grimtown lobby" if Net.online else "In the Grimtown menu"
+		return "Playing Human Brutalising Simulator" if playing else "In the Human Brutalising Simulator lobby" if Net.online else "In the Human Brutalising Simulator menu"
 	if Net.online:
 		for p: Dictionary in Net.players.values():
 			if p.get("discord", "") == id:
-				return "Playing Grimtown" if Net.playing else "In the Grimtown lobby"
+				return "Playing Human Brutalising Simulator" if Net.playing else "In the Human Brutalising Simulator lobby"
 	return ""
 
 
@@ -362,7 +362,7 @@ func _post(fields: Dictionary) -> Dictionary:
 		waited += 20
 	if web.get_status() != HTTPClient.STATUS_CONNECTED:
 		return {}
-	web.request(HTTPClient.METHOD_POST, "/api/oauth2/token", ["Content-Type: application/x-www-form-urlencoded", "User-Agent: Grimtown"], web.query_string_from_dict(fields))
+	web.request(HTTPClient.METHOD_POST, "/api/oauth2/token", ["Content-Type: application/x-www-form-urlencoded", "User-Agent: HumanBrutalisingSimulator"], web.query_string_from_dict(fields))
 	while web.get_status() == HTTPClient.STATUS_REQUESTING and waited < 30000 and not _quit:
 		web.poll()
 		OS.delay_msec(20)

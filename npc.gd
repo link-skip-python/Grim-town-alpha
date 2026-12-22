@@ -115,6 +115,8 @@ var _timer := 0.0
 var _speed := 1.3
 var _startle := 0.0                 # a bang: they duck and look, before they run
 var _heard := Vector3.ZERO
+var _crowd_at := Vector3.ZERO   # going to look at what happened there (people/mind.gd)
+var _crowd_cry := false
 var _gait := "walk"
 var _face := Vector3.ZERO       # point to look at while standing (ZERO: nowhere in particular)
 var _safe := Vector3.ZERO
@@ -265,7 +267,7 @@ func _process(delta: float) -> void:
 ## What their face shows, and what they look at.
 func _feel(delta: float, eyes: Vector3) -> void:
 	face.dead = state == State.DEAD
-	face.fear = 1.0 if state in [State.FLEE, State.COWER, State.GETUP] or alight else 0.5 if state == State.STUNNED else mind.fear * 0.8
+	face.fear = 1.0 if state in [State.FLEE, State.COWER, State.GETUP] or alight else 0.5 if state == State.STUNNED else maxf(mind.fear * 0.8, 0.45 if mind.shaken > 0.0 else 0.0)
 	face.pain = 1.0 if alight or _twitch > 0.0 else 0.75 if wounded or bleeding > 0.0 else mind.angry * 0.5
 	face.smile = 0.7 if state in [State.WAVE, State.GREET] and mind.angry < 0.1 else 0.25 if state == State.CHAT else 0.0
 	face.eyes_shut = state == State.HOME and _spot.get("move", "") == "moves/lie"
@@ -673,6 +675,15 @@ func _stroll() -> void:
 func _arrived() -> void:
 	if _tending or mind.leader:
 		return
+	if _crowd_at != Vector3.ZERO and state == State.WALK:
+		var what: String = ["cry", "cry_b", "sad"].pick_random() if _crowd_cry else ["look", "look", "stand", "film"].pick_random()
+		act_out(what, randf_range(15.0, 40.0) if not _crowd_cry else randf_range(10.0, 25.0))
+		_face = _crowd_at
+		if _crowd_cry or randf() < 0.3:
+			speak("visit" if _crowd_cry else "crowd", -2.0)
+		_crowd_at = Vector3.ZERO
+		_crowd_cry = false
+		return
 	if state == State.MEET:
 		_face = partner.global_position
 		if partner.state == State.MEET and partner._agent.is_navigation_finished():
@@ -1020,7 +1031,7 @@ func _chat(delta: float) -> void:
 	elif _talking and _turn_timer < 0:   # hand the word to the other one
 		_talking = false
 		partner._talking = true
-		partner.speak("chat_answer" if _asked else "chat_ask")
+		partner.speak("chat_answer" if _asked else "chat_ask", 0.0, false, null, (said_about if said_about else "@none") if _asked else "")
 		partner._asked = not _asked
 		partner._turn_timer = randf_range(2.5, 5.0)
 
@@ -1082,7 +1093,22 @@ func hear(from: Vector3, later := 0.0) -> void:
 	if inside() and not home.open and from.distance_to(global_position) > 12.0:
 		return                         # behind their own walls
 	_heard = from
+	if mind and not self is Friend and mind.first_bang(from):
+		_react(HEARS, _unsure.bind(from), global_position.distance_to(from) / SOUND_SPEED + later)
+		return
 	_react(HEARS, panic, global_position.distance_to(from) / SOUND_SPEED + later)
+
+
+## Was that a gunshot? Fireworks? A car? They stop, look that way and wait for more.
+func _unsure(from: Vector3) -> void:
+	if state >= State.FLEE or _fighting > 0.0 or _act_then != "":
+		return
+	if partner:
+		end_chat()
+	act_out("look", randf_range(3.0, 6.0))
+	_face = from
+	if randf() < 0.5:
+		speak("gawk")
 
 
 ## Something they heard that is not a gunshot: a scream, glass breaking, an alarm. They stop and look that way;
@@ -1180,12 +1206,23 @@ func _run_away() -> void:
 	_mourning = false
 	_mopping = 0.0
 	_pick_gait("run")
+	_crowd_at = Vector3.ZERO
 	var away: Vector3 = game.nearest_player(global_position)
 	var best := global_position
 	for i in 6:     # of a few random places, the one farthest from the gun
 		var place: Vector3 = game.random_place()
 		if place.distance_to(away) > best.distance_to(away) or best == global_position:
 			best = place
+	# with their friend: the same way, and the friend comes along
+	if mate and is_instance_valid(mate) and mate.visible and mate.state < State.STUNNED and not mate.wounded and mate.global_position.distance_to(global_position) < 25.0:
+		if mate.state == State.FLEE and not mate._hiding:
+			best = mate._agent.target_position + Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
+			if randf() < 0.5:
+				speak("mate_run", 3.0, true, mate if randf() < 0.5 else null)
+		elif mate.state < State.FLEE and mate._fighting <= 0.0 and mate.global_position.distance_to(global_position) < 10.0:
+			mate._heard = away
+			mate._react(0.4, mate.panic)
+			speak("mate_run", 3.0, true, mate)
 	_agent.target_position = best
 	_stuck_time = 0.0
 	_stuck_pos = global_position
@@ -1236,19 +1273,74 @@ func _quiet_now() -> void:
 
 
 ## Say one of the lines of voices/lines.json. `to`: call them by their name first.
-func speak(kind: String, loud := 0.0, at_once := false, to: Npc = null) -> void:
+## Say something of this kind: of the lines their voice has, one that fits who they are and what is going on.
+## `about`: the topic of the question they answer.
+func speak(kind: String, loud := 0.0, at_once := false, to: Npc = null, about := "") -> void:
+	said_about = ""
 	if body.cut.has(0) or state == State.DEAD or _voice.playing or (_words.is_processing() and not at_once) or not Voice.lines.has(kind):
 		return
 	if Voice.busy() and not at_once and loud <= 0.0 and kind != "beg":
 		return
-	var which: int = randi() % Voice.lines[kind].size()
-	if Voice.lines[kind].size() > 1 and _last_said == kind + str(which):
-		which = (which + 1) % Voice.lines[kind].size()
-	_last_said = kind + str(which)
+	var which := _words.pick(kind, _now(about))
+	if which < 0:
+		return
+	for t: String in Voice.tags[kind][which]:
+		if t.begins_with("@"):
+			said_about = t
 	_show("_speak", [kind, which, loud, Voice.lines.names.find(to.person_name + "!") if to else -1])
 
 
-var _last_said := ""
+var said_about := ""            # the topic of what they last asked
+
+
+## What is true for them right now: who they are, the time, the weather, what weapon they see, their friend.
+func _now(about := "") -> Dictionary:
+	var n := {info.sex.left(1): true, ("night" if Town.kind == "night" else "day"): true}
+	var me := nature
+	if me.brave > 0.6:
+		n.brave = true
+	elif me.brave < 0.35:
+		n.timid = true
+	if me.kind > 0.6:
+		n.kind = true
+	elif me.kind < 0.35:
+		n.rude = true
+	if me.kind < 0.5:
+		n.dark = true
+	if me.calm > 0.6:
+		n.calm = true
+	elif me.calm < 0.3:
+		n.jumpy = true
+	if me.social > 0.6:
+		n.social = true
+	elif me.social < 0.3:
+		n.shy = true
+	for t: String in ["nosy", "lively", "drinker"]:
+		if float(me.get(t)) > 0.6:
+			n[t] = true
+	if me.temper > 0.6:
+		n.hot = true
+	if game.weather and game.weather.amount > 0.4 or Town.kind == "night":
+		n.rain = true
+	if mate and is_instance_valid(mate) and mate.state != State.DEAD:
+		n.mate = true
+	if mind:
+		if mind._texting > 0.0:
+			n.texting = true
+		if mind.now() < mind._unsure_until:
+			n.unsure = true
+	var seen := 40.0
+	var weapon := -1
+	for a: Dictionary in game.armed():
+		if a.gun and a.at.distance_to(global_position) < seen:
+			seen = a.at.distance_to(global_position)
+			weapon = a.get("weapon", -1)
+	var what := Voice.weapon_tag(weapon)
+	if what:
+		n[what] = true
+	if about:
+		n["@"] = about
+	return n
 var _asked := false
 var _greeted := false
 
@@ -1559,6 +1651,19 @@ func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
 	if health > 0:
 		if state == State.STUNNED:
 			return
+		_shot_by = by
+		if state == State.FLEE and not head and not wounded and randf() < 0.35:
+			# running for their life, they do not feel it yet: then they notice the blood
+			_react(randf_range(2.0, 5.0), func() -> void:
+				if state >= State.STUNNED or health <= 0:
+					return
+				if randf() < 0.6:
+					speak("unaware", 3.0, true)
+				else:
+					scream()
+				_cripple(hit, dir)
+				panic())
+			return
 		_react(FEELS, func() -> void:
 			if state >= State.STUNNED:
 				return
@@ -1566,7 +1671,6 @@ func hurt(hit: Dictionary, dir: Vector3, by: int) -> void:
 				state = State.WALK
 			scream()
 			panic())
-		_shot_by = by
 		_cripple(hit, dir)
 		return
 	if head:
@@ -2207,7 +2311,7 @@ func _tend(delta: float) -> void:
 			_run_away()
 			_timer = randf_range(8.0, 14.0)
 		return
-	if state >= State.STUNNED or alight or wounded or who.bleeding <= 0.0 or who.alight or _help_time > 30.0:
+	if state >= State.STUNNED or alight or wounded or who.bleeding <= 0.0 and who.wounded == "" or who.alight or _help_time > 30.0:
 		_tending = null
 		_patting = 0.0
 		if state < State.STUNNED:
@@ -2218,7 +2322,7 @@ func _tend(delta: float) -> void:
 	to.y = 0.0
 	if to.length() < 1.2 and who.state != State.GETUP:
 		if _patting == 0.0:
-			speak("patching", 1.0, true, who if randf() < 0.6 else null)
+			speak("patching" if who == mate or randf() < 0.5 else "help_stranger", 1.0, true, who if who == mate and randf() < 0.6 else null)
 		state = State.IDLE
 		_timer = 5.0
 		_face = who.middle_of()
@@ -2226,9 +2330,11 @@ func _tend(delta: float) -> void:
 		who._tended = 0.4
 		if _patting > 4.5:
 			_patting = 0.0
-			_tending = null
 			if randf() < 0.65:
 				who._stop_bleeding()
+			if game.quiet_for() > 8.0 and game.nearest_player(global_position).distance_to(global_position) > 18.0 and _help_time < 25.0:
+				return                   # it is over for now: they stay with them
+			_tending = null
 			_run_away()
 			_timer = randf_range(8.0, 14.0)
 	else:

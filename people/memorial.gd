@@ -4,6 +4,8 @@ extends Node3D
 
 static var all: Array[Memorial] = []
 
+var who := ""                   # whose
+
 var _flames: Array[MeshInstance3D] = []
 var _light := OmniLight3D.new()
 
@@ -15,6 +17,7 @@ static func at(place: Vector3, who: String, parent: Node3D) -> void:
 	parent.add_child(out)
 	out.global_position = place
 	out.rotation.y = hash(who) % 628 / 100.0
+	out.who = who
 	out._build(who)
 	all.append(out)
 

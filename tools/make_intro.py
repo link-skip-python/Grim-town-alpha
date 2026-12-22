@@ -1,4 +1,4 @@
-"""The intro: GRIMTOWN carved into a stone wall, and the way blood runs over it.
+"""The intro: HUMAN BRUTALISING SIMULATOR carved into a stone wall, and the way blood runs over it.
 python tools/make_intro.py      writes look/intro/*.png and sounds/intro.wav"""
 import numpy as np, cv2, math, wave
 from PIL import Image, ImageDraw, ImageFont
@@ -37,22 +37,30 @@ for i in range(11):
 wall -= cv2.GaussianBlur(crack, (0, 0), 1.1).astype(np.float32) / 255 * 7
 
 # the letters, cut in with a chisel: straight into a V, so deeper in the middle of a stroke
+lines = ["HUMAN", "BRUTALISING", "SIMULATOR"]
+gap = 12
 font = ImageFont.truetype("C:/Windows/Fonts/impact.ttf", 400)
-text = "GRIMTOWN"
-gap = 16
-widths = [font.getlength(c) for c in text]
-scale = 1640 / (sum(widths) + gap * 7)
-font = ImageFont.truetype("C:/Windows/Fonts/impact.ttf", int(400 * scale))
-widths = [font.getlength(c) for c in text]
-x = (W - sum(widths) - gap * 7) / 2
+widest = max(sum(font.getlength(c) for c in line) + gap * (len(line) - 1) for line in lines)
+size = int(400 * min(1640 / widest, 880 / (len(lines) * 400 * 1.02)))
+font = ImageFont.truetype("C:/Windows/Fonts/impact.ttf", size)
+step = size * 1.02
 letters = np.zeros((H, W), np.float32)
 which = np.zeros((H, W), np.uint8)
 near = np.full((H, W), 1e9, np.float32)
 rough = (noise(40, 4) - 0.5) * 11
-for i, c in enumerate(text):
+places = []                  # every letter: where, and with which of the eight blows it is cut
+count = sum(len(line) for line in lines)
+for row, line in enumerate(lines):
+    widths = [font.getlength(c) for c in line]
+    x = (W - sum(widths) - gap * (len(line) - 1)) / 2
+    y = H * 0.47 + (row - (len(lines) - 1) / 2) * step
+    for c, w in zip(line, widths):
+        places.append((c, x, y))
+        x += w + gap
+for k, (c, x, y) in enumerate(places):
+    i = k * 8 // count
     im = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(im).text((x, H * 0.47), c, font=font, fill=255, anchor="lm")
-    x += widths[i] + gap
+    ImageDraw.Draw(im).text((x, y), c, font=font, fill=255, anchor="lm")
     m = np.asarray(im)
     inside = cv2.distanceTransform((m > 127).astype(np.uint8), cv2.DIST_L2, 5)
     outside = cv2.distanceTransform((m <= 127).astype(np.uint8), cv2.DIST_L2, 5)

@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// GRIMTOWN, carved into stone blow by blow, then blood finds its way down over it. See tools/make_intro.py.
+// HUMAN BRUTALISING SIMULATOR, carved into stone blow by blow, then blood finds its way down over it. See tools/make_intro.py.
 
 uniform sampler2D wall : filter_linear;
 uniform sampler2D carved : filter_linear;

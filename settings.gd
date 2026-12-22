@@ -178,7 +178,7 @@ func _poor_start() -> bool:
 		if OS.create_process(OS.get_executable_path(), ["--", "--again"]) > 0:
 			get_tree().quit()
 			return true
-	OS.alert("Your graphics card did not start properly, so Grimtown will look much worse than it should.\n\nRestart your PC. If that does not help, update your graphics driver.", "Grimtown")
+	OS.alert("Your graphics card did not start properly, so the game will look much worse than it should.\n\nRestart your PC. If that does not help, update your graphics driver.", "Human Brutalising Simulator")
 	return false
 
 

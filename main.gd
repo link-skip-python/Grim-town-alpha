@@ -191,9 +191,9 @@ func armed() -> Array:
 		var gun := player.weapon
 		if me.down():
 			return []
-		return [{"at": player.global_position, "dir": -player.camera.global_basis.z, "gun": not gun.away and not player.dragging, "aiming": player.aiming}]
+		return [{"at": player.global_position, "dir": -player.camera.global_basis.z, "gun": not gun.away and not player.dragging, "aiming": player.aiming, "weapon": gun.current}]
 	return friends.values().filter(func(f: Friend) -> bool: return not f.down()).map(func(f: Friend) -> Dictionary:
-		return {"at": f.global_position, "dir": Vector3(-sin(f.yaw) * cos(f.pitch), sin(f.pitch), -cos(f.yaw) * cos(f.pitch)), "gun": not f.away and f.gesture == Friend.NOTHING, "aiming": f.aiming})
+		return {"at": f.global_position, "dir": Vector3(-sin(f.yaw) * cos(f.pitch), sin(f.pitch), -cos(f.yaw) * cos(f.pitch)), "gun": not f.away and f.gesture == Friend.NOTHING, "aiming": f.aiming, "weapon": f.weapon})
 
 
 ## Somebody had enough of being bumped into.
@@ -604,6 +604,8 @@ func shot_heard(from: Vector3, loudness: float) -> void:
 	near.sort_custom(func(a: Npc, b: Npc) -> bool: return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
 	for i in near.size():         # nearest first, a couple each frame: all at once is a stall
 		(near[i] as Npc).hear(from, i * 0.012)
+		if loudness <= 30.0 and i < 3 and randf() < 0.5:      # a silencer: was that even a shot?
+			(near[i] as Npc)._react(0.8, (near[i] as Npc).speak.bind("silent_gun", 1.0))
 
 
 func pause() -> void:

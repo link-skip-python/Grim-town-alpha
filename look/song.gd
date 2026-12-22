@@ -1,10 +1,10 @@
 class_name Song
 extends AudioStreamPlayer
 ## The song from the first kill: time slows for a moment, then it drops, and it plays on and on.
-## Chosen in the settings: Grimtown's own (tools/make_soundtrack.py), or one of yours from music/ on this PC
+## Chosen in the settings: the game's own (tools/make_soundtrack.py), or one of yours from music/ on this PC
 ## (never on GitHub, see .gitignore).
 
-const OWN := ["Grimtown (made for the game)", "res://sounds/soundtrack.wav", 0.0]
+const OWN := ["Human Brutalising Simulator (made for the game)", "res://sounds/soundtrack.wav", 0.0]
 const STARTS := {"jane": 11.0}          # where some of yours start, by the start of their file name
 static var here: Song
 var _started := false

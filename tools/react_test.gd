@@ -22,9 +22,15 @@ func _ready() -> void:
 			p.end_chat()
 		p._stroll()
 	var from: Vector3 = pl.global_position
-	var left: Array = game.people.filter(func(p: Npc) -> bool: return p.home == null)
-	var start := Engine.get_physics_frames()
+	var left: Array = game.people.filter(func(p: Npc) -> bool: return p.home == null and p.visible)
 	var times: Array[float] = []
+	for p: Npc in left:
+		p.hear(from)
+	await wait(0.8)
+	# far off, one shot only makes them wonder (people/mind.gd first_bang); the second one, a moment later, settles it
+	print("unsure after one shot ", left.filter(func(p: Npc) -> bool: return p.mind.now() < p.mind._unsure_until).size(), " of ", left.size())
+	left = left.filter(func(p: Npc) -> bool: return not p.state in [Npc.State.FLEE, Npc.State.COWER])
+	var start := Engine.get_physics_frames()
 	for p: Npc in left:
 		p.hear(from)
 	while not left.is_empty() and Engine.get_physics_frames() - start < 120:
@@ -36,6 +42,11 @@ func _ready() -> void:
 	var sum := 0.0
 	for x in times:
 		sum += x
+	var doing := {}
+	for p: Npc in left:
+		var k := "%s %s %dm%s%s" % [p.mind.reacted, Npc.State.keys()[p.state], roundi(p.global_position.distance_to(from) / 10.0) * 10, "" if p.visible else " hidden", " unsure" if p.mind.now() < p.mind._unsure_until else ""]
+		doing[k] = doing.get(k, 0) + 1
+	print("the others: ", doing)
 	print("reacted ", times.size(), " never ", left.size(), " average ms ", roundi(sum / times.size()), " fastest ", roundi(times.min()), " slowest ", roundi(times.max()))
 	times.clear()
 	for i in 12:

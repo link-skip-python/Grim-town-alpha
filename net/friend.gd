@@ -493,7 +493,7 @@ func _stroll() -> void:
 	_gait = "idle"
 
 
-func speak(_kind: String, _loud := 0.0, _at_once := false, _to: Npc = null) -> void:
+func speak(_kind: String, _loud := 0.0, _at_once := false, _to: Npc = null, _about := "") -> void:
 	pass
 
 
