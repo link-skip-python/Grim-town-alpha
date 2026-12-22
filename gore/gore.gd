@@ -355,8 +355,6 @@ func _footstep(who: Node3D, at: Vector3, steps: Dictionary) -> void:
 	var s := sound("sounds/steps/%s_%03d.wav" % [floor_, randi_range(0, 4)], at + Vector3.UP * 0.05, loud, pitch, &"Steps", 3.0)
 	_stepping += 1
 	s.finished.connect(func() -> void: _stepping -= 1)
-	if me and fast > 0.3:                    # running: your clothes and gear move with you
-		sound("sounds/body/gear_%d.wav" % randi_range(0, 3), at + Vector3.UP * 1.1, -22.0 + fast * 6.0, randf_range(0.9, 1.1), &"Steps", 2.0)
 
 
 ## A puddle that slowly spreads under somebody.

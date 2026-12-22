@@ -349,6 +349,8 @@ No limit on the download. NVIDIA-only is fine, other cards get a simpler version
 - Sharpening slider, starts low. Resolution that drops in fights, and less detail at the screen's edges: both as switches, off.
 - TressFX hair on the nearest 3 to 5 people; reacts to wind, moving and falling.
 - Liquid: the SPH fluid add-on first. For blood, pipes and hydrants, puddles and rain. Hair and liquid may use whatever stays at 60 fps.
+  - Tried 2026-12-22: the SPH add-on (asset 5116) looked like small balls, worked only in one fixed box, and cost about 16 ms at 40,000 drops: dropped. Our own liquid blood (it ran down bodies, about 0.3 ms): the difference was too small, dropped by the user. The blood stays as it is.
+  - 2026-12-22: the user took out the breathing after running and the rattle of your gear (sounds/body): they stay out.
 - Cloth package for the nearest few. NVIDIA Flow for smoke and fire: test it. Breaking: improve our own (walls, glass, furniture, cars).
 - Look for packages for sky and clouds, trees and grass, ground for the big city. Bodies that stumble: build it ourselves.
 - NVIDIA's own ray-traced Godot: never. Our own build of Godot only if it is worth it. Ray-traced reflections as an option once Godot can.

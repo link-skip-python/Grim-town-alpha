@@ -16,6 +16,8 @@ var _other: Node3D                   # the other end, until it tears
 var _other_at := Vector3.ZERO
 var _tears := 0.0
 var _flat := false
+var _twist := 0.0                    # a strip of cloth turns a little along its length
+var _fold := 0.0                     # and is not flat across
 var _uv := Vector2.ZERO
 var _still := 0.0
 var _up := false
@@ -39,15 +41,17 @@ static func gut(parent: Node, holder: Node3D, at: Vector3, length: float, push: 
 static func rag(parent: Node, holder: Node3D, at: Vector3, length: float, cloth: Texture2D, uv: Vector2) -> Strand:
 	var s := Strand.new()
 	s._flat = true
-	s._radius = randf_range(0.010, 0.024)
+	s._radius = randf_range(0.006, 0.013)
 	s._uv = uv
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = cloth
-	m.albedo_color = Color(0.46, 0.085, 0.075).lerp(Color(0.75, 0.5, 0.48), randf() * 0.4) if Settings.blood else Color.WHITE
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 0.6
+	s._twist = randf_range(-1.6, 1.6)
+	s._fold = randf_range(-1.0, 1.0)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://gore/rag.gdshader")
+	m.set_shader_parameter("cloth", cloth)
+	m.set_shader_parameter("seed", randf() * 50.0)
+	m.set_shader_parameter("blood", 1.0 if Settings.blood else 0.0)
 	s.material_override = m
-	s._begin(parent, holder, at, length, Vector3.ZERO, 0.03)
+	s._begin(parent, holder, at, length, Vector3.ZERO, 0.02)
 	return s
 
 
@@ -142,6 +146,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _draw_it() -> void:
+	if _flat:
+		_draw_rag()
+		return
 	var n := _points.size()
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -174,6 +181,46 @@ func _draw_it() -> void:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = index
+	if not mesh:
+		mesh = ArrayMesh.new()
+	(mesh as ArrayMesh).clear_surfaces()
+	(mesh as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+
+## A strip of cloth: three rows along it, the middle one a little out of line, so that it has a fold;
+## narrower towards the end, and turning slowly. The shader tears its edges and end.
+func _draw_rag() -> void:
+	var n := _points.size()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var across := PackedVector2Array()
+	var index := PackedInt32Array()
+	var side := Vector3.RIGHT
+	for i in n:
+		var t := float(i) / float(n - 1)
+		var along := (_points[mini(i + 1, n - 1)] - _points[maxi(i - 1, 0)]).normalized()
+		side = (side - along * side.dot(along)).normalized() if absf(side.dot(along)) < 0.98 else along.cross(Vector3.UP).normalized()
+		var s := side.rotated(along, _twist * t)
+		var up := along.cross(s)
+		var wide := _radius * (1.0 - 0.3 * t)
+		for k in 3:
+			var x := float(k) - 1.0
+			verts.append(_points[i] + s * x * wide + up * (1.0 - absf(x)) * wide * 0.4 * _fold)
+			normals.append((up - s * x * 0.4 * _fold).normalized())
+			uvs.append(_uv + Vector2(x * 0.01, t * 0.025))
+			across.append(Vector2((x + 1.0) * 0.5, t))
+		if i < n - 1:
+			for k in 2:
+				var a := i * 3 + k
+				index.append_array([a, a + 3, a + 1, a + 1, a + 3, a + 4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = across
 	arrays[Mesh.ARRAY_INDEX] = index
 	if not mesh:
 		mesh = ArrayMesh.new()

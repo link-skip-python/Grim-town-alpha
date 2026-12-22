@@ -1085,7 +1085,7 @@ func _rags(holder: Node3D, ring: Dictionary, count: int) -> void:
 		for v in range(0, verts.size(), 3):
 			if verts[v].distance_squared_to(at) < verts[best].distance_squared_to(at):
 				best = v
-		_extra.append(Strand.rag(Gore.here, holder, at, randf_range(0.09, 0.24), cloth, uvs[best]))
+		_extra.append(Strand.rag(Gore.here, holder, at, randf_range(0.06, 0.16), cloth, uvs[best]))
 
 
 ## What was added to parts that are gone now.
