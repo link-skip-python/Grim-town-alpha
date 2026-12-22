@@ -805,7 +805,7 @@ func _brawl(delta: float) -> Vector3:
 
 # -- the dead walking (zombies.gd) ------------------------------------------------------------------------
 
-const ZOMBIE_WALKS := ["zombie_a", "zombie_b", "zombie_c", "zombie_d", "zombie_a", "zombie_b", "drunk_a", "drunk_b"]
+const ZOMBIE_WALKS := ["zombie_a", "zombie_b", "zombie_d", "zombie_a", "zombie_b", "drag_leg", "limp", "crawl"]
 
 ## Back on their feet somewhere else, as good as new: to turn (zombies.gd).
 func rise_at(place: Vector3) -> void:
@@ -852,14 +852,17 @@ func turn(fast: bool) -> void:
 	health = 130
 	var speeds := Person.moves()
 	var walk: String = ZOMBIE_WALKS.pick_random()
+	if walk == "crawl" and randf() < 0.6:
+		walk = "zombie_a"                 # only a few of them on their bellies
 	_gaits["walk"] = ["moves/" + walk, speeds[walk]]
 	_gait = wounded if wounded else "run" if fast else "walk"
-	_speed = _gaits[_gait][1] * (randf_range(0.8, 0.95) if fast else randf_range(1.3, 1.5))
+	_speed = _gaits[_gait][1] * (randf_range(0.8, 0.95) if fast else 1.0 if walk == "crawl" else randf_range(1.3, 1.5))
 	_hunt_in = 0.0
 	_bite_in = 0.5
 	_groan_in = randf_range(0.5, 4.0)
-	body.rot(randf_range(0.8, 1.0))
-	body.splash(randf_range(0.25, 0.6))
+	body.rot(randf_range(0.85, 1.0))
+	_low.lurch = Vector3(randf_range(0.15, 0.45), randf_range(-1.0, 1.0), randf_range(0.2, 0.5) * (1.0 if randf() < 0.5 else -1.0))
+	body.zombie_rags()
 
 
 ## A zombie: after the nearest of the living (the player most of all) and at them.
@@ -881,7 +884,7 @@ func _hunt(delta: float) -> Vector3:
 	var to := _prey_at - global_position
 	to.y = 0.0
 	_face = _prey_at
-	_act = ("swat" if get_instance_id() % 3 else "punch") if to.length() < 2.0 and wounded != "crawl" else ""      # only shows when they stand
+	_act = ("swat" if get_instance_id() % 3 else "punch") if to.length() < 2.0 and _gaits[_gait][0] != "moves/crawl" else ""      # only shows when they stand
 	if to.length() > (1.15 if not wounded else 0.9):
 		if _agent.target_position.distance_to(_prey_at) > 0.8:
 			_agent.target_position = _prey_at
@@ -911,7 +914,7 @@ func _pick_prey() -> void:
 		if p.zombie or p == self or p.state == State.DEAD or not p.visible or p.stashed or p is Friend:
 			continue
 		var far := p.global_position.distance_to(global_position)
-		if far < 9.0 and far < best * 0.6:
+		if far < (2.5 if best < 35.0 else 6.0) and far < best * 0.5:      # you first: others only when right there
 			best = far
 			_prey = p
 			_prey_at = p.global_position
@@ -2706,6 +2709,7 @@ func cowers_quietly() -> bool:
 func _anew(place: Vector3) -> void:
 	asleep = false
 	zombie = false
+	_low.lurch = Vector3.ZERO
 	_prey = null
 	_torn_by.clear()
 	_peeking = false

@@ -18,6 +18,9 @@ var pace := 0.0
 var _lean := Vector2.ZERO
 var _look := Vector2.ZERO
 var _heeds := 0.0
+var lurch := Vector3.ZERO      # a zombie (zombies.gd): the head hangs (forward, to the side), and now and then it jerks
+var _jerk := Vector3.ZERO
+var _jerk_in := 1.0
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -33,6 +36,9 @@ func _process_modification_with_delta(delta: float) -> void:
 			pose.basis = Basis.from_euler(Vector3(_lean.y, 0, _lean.x)) * pose.basis
 			s.set_bone_global_pose(back, pose)
 		var turned := _turn_head(s, delta)
+		if lurch != Vector3.ZERO:
+			_hang(s, delta)
+			turned = true
 		if _hands > 0.0:
 			_press(s)
 		elif turned or _lean.length_squared() > 0.0001:
@@ -79,6 +85,22 @@ func _process_modification_with_delta(delta: float) -> void:
 
 
 ## The head follows the eyes, as far as a neck goes.
+## The dead do not hold their heads up: it hangs, rolls with the steps, and snaps round now and then.
+func _hang(s: Skeleton3D, delta: float) -> void:
+	_jerk_in -= delta
+	if _jerk_in <= 0.0:
+		_jerk_in = randf_range(1.2, 4.5)
+		_jerk = Vector3(randf_range(-0.35, 0.35), randf_range(-0.7, 0.7), randf_range(-0.45, 0.45))
+	_jerk = _jerk.move_toward(Vector3.ZERO, delta * 1.6)
+	var sway := sin(Time.get_ticks_msec() / 330.0 + lurch.y * 9.0) * 0.12
+	for part: Array in [["neck", 0.45], ["head", 0.75]]:
+		var b := s.find_bone(part[0])
+		var pose := s.get_bone_global_pose(b)
+		var hang := Basis.from_euler(Vector3(lurch.x + _jerk.x, lurch.y * 0.3 + _jerk.y, lurch.z + sway + _jerk.z) * float(part[1]))
+		pose.basis = pose.basis * hang
+		s.set_bone_global_pose(b, pose)
+
+
 func _turn_head(s: Skeleton3D, delta: float) -> bool:
 	var on := 0.0
 	var head := s.find_bone("head")

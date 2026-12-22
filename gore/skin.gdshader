@@ -27,7 +27,9 @@ uniform float ember = 0.0;                 // still glowing
 uniform bool show_blood = true;
 uniform float shoes = 0.0;
 uniform float pale : hint_range(0, 1) = 0.0;     // no blood left, and cold
-uniform float rot : hint_range(0, 1) = 0.0;      // dead and walking: grey-green skin, dark veins, filthy clothes
+uniform float rot : hint_range(0, 1) = 0.0;      // dead and walking: grey dead skin, veins, sunken eyes, filthy torn clothes
+uniform vec3 rot_eye = vec3(0.0);             // where an eye is (the other one is across), for the sunken sockets
+uniform vec3 rot_mouth = vec3(0.0);           // where the mouth is: the dried blood runs down from it
 uniform vec4 palm_l = vec4(0.0);           // where the hands are, and how bloody
 uniform vec4 palm_r = vec4(0.0);
 uniform vec4 lies = vec4(0.0);           // lying in blood: where in the world, and how much
@@ -239,12 +241,45 @@ void fragment() {
 		float grey = dot(tex.rgb, vec3(0.30, 0.55, 0.15));
 		tex.rgb = mix(tex.rgb, vec3(0.94, 0.97, 1.0) * (grey * 1.06 + 0.012), pale * bare * 0.62);
 	}
+	float rip = 0.0;
 	if (rot > 0.0 && !cutout) {
 		float grey = dot(tex.rgb, vec3(0.30, 0.55, 0.15));
-		float veins = smoothstep(0.64, 0.72, noise(p * 48.0)) * 0.6 + smoothstep(0.55, 0.8, wide) * 0.35;
-		vec3 dead = mix(vec3(0.60, 0.66, 0.50) * (grey * 1.05 + 0.02), vec3(0.20, 0.15, 0.20) * (grey + 0.03), veins);
-		tex.rgb = mix(tex.rgb, dead, rot * bare * 0.9);
-		tex.rgb = mix(tex.rgb, tex.rgb * vec3(0.55, 0.50, 0.42) * (0.8 + 0.4 * fine), rot * (1.0 - bare) * 0.7);
+		// dead skin: grey with a sick yellow-green cast, purple where the blood settled, fine dark veins
+		float settled = smoothstep(0.45, 0.80, noise(p * 7.0) * 0.6 + noise(p * 19.0) * 0.4);
+		vec3 dead = vec3(0.66, 0.68, 0.58) * (grey * 0.75 + 0.10);
+		dead = mix(dead, vec3(0.40, 0.30, 0.38) * (grey * 0.8 + 0.06), settled * 0.5);
+		float vein = (1.0 - smoothstep(0.0, 0.022, abs(noise(p * vec3(38.0, 60.0, 38.0)) - 0.5))) * 0.8
+			+ (1.0 - smoothstep(0.0, 0.016, abs(noise(p * 110.0 + 3.1) - 0.5))) * 0.5;
+		dead = mix(dead, vec3(0.13, 0.11, 0.17) * (grey + 0.06), min(vein, 1.0) * 0.55);
+		if (rot_eye != vec3(0.0) && head > 0.3) {         // sunken, dark round the eyes
+			vec3 e = vec3(abs(rest.x), rest.y, rest.z) - vec3(abs(rot_eye.x), rot_eye.y, rot_eye.z);
+			float socket = 1.0 - smoothstep(0.7, 1.7, length(e / vec3(0.024, 0.017, 0.03)));
+			dead *= 1.0 - 0.7 * socket;
+		}
+		tex.rgb = mix(tex.rgb, dead, rot * bare);
+		if (eyeball >= 0.6) {                               // milky, unseeing
+			tex.rgb = mix(tex.rgb, vec3(0.78, 0.80, 0.72), rot * 0.9);
+		}
+		// filthy clothes: darker towards the feet, dried blood smeared on, and ripped open here and there
+		float low = smoothstep(1.2, 0.1, rest.y);
+		vec3 dirty = tex.rgb * mix(vec3(1.0), vec3(0.40, 0.36, 0.28), 0.45 + 0.35 * low + 0.2 * wide) * (0.8 + 0.4 * fine);
+		float smear = smoothstep(0.56, 0.68, noise(p * 5.0) * 0.6 + noise(p * 17.0) * 0.3 + fine * 0.1);
+		dirty = mix(dirty, vec3(0.16, 0.035, 0.022) * (0.6 + 0.6 * fine), smear * 0.85);
+		rip = (1.0 - bare) * smoothstep(0.74, 0.78, noise(p * vec3(9.0, 3.5, 9.0)) * 0.75 + fine * 0.25);
+		dirty = mix(dirty, dead * 0.85, rip);                                       // the dead skin under it
+		float edge = (1.0 - bare) * smoothstep(0.70, 0.74, noise(p * vec3(9.0, 3.5, 9.0)) * 0.75 + fine * 0.25) * (1.0 - rip);
+		dirty = mix(dirty, vec3(0.08, 0.05, 0.04), edge * 0.8);                      // frayed, dark edges
+		tex.rgb = mix(tex.rgb, dirty, rot * (1.0 - bare));
+		if (rot_mouth != vec3(0.0)) {                       // dried blood from the mouth, down the chin and onto the chest
+			vec3 m = rest - rot_mouth;
+			float spread = 0.03 + 0.09 * smoothstep(0.0, -0.45, m.y);
+			float across = abs(m.x + (noise(p * 4.0) - 0.5) * 0.05) / spread + (noise(p * 26.0) - 0.5) * 0.7;
+			float run = smoothstep(0.015, -0.01, m.y) * smoothstep(-0.65 - 0.25 * noise(p * 6.0), -0.15, m.y);
+			float lips = 1.0 - smoothstep(0.6, 1.4, length(m / vec3(0.032, 0.022, 0.05)));
+			float front = smoothstep(rot_mouth.z - 0.16, rot_mouth.z - 0.10, rest.z);
+			float gore_ = max(run * (1.0 - smoothstep(0.5, 1.0, across)), lips) * front;
+			tex.rgb = mix(tex.rgb, vec3(0.20, 0.025, 0.015) * (0.6 + 0.7 * fine), gore_ * rot * 0.92);
+		}
 	}
 	vec3 cover = tex.rgb;
 	if (open > 0.0 || fray > 0.0) {
@@ -267,7 +302,7 @@ void fragment() {
 	cover = mix(cover, vec3(0.012, 0.010, 0.009), min(1.0, powder * 1.25) * 0.93);
 	vec3 color = cover * (1.0 - soot * (0.55 + 0.4 * wide));
 	float eye = step(0.6, eyeball);
-	float rough = mix(0.75, 0.10 + 0.4 * pale, eye);         // dead eyes are dull
+	float rough = mix(0.75, 0.10 + 0.4 * max(pale, rot), eye);         // dead eyes are dull
 	float shine = mix(0.4, 0.5, eye);
 	float glow = 0.0;
 	if (charred > 0.0) {

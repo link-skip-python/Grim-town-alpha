@@ -27,7 +27,9 @@ func _ready() -> void:
 		start[one] = one.global_position.distance_to(pl)
 	print("start distances ", start.values().map(func(d: float) -> int: return roundi(d)))
 	print("gaits ", z._alive.map(func(n: Npc) -> String: return "%s %.2f" % [n._gaits[n._gait][0].get_file(), n._speed]))
-	await get_tree().create_timer(10.0).timeout
+	for step in 4:
+		await get_tree().create_timer(10.0).timeout
+		print("  after ", (step + 1) * 10, " s: ", start.keys().map(func(n: Npc) -> String: return "%d%s" % [roundi(n.global_position.distance_to(pl)), "" if n._prey == null else "*"]))
 	var closer := 0
 	for one in start:
 		if is_instance_valid(one) and one.state != Npc.State.DEAD and one.global_position.distance_to(pl) < start[one] - 3.0:

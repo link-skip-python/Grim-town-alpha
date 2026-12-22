@@ -576,7 +576,15 @@ func rot(amount: float) -> void:
 	if not is_marked():
 		_update()
 	for s in mesh.mesh.get_surface_count():
-		mesh.get_surface_override_material(s).set_shader_parameter("rot", _rot)
+		_set_rot(mesh.get_surface_override_material(s))
+
+
+func _set_rot(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("rot", _rot)
+	var at := face_of()
+	if at:
+		m.set_shader_parameter("rot_eye", Vector3(at.eye[0], at.eye[1], at.eye[2]) if _rot > 0.0 else Vector3.ZERO)
+		m.set_shader_parameter("rot_mouth", Vector3(at.mouth[0], at.mouth[1], at.mouth[2]) if _rot > 0.0 else Vector3.ZERO)
 
 
 ## The colour goes out of the skin.
@@ -883,7 +891,7 @@ func _set_wounds(m: ShaderMaterial) -> void:
 		m.set_shader_parameter("wound_a", _wound_a.duplicate())
 		m.set_shader_parameter("wound_b", _wound_b.duplicate())
 	m.set_shader_parameter("waist", waist)
-	m.set_shader_parameter("rot", _rot)
+	_set_rot(m)
 	m.set_shader_parameter("cuts", _planes.duplicate())     # arrays are shared, and these change
 	if not m in _organs:
 		if not _flow.is_empty():
@@ -1098,6 +1106,24 @@ func _rags(holder: Node3D, ring: Dictionary, count: int) -> void:
 			if verts[v].distance_squared_to(at) < verts[best].distance_squared_to(at):
 				best = v
 		_extra.append(Strand.rag(Gore.here, holder, at, randf_range(0.06, 0.16), cloth, uvs[best]))
+
+
+## A zombie's clothes hang in strips (zombies.gd): from the chest and belly, and from the arms.
+func zombie_rags() -> void:
+	var a: Array = _shape().surfaces[0].arrays
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var cloth: Texture2D = _shape().surfaces[0].material.albedo_texture
+	for spot: Array in [["chest", Vector3(0.05, -0.06, 0.12)], ["spine", Vector3(-0.07, -0.10, 0.12)], ["spine", Vector3(0.10, -0.14, -0.08)],
+			["upper_arm_L", Vector3(0, -0.18, 0.03)], ["upper_arm_R", Vector3(0, -0.18, -0.03)]]:
+		if randf() < 0.35 or Strand._awake > Strand.MAX_AWAKE:
+			continue
+		var want: Vector3 = rest_of(spot[0]) + spot[1]
+		var best := 0
+		for v in range(0, verts.size(), 5):
+			if verts[v].distance_squared_to(want) < verts[best].distance_squared_to(want):
+				best = v
+		_extra.append(Strand.rag(Gore.here, _attach(spot[0]), verts[best], randf_range(0.10, 0.22), cloth, uvs[best]))
 
 
 ## What was added to parts that are gone now.
