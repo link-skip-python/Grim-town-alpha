@@ -70,6 +70,12 @@ var _life := 0                 # counts newcomers, so that old timers leave them
 var mate: Npc                  # a friend: whom they call for, and who comes running
 var _called := false
 var _tending: Npc              # whose wound they press their hands on
+var zombie := false            # dead and walking (zombies.gd): after the living, and nothing else
+var _prey: Npc                 # the zombie's next one; null: the player
+var _prey_at := Vector3.INF
+var _hunt_in := 0.0
+var _bite_in := 0.0
+var _groan_in := 0.0
 var _tended := 0.0             # somebody is doing that for them
 var _mourning := false
 var _clutch := false           # a hand on the wound, whatever else they do
@@ -320,9 +326,9 @@ func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
 	_timer -= delta
-	if not self is Friend and not officer:
+	if not self is Friend and not officer and not zombie:
 		mind.think(delta)
-	if wounded or bleeding > 0.0:
+	if (wounded or bleeding > 0.0) and not zombie:
 		_suffer(delta)
 		if state == State.DEAD:
 			return
@@ -343,9 +349,17 @@ func _physics_process(delta: float) -> void:
 			_shape.disabled = wounded == "crawl"
 			_agent.avoidance_enabled = true
 			_anim.speed_scale = 1.0
+			if zombie:
+				state = State.IDLE
+				return
 			_run_away()
 			_timer = randf_range(10.0, 18.0)
 			scream(0.5)
+		return
+	if zombie:
+		var hunt := _around(_hunt(delta))
+		_agent.velocity = hunt
+		_move(hunt, delta)
 		return
 	chat_cooldown -= delta
 	_wave_cooldown -= delta
@@ -789,6 +803,143 @@ func _brawl(delta: float) -> Vector3:
 	return Vector3.ZERO
 
 
+# -- the dead walking (zombies.gd) ------------------------------------------------------------------------
+
+const ZOMBIE_WALKS := ["zombie_a", "zombie_b", "zombie_c", "zombie_d", "zombie_a", "zombie_b", "drunk_a", "drunk_b"]
+
+## Back on their feet somewhere else, as good as new: to turn (zombies.gd).
+func rise_at(place: Vector3) -> void:
+	process_mode = Node.PROCESS_MODE_INHERIT
+	pooled = false
+	mind.fresh()
+	health = 100
+	_called = false
+	_ebb = 1.0
+	_clot = INF
+	_gives_way = INF
+	_hurt_for = 0.0
+	_tended = 0.0
+	_tending = null
+	_mourning = false
+	wounded = ""
+	bleeding = 0.0
+	_helping = null
+	_patting = 0.0
+	_show("_anew", [place])
+
+
+## They turn: grey and filthy, a shamble of their own, or (the fresh ones) a run.
+func turn(fast: bool) -> void:
+	if partner:
+		end_chat()
+	zombie = true
+	mind.fear = 0.0
+	mind.leader = null
+	_fighting = 0.0
+	_act = ""
+	_act_then = ""
+	_act_watch = false
+	_hiding = false
+	_begging = false
+	_mourning = false
+	_peeking = false
+	_mopping = 0.0
+	_tending = null
+	_helping = null
+	_talking = false
+	_words.hush()
+	state = State.IDLE
+	health = 130
+	var speeds := Person.moves()
+	var walk: String = ZOMBIE_WALKS.pick_random()
+	_gaits["walk"] = ["moves/" + walk, speeds[walk]]
+	_gait = wounded if wounded else "run" if fast else "walk"
+	_speed = _gaits[_gait][1] * (randf_range(0.8, 0.95) if fast else randf_range(1.3, 1.5))
+	_hunt_in = 0.0
+	_bite_in = 0.5
+	_groan_in = randf_range(0.5, 4.0)
+	body.rot(randf_range(0.8, 1.0))
+	body.splash(randf_range(0.25, 0.6))
+
+
+## A zombie: after the nearest of the living (the player most of all) and at them.
+func _hunt(delta: float) -> Vector3:
+	if wounded and _gait != wounded:
+		_gait = wounded
+		_speed = _gaits[_gait][1]
+	_hunt_in -= delta
+	if _hunt_in <= 0.0:
+		_hunt_in = randf_range(0.4, 0.8)
+		_pick_prey()
+	_groan_in -= delta
+	if _groan_in <= 0.0:
+		_groan_in = randf_range(3.0, 9.0)
+		groan()
+	if _prey_at == Vector3.INF:
+		_act = ""
+		return Vector3.ZERO
+	var to := _prey_at - global_position
+	to.y = 0.0
+	_face = _prey_at
+	_act = ("swat" if get_instance_id() % 3 else "punch") if to.length() < 2.0 and wounded != "crawl" else ""      # only shows when they stand
+	if to.length() > (1.15 if not wounded else 0.9):
+		if _agent.target_position.distance_to(_prey_at) > 0.8:
+			_agent.target_position = _prey_at
+		var next := _agent.get_next_path_position() - global_position
+		next.y = 0.0
+		return (next if next.length() > 0.05 else to).normalized() * _speed
+	_bite_in -= delta
+	if _bite_in <= 0.0:
+		_bite_in = randf_range(0.8, 1.3)
+		if _prey == null:
+			game.bitten(global_position, randi_range(9, 15) if _gait != "run" else randi_range(12, 18))
+		elif is_instance_valid(_prey) and _prey.state != State.DEAD:
+			_prey.bitten_by(self)
+		if randf() < 0.5:
+			groan()
+	return Vector3.ZERO
+
+
+func _pick_prey() -> void:
+	_prey = null
+	_prey_at = Vector3.INF
+	var best := INF
+	if not game.me.down():
+		_prey_at = game.player.global_position
+		best = _prey_at.distance_to(global_position)
+	for p: Npc in game.people:
+		if p.zombie or p == self or p.state == State.DEAD or not p.visible or p.stashed or p is Friend:
+			continue
+		var far := p.global_position.distance_to(global_position)
+		if far < 9.0 and far < best * 0.6:
+			best = far
+			_prey = p
+			_prey_at = p.global_position
+
+
+## Torn at by a zombie.
+func bitten_by(z: Npc) -> void:
+	if state == State.DEAD:
+		return
+	health -= randi_range(25, 40)
+	body.splash(0.2)
+	var dir := global_position - z.global_position
+	dir.y = 0.0
+	if health <= 0:
+		_shot_by = -1
+		die(middle_of(), dir.normalized() * 30.0 + Vector3(0, 4, 0))
+		return
+	scream()
+	panic()
+
+
+## Low and wet, from somewhere inside.
+func groan() -> void:
+	if _voice.playing or body.cut.has(0) or state == State.DEAD:
+		return
+	_show("_shout", ["scream_%s%d" % [info.sex.left(1), randi() % 4] if randf() < 0.5 else "shock_" + info.sex.left(1), _pitch * randf_range(0.42, 0.58)])
+
+
 ## A bottle, at your head.
 func throw_at(target: Vector3) -> void:
 	var from := global_position + Vector3(0, 1.7, 0)
@@ -968,6 +1119,8 @@ func _live(delta: float) -> void:
 
 ## Somebody broke in.
 func raided() -> void:
+	if zombie:
+		return
 	if state >= State.FLEE or not inside():
 		return
 	var asleep: bool = state == State.HOME and _spot.move == "moves/lie"
@@ -1048,6 +1201,8 @@ func end_chat() -> void:
 # -- the player --------------------------------------------------------------------------------
 
 func player_near() -> void:
+	if zombie:
+		return
 	if _wave_cooldown < 0 and not wounded and state in [State.WALK, State.IDLE]:
 		_wave_cooldown = randf_range(25.0, 60.0)
 		if randf() < 0.6:
@@ -1088,7 +1243,7 @@ func _react(after: float, what: Callable, travel := 0.0) -> void:
 
 ## A bang at `from`: the sound has to get here first.
 func hear(from: Vector3, later := 0.0) -> void:
-	if not visible:
+	if not visible or zombie:
 		return                         # nobody at the moment
 	if inside() and not home.open and from.distance_to(global_position) > 12.0:
 		return                         # behind their own walls
@@ -1114,7 +1269,7 @@ func _unsure(from: Vector3) -> void:
 ## Something they heard that is not a gunshot: a scream, glass breaking, an alarm. They stop and look that way;
 ## the jumpy ones (and more of them the scarier it is) run.
 func noticed(from: Vector3, scary: float) -> void:
-	if not visible or state >= State.FLEE or _act_then != "" or _fighting:
+	if not visible or zombie or state >= State.FLEE or _act_then != "" or _fighting:
 		return
 	var far := from.distance_to(global_position)
 	if inside() and not home.open and far > 8.0:
@@ -1175,6 +1330,8 @@ func witness() -> void:
 
 ## Somebody fired a gun near here.
 func panic() -> void:
+	if zombie:
+		return
 	if state >= State.STUNNED or _tending and randf() < 0.7:
 		return
 	if state != State.FLEE and state != State.COWER:
@@ -1200,6 +1357,8 @@ func panic() -> void:
 
 
 func _run_away() -> void:
+	if zombie:
+		return
 	state = State.FLEE
 	_hiding = false
 	_begging = false
@@ -1239,6 +1398,9 @@ func _show(what: StringName, args := []) -> void:
 func scream(chance := 1.0, shocked := false) -> void:
 	if randf() > chance or _voice.playing or body.cut.has(0):
 		return
+	if zombie:
+		groan()
+		return
 	_screaming = _screaming.filter(func(v: AudioStreamPlayer3D) -> bool: return is_instance_valid(v) and v.playing)
 	if _screaming.size() >= (3 if chance >= 1.0 else 2):
 		return
@@ -1277,7 +1439,7 @@ func _quiet_now() -> void:
 ## `about`: the topic of the question they answer.
 func speak(kind: String, loud := 0.0, at_once := false, to: Npc = null, about := "") -> void:
 	said_about = ""
-	if body.cut.has(0) or state == State.DEAD or _voice.playing or (_words.is_processing() and not at_once) or not Voice.lines.has(kind):
+	if zombie or body.cut.has(0) or state == State.DEAD or _voice.playing or (_words.is_processing() and not at_once) or not Voice.lines.has(kind):
 		return
 	if Voice.busy() and not at_once and loud <= 0.0 and kind != "beg":
 		return
@@ -2511,7 +2673,7 @@ func _come_back(life: int) -> void:
 
 
 func renew() -> void:
-	if not home and not cleaner and not stashed and game.remembers(middle_of()):
+	if not zombie and not home and not cleaner and not stashed and game.remembers(middle_of()):
 		_show("_remember", [middle_of() * Vector3(1, 0, 1) + Vector3(0, Town.CURB, 0)])
 	mind.fresh()
 	health = 100
@@ -2543,6 +2705,8 @@ func cowers_quietly() -> bool:
 
 func _anew(place: Vector3) -> void:
 	asleep = false
+	zombie = false
+	_prey = null
 	_torn_by.clear()
 	_peeking = false
 	_greeted = false

@@ -165,6 +165,10 @@ func _ready() -> void:
 		var butcher := Butcher.new()
 		butcher.game = self
 		add_child(butcher)
+	elif Zombies.on and not Net.online:
+		var zombies := Zombies.new()
+		zombies.game = self
+		add_child(zombies)
 	if capture_mouse:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -218,9 +222,30 @@ func punched(from: Vector3, power: int) -> void:
 	Gore.here.sound("sounds/kick.wav", player.global_position + Vector3(0, 1.4, 0), -4.0, randf_range(1.2, 1.5))
 
 
-## Somebody got through to the police.
+## Somebody got through to the police. (With the dead walking, nobody gets through.)
 func phoned(who: Npc) -> void:
+	if Zombies.on and not Net.online:
+		return
 	police.phoned(who)
+
+
+## A zombie got me: like a punch, but this can kill.
+func bitten(from: Vector3, power: int) -> void:
+	if me == null or me.down():
+		return
+	var dir := player.global_position - from
+	dir.y = 0.0
+	if dir.length() > 0.01:
+		player.knock(dir * 0.5)
+	player.flinch(1.2)
+	daze = minf(1.0, daze + power / 30.0)
+	me.health -= power
+	me._hurt_at = Time.get_ticks_msec() / 1000.0
+	ouch()
+	Gore.here.sound("sounds/kick.wav", player.global_position + Vector3(0, 1.4, 0), -6.0, randf_range(0.8, 1.0))
+	if me.health <= 0:
+		me.health = 0
+		me.die(me.middle_of(), dir.normalized() * 20.0 + Vector3(0, 3, 0))
 
 
 ## Is this a place for flowers and candles? Not on the road, not next to others.

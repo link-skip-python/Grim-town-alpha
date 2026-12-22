@@ -41,7 +41,7 @@ func take(who: Officer) -> void:
 
 
 static func on() -> bool:
-	return bool(Net.rules.get("police", true)) if Net.online else Settings.police
+	return bool(Net.rules.get("police", true)) if Net.online else Settings.police and not Zombies.on
 
 
 ## Something everybody has to see.

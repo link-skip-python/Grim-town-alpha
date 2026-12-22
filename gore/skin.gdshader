@@ -27,6 +27,7 @@ uniform float ember = 0.0;                 // still glowing
 uniform bool show_blood = true;
 uniform float shoes = 0.0;
 uniform float pale : hint_range(0, 1) = 0.0;     // no blood left, and cold
+uniform float rot : hint_range(0, 1) = 0.0;      // dead and walking: grey-green skin, dark veins, filthy clothes
 uniform vec4 palm_l = vec4(0.0);           // where the hands are, and how bloody
 uniform vec4 palm_r = vec4(0.0);
 uniform vec4 lies = vec4(0.0);           // lying in blood: where in the world, and how much
@@ -237,6 +238,13 @@ void fragment() {
 	if (pale > 0.0 && !cutout) {
 		float grey = dot(tex.rgb, vec3(0.30, 0.55, 0.15));
 		tex.rgb = mix(tex.rgb, vec3(0.94, 0.97, 1.0) * (grey * 1.06 + 0.012), pale * bare * 0.62);
+	}
+	if (rot > 0.0 && !cutout) {
+		float grey = dot(tex.rgb, vec3(0.30, 0.55, 0.15));
+		float veins = smoothstep(0.64, 0.72, noise(p * 48.0)) * 0.6 + smoothstep(0.55, 0.8, wide) * 0.35;
+		vec3 dead = mix(vec3(0.60, 0.66, 0.50) * (grey * 1.05 + 0.02), vec3(0.20, 0.15, 0.20) * (grey + 0.03), veins);
+		tex.rgb = mix(tex.rgb, dead, rot * bare * 0.9);
+		tex.rgb = mix(tex.rgb, tex.rgb * vec3(0.55, 0.50, 0.42) * (0.8 + 0.4 * fine), rot * (1.0 - bare) * 0.7);
 	}
 	vec3 cover = tex.rgb;
 	if (open > 0.0 || fray > 0.0) {

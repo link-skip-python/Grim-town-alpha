@@ -51,6 +51,7 @@ var _pours: Array[Pour] = []
 var _shoes := 0.0
 var _hands := 0.0                 # bloody from holding a wound
 var _pale := 0.0
+var _rot := 0.0
 var _lives := 0
 static var _rings := {}           # worked out once for everybody with the same body
 static var _ends := {}
@@ -97,6 +98,7 @@ func heal() -> void:
 	_shoes = 0.0
 	_hands = 0.0
 	_pale = 0.0
+	_rot = 0.0
 	_lies = Vector4.ZERO
 	_organs.clear()
 	_head_inside = null
@@ -568,6 +570,15 @@ func splash(amount: float) -> void:
 	_update()
 
 
+## Dead, and walking about: grey-green and filthy (zombies.gd).
+func rot(amount: float) -> void:
+	_rot = amount
+	if not is_marked():
+		_update()
+	for s in mesh.mesh.get_surface_count():
+		mesh.get_surface_override_material(s).set_shader_parameter("rot", _rot)
+
+
 ## The colour goes out of the skin.
 func pale(amount: float) -> void:
 	if absf(amount - _pale) < 0.02:
@@ -872,6 +883,7 @@ func _set_wounds(m: ShaderMaterial) -> void:
 		m.set_shader_parameter("wound_a", _wound_a.duplicate())
 		m.set_shader_parameter("wound_b", _wound_b.duplicate())
 	m.set_shader_parameter("waist", waist)
+	m.set_shader_parameter("rot", _rot)
 	m.set_shader_parameter("cuts", _planes.duplicate())     # arrays are shared, and these change
 	if not m in _organs:
 		if not _flow.is_empty():

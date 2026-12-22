@@ -53,7 +53,7 @@ func _activity() -> Dictionary:
 		return {"details": "In the menu", "assets": {"large_image": "grimtown", "large_text": "Human Brutalising Simulator"}}
 	if _since == 0:
 		_since = int(Time.get_unix_time_from_system())
-	var place: String = "The Butcher" if Butcher.on and not Net.online else Town.MAPS.get(Town.kind, ["Human Brutalising Simulator"])[0]
+	var place: String = "The Butcher" if Butcher.on and not Net.online else "Zombies" if Zombies.on and not Net.online else Town.MAPS.get(Town.kind, ["Human Brutalising Simulator"])[0]
 	var who := "Multiplayer" if Net.online else "Alone"
 	var out := {"details": place, "state": who, "timestamps": {"start": _since},
 		"assets": {"large_image": "grimtown", "large_text": "Human Brutalising Simulator"}}
